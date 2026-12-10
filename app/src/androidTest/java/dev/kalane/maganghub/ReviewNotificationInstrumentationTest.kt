@@ -76,7 +76,7 @@ class ReviewNotificationInstrumentationTest {
         val actualChannel = manager.getNotificationChannel(channel)
         assertNotNull("review_updates must be a real NotificationManager channel", actualChannel)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, actualChannel!!.importance)
-        assertEquals(4, activeReviews().size)
+        assertEquals("Active reviews: ${manager.activeNotifications.filter { it.notification.channelId == channel }.map { Triple(it.tag, it.notification.flags, it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)) }}", 4, activeReviews().size)
         assertFalse(SessionVault(context).hasSession())
     }
 

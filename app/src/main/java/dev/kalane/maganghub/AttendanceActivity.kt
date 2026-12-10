@@ -95,7 +95,6 @@ class AttendanceActivity : Activity() {
     private var alive = true
     private var suppressStatus = false
     private var statusLocked = false
-    private var loadedSessionVersion = -1L
     private var restored = false
     private var requestGeneration = 0
     private val gatedViews = mutableListOf<View>()
@@ -133,7 +132,7 @@ class AttendanceActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean("attendance.loaded", snapshot != null && !loading)
+        outState.putBoolean("attendance.loaded", (snapshot?.profile?.length() ?: 0) > 0 && !loading)
         outState.putString("attendance.status", status.selectedItemPosition.toString())
         outState.putString("attendance.activity", activityText.text.toString())
         outState.putString("attendance.lesson", lessonText.text.toString())
@@ -357,7 +356,6 @@ class AttendanceActivity : Activity() {
         if (!alive) return
         loading = false
         snapshot = result
-        loadedSessionVersion = result.sessionVersion
         if (result.profile.length() == 0 && result.attendance == null && result.log == null) {
             setFormVisible(false)
             detailContent.visibility = View.GONE
