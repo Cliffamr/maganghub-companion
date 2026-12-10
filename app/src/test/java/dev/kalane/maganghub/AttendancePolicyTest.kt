@@ -146,6 +146,19 @@ class AttendancePolicyTest {
         assertTrue(issues.isNotEmpty())
     }
 
+    @Test fun officialIsoInternshipDatesMustNotLockTodaysEmptyForm() {
+        val profile = activeProfile().put("internship_start_date", "2026-12-01T00:00:00.000Z")
+            .put("internship_end_date", "2026-12-31T00:00:00+00:00")
+        assertTrue("Official frontend compares the date prefix, not a date-only JSON assumption", editable(profile = profile))
+        assertFalse(editable(profile = profile.put("internship_start_date", "2026-12-01garbage")))
+    }
+
+    @Test fun optionalParticipantStatusMatchesOfficialActiveDateRuleButMalformedFlagFailsClosed() {
+        val profile = activeProfile().apply { remove("participant_status") }
+        assertTrue("Official participant_status is optional while internship dates remain required", editable(profile = profile))
+        assertFalse(editable(profile = activeProfile().put("participant_status", JSONObject().put("active_internship", "true"))))
+    }
+
     private fun activeProfile() = JSONObject()
         .put("user_type", "peserta")
         .put("internship_start_date", "2026-12-01")
