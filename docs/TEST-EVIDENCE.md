@@ -196,6 +196,7 @@ Run `48492684519`, source `31f7042`:
 - `350332c` changes **tests only**: Home smoke now supplies verified-shaped ParticipantHome plus profile/clock, asserts unknown state is `Coba Lagi`, then still requires the known-day action to launch the native editor. Editor test still injects real keys and asserts exact full text, but drains the UI after each key rather than batching all events; no setText substitution, dropped assertion, or production editor change. Effect remains pending the full rerun `48615963793` at exact `350332c`.
 - Parent downloaded focused logout/navigation `48615027140`, exact `65f7266`: **7native tests/0failures/0errors/0skipped**. Includes actual `rotationDuringLogoutRetainsOutcomeAndOffersSsoWithoutRepeatingLocalDisconnect` passing after RED, repeated recreation, no automatic WebView, exactly one local generation change, native logout route and unchanged four-menu hub. No real authenticated POST performed.
 - Full gate `48615036862` at `65f7266` predates the test corrections; do not conflate it with final source `350332c`.
+- Bounded independent fix review `deleg_72647ba2` accepted the retained-operation correction: no new security/logic finding in scope, worker captures application context/operation only, recreation does not dispatch again, SSO consent and generation/cleanup guards remain. Parent GREEN is the downloaded 7-test report above, not the static review itself.
 
 ## Pending device/provider evidence
 
