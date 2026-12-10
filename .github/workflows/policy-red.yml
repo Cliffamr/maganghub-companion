@@ -24,5 +24,7 @@ jobs:
           curl -fsSL https://repo.maven.apache.org/maven2/org/jetbrains/annotations/13.0/annotations-13.0.jar -o /tmp/policy/annotations.jar
           curl -fsSL https://repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar -o /tmp/policy/junit.jar
           curl -fsSL https://repo.maven.apache.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar -o /tmp/policy/hamcrest.jar
-          java -cp '/tmp/policy/*' org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath '/tmp/policy/stdlib.jar:/tmp/policy/junit.jar' -d /tmp/policy/classes app/src/test/java/dev/kalane/maganghub/AlarmPolicyTest.kt
-          java -cp '/tmp/policy/classes:/tmp/policy/*' org.junit.runner.JUnitCore dev.kalane.maganghub.AlarmPolicyTest
+          curl -fsSL https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o /tmp/policy/json.jar
+          java -cp '/tmp/policy/*' org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath '/tmp/policy/stdlib.jar:/tmp/policy/junit.jar:/tmp/policy/json.jar' -d /tmp/policy/classes app/src/main/java/dev/kalane/maganghub/AlarmDispatchPolicy.kt app/src/main/java/dev/kalane/maganghub/PlatformHelpers.kt app/src/test/java/dev/kalane/maganghub/AlarmPolicyTest.kt app/src/test/java/dev/kalane/maganghub/PlatformPolicyTest.kt
+          java -cp '/tmp/policy/classes:/tmp/policy/*' org.junit.runner.JUnitCore dev.kalane.maganghub.AlarmPolicyTest dev.kalane.maganghub.PlatformPolicyTest
+
