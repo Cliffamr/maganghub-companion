@@ -248,12 +248,18 @@ class AttendanceRepository private constructor(
         }
     }
 
-    fun submit(snapshot: AttendanceSnapshot, input: AttendanceInput): SubmitResult {
+    fun submit(snapshot: AttendanceSnapshot, input: AttendanceInput): SubmitResult = serializedSubmit(snapshot, input, null)
+
+    fun submitScheduled(snapshot: AttendanceSnapshot, input: AttendanceInput, authorized: () -> Boolean): SubmitResult =
+        serializedSubmit(snapshot, input, authorized)
+
+    private fun serializedSubmit(snapshot: AttendanceSnapshot, input: AttendanceInput, authorized: (() -> Boolean)?): SubmitResult {
         if (!MUTATION_LOCK.tryLock()) return SubmitResult(false, true, "Pengiriman lain masih berlangsung. Periksa riwayat sebelum mencoba lagi.")
-        try { return submitOnce(snapshot, input) } finally { MUTATION_LOCK.unlock() }
+        try { return submitOnce(snapshot, input, authorized) } finally { MUTATION_LOCK.unlock() }
     }
 
-    private fun submitOnce(snapshot: AttendanceSnapshot, input: AttendanceInput): SubmitResult {
+    private fun submitOnce(snapshot: AttendanceSnapshot, input: AttendanceInput, authorized: (() -> Boolean)?): SubmitResult {
+        if (authorized != null && !authorized()) return SubmitResult(false, false, "Persetujuan pengiriman terjadwal sudah tidak berlaku.")
         if (!input.confirmed) return SubmitResult(false, false, "Konfirmasi pemeriksaan laporan diperlukan.")
         val initial = session() ?: return SubmitResult(false, false, "Login resmi diperlukan; masuk kembali sebelum mengirim.")
         if (snapshot.sessionVersion != initial.version) {
@@ -262,6 +268,14 @@ class AttendanceRepository private constructor(
         val fresh = load(snapshot.date)
         if (fresh.sessionVersion != initial.version || fresh.profile.optString("id") != snapshot.profile.optString("id")) {
             return SubmitResult(false, false, "Sesi berubah; muat ulang laporan sebelum mengirim.")
+        }
+        if (authorized != null) {
+            val home = fresh.home
+            if (input.status != "PRESENT" || fresh.attendance != null || fresh.log != null ||
+                home?.opt("has_attendance") != false || home.opt("is_holiday") != false ||
+                home.opt("is_scheduled_off_day") != false || home.optString("date") != fresh.date || !authorized()) {
+                return SubmitResult(false, false, "Pengiriman otomatis dibatalkan; data atau persetujuan sudah berubah.")
+            }
         }
         val nowElapsed = if (appContext == null) input.locationElapsedMs ?: 0L else SystemClock.elapsedRealtime()
         val errors = AttendancePolicy.errors(fresh, input, nowElapsed)
@@ -304,7 +318,7 @@ class AttendanceRepository private constructor(
             }
         }
         val mutation = try {
-            execute(request, initial.version)
+            execute(request, initial.version, authorized)
         } catch (error: AttendanceTransportException) {
             return verifyAfterUncertainMutation(fresh, input, initial.version)
         } catch (error: Exception) {
@@ -416,12 +430,13 @@ class AttendanceRepository private constructor(
         session.version
     )
 
-    private fun execute(request: AttendanceRequest, expectedVersion: Long = sessionVersion()): AttendanceResponse {
+    private fun execute(request: AttendanceRequest, expectedVersion: Long = sessionVersion(), authorized: (() -> Boolean)? = null): AttendanceResponse {
         synchronized(SessionVault.SESSION_LOCK) {
             if (!generationMatches(expectedVersion)) throw AttendanceRepositoryException("Sesi berubah; masuk kembali diperlukan.")
         }
         val response = if (request.method == "GET") executeTimed(request).response else synchronized(SessionVault.SESSION_LOCK) {
             if (!generationMatches(expectedVersion)) throw AttendanceRepositoryException("Sesi berubah; masuk kembali diperlukan.")
+            if (authorized != null && !authorized()) throw AttendanceRepositoryException("Persetujuan pengiriman terjadwal dibatalkan.")
             executeTimed(request).response
         }
         synchronized(SessionVault.SESSION_LOCK) {
