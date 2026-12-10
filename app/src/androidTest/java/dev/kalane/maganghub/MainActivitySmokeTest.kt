@@ -21,7 +21,14 @@ class MainActivitySmokeTest {
         val monitor = instrumentation.addMonitor(AttendanceActivity::class.java.name, null, false)
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                scenario.onActivity { it.findViewById<android.view.View>(0x1002).performClick() }
+                scenario.onActivity { activity ->
+                    val unknown = activity.findViewById<android.widget.TextView>(0x1002)
+                    assertEquals("Unknown Home offers verification, not unverified attendance", "Coba Lagi", unknown.text.toString())
+                    renderKnownHome(activity, context, false)
+                    val action = activity.findViewById<android.widget.TextView>(0x1002)
+                    assertEquals("Isi Laporan Hari Ini", action.text.toString())
+                    assertTrue(action.performClick())
+                }
                 val opened = instrumentation.waitForMonitorWithTimeout(monitor, 3000)
                 assertNotNull("Primary action must open native attendance, not LoginActivity/WebView", opened)
                 instrumentation.runOnMainSync { opened?.finish() }
@@ -41,9 +48,7 @@ class MainActivitySmokeTest {
         state.lastCheckedAt = state.serverNow()!!
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                activity.renderProfile(org.json.JSONObject().put("name", "Peserta Uji").put("company_name", "Lingkungan pengujian emulator")
-                    .put("internship_start_date", "2026-12-01").put("internship_end_date", "2026-12-31")
-                    .put("participant_status", org.json.JSONObject().put("active_internship", true)))
+                renderKnownHome(activity, context, true)
                 assertTrue(activity.findViewById<android.widget.TextView>(0x1001).text.toString().contains("sudah diisi"))
             }
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
@@ -69,6 +74,18 @@ class MainActivitySmokeTest {
             assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).takeScreenshot(output))
             saveEvidence("native-home.png")
         }
+    }
+
+    private fun renderKnownHome(activity: MainActivity, context: Context, filled: Boolean) {
+        val state = AppState(context)
+        val elapsed = android.os.SystemClock.elapsedRealtime()
+        check(state.recordServerClock("{\"data\":{\"datetime\":\"2026-12-10T08:00:00Z\",\"timezone\":\"Asia/Jakarta\"}}", elapsed, elapsed))
+        activity.renderProfile(org.json.JSONObject().put("id", "fixture-home").put("user_type", "peserta")
+            .put("name", "Peserta Uji").put("internship_company", "Lingkungan pengujian emulator")
+            .put("internship_start_date", "2026-12-01").put("internship_end_date", "2026-12-31")
+            .put("participant_status", org.json.JSONObject().put("active_internship", true)))
+        activity.renderParticipantHome(ParticipantHome("fixture-home", "2026-12-10", false, true,
+            emptyList(), state.sessionVersion, hasAttendance = filled, offDay = false, surveyBlocked = false))
     }
 
     private fun saveEvidence(name: String) {

@@ -150,7 +150,11 @@ class NativeAttendanceInstrumentationTest {
                         assertTrue(field.requestFocus())
                     }
                     instrumentation.waitForIdleSync()
-                    instrumentation.sendStringSync(text)
+                    // Keep real key injection; drain each key before the next instead of batching IME events.
+                    for (character in text) {
+                        instrumentation.sendStringSync(character.toString())
+                        instrumentation.waitForIdleSync()
+                    }
                     instrumentation.waitForIdleSync()
                     scenario.onActivity { activity ->
                         assertEquals(text, activity.findViewById<EditText>(id).text.toString())
