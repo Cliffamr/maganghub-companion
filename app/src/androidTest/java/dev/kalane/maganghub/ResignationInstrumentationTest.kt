@@ -74,6 +74,23 @@ class ResignationInstrumentationTest {
             }
         } finally { instrumentation.removeMonitor(monitor) }
     }
+    @Test fun accountChangeDiscardsPreviousNativeDraftAndDocumentSelection() {
+        SessionVault(ApplicationProvider.getApplicationContext()).clear()
+        launch().use { scenario ->
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { a ->
+                render(a, snapshot())
+                labels(a).first { it.text == "Ajukan Pengunduran Diri" }.performClick()
+                views(a.window.decorView).filterIsInstance<EditText>().first().setText("ALASAN_AKUN_SEBELUMNYA")
+                a.javaClass.getDeclaredMethod("captureDraft").apply { isAccessible = true }.invoke(a)
+                val nextAccount = snapshot().apply { getJSONObject("profile").put("id", "fixture-other") }
+                render(a, nextAccount)
+                assertFalse(views(a.window.decorView).any { it is EditText })
+                labels(a).first { it.text == "Ajukan Pengunduran Diri" }.performClick()
+                assertFalse(views(a.window.decorView).filterIsInstance<EditText>().any { it.text.toString().contains("ALASAN_AKUN_SEBELUMNYA") })
+            }
+        }
+    }
     @Test fun unauthenticatedScreenDoesNotExposeForm() {
         SessionVault(ApplicationProvider.getApplicationContext()).clear()
         launch().use { scenario ->
