@@ -59,6 +59,33 @@ class AttendanceRepositoryTest {
             ?.newInstance(*args) ?: error("$name constructor missing")
     }
 
+    @Test fun emptyVerifiedTodayOpensWithoutAssumingNetworkFailureMeansEmpty() {
+        val transport = seededTransport()
+        val profile = JSONObject(transport.bodies.getValue("/users/me").second).getJSONObject("data")
+            .put("internship_start_date", "2026-12-01T00:00:00.000Z")
+            .put("internship_end_date", "2026-12-31T00:00:00+00:00")
+        profile.remove("participant_status")
+        transport.bodies["/users/me"] = 200 to JSONObject().put("data", profile).toString()
+        val snapshot = load(repository(transport))
+        assertTrue(snapshot.javaClass.getMethod("getEditable").invoke(snapshot) as Boolean)
+        assertEquals("", snapshot.javaClass.getMethod("getBlockReason").invoke(snapshot))
+        assertFalse(transport.requests.any { it.method != "GET" })
+    }
+
+    @Test fun submittedTodayKeepsItsTextAndExplainsReadOnlyInsteadOfShowingGenericError() {
+        val transport = seededTransport()
+        transport.bodies["/users/me/home"] = 200 to """{"data":{"date":"2026-12-10","has_attendance":true,"is_holiday":false,"is_scheduled_off_day":false}}"""
+        transport.bodies["/attendances"] = 200 to """{"data":[{"id":"attendance-own","participant_id":"participant-own","date":"2026-12-10","status":"PRESENT"}]}"""
+        transport.bodies["/daily-logs"] = 200 to """{"data":[{"id":"log-own","participant_id":"participant-own","date":"2026-12-10","state":"SUBMITTED","activity_log":"Aktivitas asli dari API","lesson_learned":"Pembelajaran asli","obstacles":"Kendala asli"}]}"""
+        val snapshot = load(repository(transport))
+        assertFalse(snapshot.javaClass.getMethod("getEditable").invoke(snapshot) as Boolean)
+        val log = snapshot.javaClass.getMethod("getLog").invoke(snapshot) as JSONObject
+        assertEquals("Aktivitas asli dari API", log.getString("activity_log"))
+        val reason = snapshot.javaClass.getMethod("getBlockReason").invoke(snapshot) as String
+        assertTrue("Existing submitted report needs an explicit read-only reason", reason.contains("sudah dikirim"))
+        assertFalse(transport.requests.any { it.method != "GET" })
+    }
+
     @Test fun loadUsesOwnProfileIdAndNeverCallerParticipantId() {
         val transport = seededTransport()
         load(repository(transport))
