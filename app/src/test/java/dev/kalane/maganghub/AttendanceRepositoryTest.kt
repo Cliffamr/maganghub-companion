@@ -11,7 +11,8 @@ import org.junit.Test
 /** Injected transport only; no credentials, live login, or live mutation. */
 class AttendanceRepositoryTest {
     private class FakeTransport(val bodies: MutableMap<String, Pair<Int, String>>) {
-        val requests = mutableListOf<RecordedRequest>()
+        val requests = java.util.Collections.synchronizedList(mutableListOf<RecordedRequest>())
+        var onRequest: ((RecordedRequest) -> Unit)? = null
 
         fun proxy(): Any {
             val type = Class.forName("dev.kalane.maganghub.AttendanceTransport")
@@ -22,7 +23,9 @@ class AttendanceRepositoryTest {
                 val verb = request.javaClass.getMethod("getMethod").invoke(request) as String
                 @Suppress("UNCHECKED_CAST")
                 val query = request.javaClass.getMethod("getQuery").invoke(request) as Map<String, String>
-                requests += RecordedRequest(path, verb, query)
+                val recorded = RecordedRequest(path, verb, query)
+                requests += recorded
+                onRequest?.invoke(recorded)
 
                 val (status, body) = bodies[path] ?: (404 to "{}")
                 Class.forName("dev.kalane.maganghub.AttendanceResponse")
@@ -97,6 +100,51 @@ class AttendanceRepositoryTest {
         assertFalse(transport.requests.any { it.method != "GET" })
     }
 
+    @Test fun malformedSurveyAndHomeFailClosed() {
+        for (path in listOf("/surveys", "/users/me/home")) {
+            val transport = seededTransport()
+            transport.bodies[path] = 200 to if (path == "/surveys") "{\"data\":[{\"type\":\"PARTICIPANT_END_OF_PROGRAM\",\"blocks_attendance\":1}]}" else "{\"data\":{\"date\":\"2026-12-10\",\"is_holiday\":false,\"is_scheduled_off_day\":false}}"
+            assertFalse(load(repository(transport)).javaClass.getMethod("getEditable").invoke(load(repository(transport))) as Boolean)
+        }
+    }
+
+    @Test fun crossAccountRecordAndPartialPaginationFailClosed() {
+        for (body in listOf(
+            "{\"data\":[{\"date\":\"2026-12-10\",\"status\":\"ABSENT\",\"participant_id\":\"other\"}]}",
+            "{\"data\":[],\"page\":1,\"page_size\":20,\"total\":40}"
+        )) {
+            val transport = seededTransport()
+            transport.bodies["/attendances"] = 200 to body
+            val snapshot = load(repository(transport))
+            assertFalse(snapshot.javaClass.getMethod("getEditable").invoke(snapshot) as Boolean)
+        }
+    }
+
+    @Test fun officialNationalHolidayBlocksCreation() {
+        val transport = seededTransport()
+        transport.bodies["/holidays"] = 200 to "{\"data\":[{\"date\":\"2026-12-10\",\"scope\":\"NATIONAL\",\"type\":\"NATIONAL\"}],\"total\":1,\"page\":1,\"page_size\":100}"
+        val snapshot = load(repository(transport))
+        assertFalse(snapshot.javaClass.getMethod("getEditable").invoke(snapshot) as Boolean)
+    }
+
+    @Test fun concurrentActivitiesPermitOnlyOneMutation() {
+        val transport = seededTransport()
+        transport.bodies["/attendances/with-daily-log"] = 599 to "timeout"
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        transport.onRequest = { if (it.method != "GET") { entered.countDown(); release.await(5, java.util.concurrent.TimeUnit.SECONDS) } }
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val first = pool.submit<Any> { result(repository(transport), testSnapshot(), testInput()) }
+            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val second = result(repository(transport), testSnapshot(), testInput())
+            assertFalse(second.javaClass.getMethod("getConfirmed").invoke(second) as Boolean)
+            assertEquals(1, transport.requests.count { it.method != "GET" })
+            release.countDown()
+            first.get(5, java.util.concurrent.TimeUnit.SECONDS)
+        } finally { release.countDown(); pool.shutdownNow() }
+    }
+
     private fun seededTransport(): FakeTransport {
         val profile = JSONObject().put("id", "participant-own").put("user_type", "peserta")
             .put("internship_start_date", "2026-12-01").put("internship_end_date", "2026-12-31")
@@ -104,8 +152,9 @@ class AttendanceRepositoryTest {
         return FakeTransport(mutableMapOf(
             "/users/me" to (200 to JSONObject().put("data", profile).toString()),
             "/system/time" to (200 to "{\"data\":{\"datetime\":\"2026-12-10T08:00:00Z\",\"timezone\":\"Asia/Jakarta\"}}"),
-            "/users/me/home" to (200 to "{\"data\":{\"date\":\"2026-12-10\",\"is_holiday\":false,\"is_scheduled_off_day\":false}}"),
+            "/users/me/home" to (200 to "{\"data\":{\"date\":\"2026-12-10\",\"has_attendance\":false,\"is_holiday\":false,\"is_scheduled_off_day\":false}}"),
             "/surveys" to (200 to "{\"data\":[]}"),
+            "/holidays" to (200 to "{\"data\":[],\"total\":0,\"page\":1,\"page_size\":100}"),
             "/attendances" to (200 to "{\"data\":[]}"),
             "/daily-logs" to (200 to "{\"data\":[]}")
         ))

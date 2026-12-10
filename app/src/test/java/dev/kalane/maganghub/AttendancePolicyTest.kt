@@ -139,6 +139,13 @@ class AttendancePolicyTest {
         assertFalse(errors.any { it.toString().contains("Lokasi", ignoreCase = true) })
     }
 
+    @Test fun draftWithoutIdCannotBypassLocationOrOpenEditor() {
+        val log = JSONObject().put("state", "DRAFT")
+        assertFalse(editable(log = log))
+        val issues = errors(snapshot(log = log), input(latitude = null, longitude = null, locationElapsedMs = null))
+        assertTrue(issues.isNotEmpty())
+    }
+
     private fun activeProfile() = JSONObject()
         .put("user_type", "peserta")
         .put("internship_start_date", "2026-12-01")
