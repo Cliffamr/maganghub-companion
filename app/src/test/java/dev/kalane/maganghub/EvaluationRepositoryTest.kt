@@ -101,6 +101,13 @@ class EvaluationRepositoryTest {
         val final = value(load(repository(Transport().apply { final = """{"data":[{"grade":"FUTURE","recorded_at":"invalid"}]}""" }), "3"), "FinalAssessment")!!
         assertEquals("-", value(final, "GradeLabel")); assertEquals("invalid", value(final, "RecordedAt"))
     }
+    @Test fun finalAuthenticationFailureMustReachExistingSessionLoginBoundary() {
+        for (status in listOf(401, 403)) {
+            val t = Transport().apply { finalStatus = status }
+            try { load(repository(t), "3"); fail("Sesi kedaluwarsa bukan error kartu biasa") }
+            catch (e: InvocationTargetException) { assertTrue(e.cause is AttendanceRepositoryException) }
+        }
+    }
     @Test fun reminderBeforeAtAfterCalendarOpeningNeverOpensEditor() {
         val r = repository(Transport())
         val method = r.javaClass.getDeclaredMethod("reminder", AttendancePeriod::class.java, String::class.java).apply { isAccessible = true }
