@@ -219,6 +219,10 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         content.addView(NativeUi.space(this, 20))
         content.addView(NativeUi.text(this, "Informasi Aktivitas", 20, NativeUi.INK, true))
         content.addView(NativeUi.space(this, 12))
+        addMenu(content, "Pengumuman", "Informasi resmi untuk akun Anda.", "bell") {
+            startActivity(Intent(this, ParticipantAnnouncementsActivity::class.java))
+        }
+        content.addView(NativeUi.space(this, 12))
         addMenu(content, "Riwayat kehadiran", "Lihat catatan kehadiran dan laporan harian Anda.", "history") { startActivity(Intent(this, HistoryActivity::class.java)) }
         content.addView(NativeUi.space(this, 12))
         val reminders = NativeUi.card(this)
@@ -319,11 +323,33 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         card.addView(NativeUi.space(this, 14))
         card.addView(NativeUi.text(this, profile?.optString("name")?.takeIf { it.isNotBlank() } ?: "Belum masuk", 22, NativeUi.INK, true))
         profile?.optString("email")?.takeIf { it.isNotBlank() }?.let { card.addView(NativeUi.space(this, 6)); card.addView(NativeUi.text(this, it, 14, NativeUi.MUTED)) }
+        val accountFields = listOf(
+            "Telepon" to (profile?.optString("phone_number")?.takeIf { it.isNotBlank() } ?: profile?.optString("phone")),
+            "Perusahaan" to profile?.optString("internship_company"),
+            "Posisi" to profile?.optString("job_role"),
+            "Lokasi Posisi" to profile?.optString("internship_location_regency_name"),
+            "Mulai magang" to profile?.optString("internship_start_date")?.take(10),
+            "Selesai magang" to profile?.optString("internship_end_date")?.take(10)
+        )
+        for ((label, value) in accountFields) if (!value.isNullOrBlank() && value != "null") {
+            card.addView(NativeUi.space(this, 14))
+            card.addView(NativeUi.text(this, label, 12, NativeUi.MUTED))
+            card.addView(NativeUi.space(this, 4))
+            card.addView(NativeUi.text(this, value, 15))
+        }
         card.addView(NativeUi.space(this, 12))
         card.addView(NativeUi.text(this, if (SessionVault(this).hasSession()) "Sesi lokal terenkripsi. Login ulang diperlukan saat token kedaluwarsa." else "Masuk pada halaman resmi, lalu pilih Simpan sesi resmi untuk menghubungkan aplikasi.", 14, NativeUi.MUTED))
         card.addView(NativeUi.button(this, "Masuk ke SIAPKerja") { startActivity(Intent(this, LoginActivity::class.java)) })
         card.addView(NativeUi.button(this, "Sinkronkan akun", false) { loadAccount() })
         content.addView(card); content.addView(NativeUi.space(this, 16))
+        addMenu(content, "Panduan Pengguna", "Panduan resmi untuk peserta magang.", "document") {
+            startActivity(Intent().setClassName(this, "$packageName.ParticipantGuideActivity"))
+        }
+        content.addView(NativeUi.space(this, 12))
+        addMenu(content, "Pengunduran Diri", "Status dan pengajuan pengunduran diri akun sendiri.", "warning") {
+            startActivity(Intent().setClassName(this, "$packageName.ResignationActivity"))
+        }
+        content.addView(NativeUi.space(this, 12))
         addMenu(content, "Pengingat perangkat", "Interval 30 menit, alarm dan izin Android.", "bell") { select("Pengingat") }
         content.addView(NativeUi.space(this, 12))
         addMenu(content, "Privasi & tentang aplikasi", "Pendamping tidak resmi; tidak berafiliasi dengan Kemnaker.", "warning") { privacy() }
@@ -337,14 +363,22 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
     }
 
     private fun renderProgress() {
-        title("Perkembangan", "Catatan aktivitas magang pada akun Anda.")
-        addMenu(content, "Riwayat Kehadiran", "Kehadiran dan laporan harian yang tercatat di server.", "history") { startActivity(Intent(this, HistoryActivity::class.java)) }
+        title("Perkembangan Magang", "Kurikulum, evaluasi bulanan, uang saku, dan survei program.")
+        addMenu(content, "Kurikulum", "Kurikulum Magang dan Fokus Pembelajaran", "document") {
+            startActivity(Intent().setClassName(this, "$packageName.CurriculumActivity"))
+        }
         content.addView(NativeUi.space(this, 14))
-        val box = NativeUi.card(this)
-        box.addView(NativeUi.text(this, "Laporan hari ini", 18, NativeUi.INK, true))
-        box.addView(NativeUi.space(this, 8)); box.addView(NativeUi.text(this, state.lastMessage, 16, NativeUi.MUTED))
-        box.addView(NativeUi.button(this, "Lihat laporan hari ini", false) { startActivity(Intent(this, AttendanceActivity::class.java)) })
-        content.addView(box)
+        addMenu(content, "Evaluasi Bulanan", "Penilaian Mentor per periode", "progress") {
+            startActivity(Intent().setClassName(this, "$packageName.EvaluationActivity"))
+        }
+        content.addView(NativeUi.space(this, 14))
+        addMenu(content, "Uang Saku", "Rincian pembayaran per periode", "document") {
+            startActivity(Intent().setClassName(this, "$packageName.AllowanceActivity"))
+        }
+        content.addView(NativeUi.space(this, 14))
+        addMenu(content, "Survei", "Isi survei akhir program pada halaman survei", "check") {
+            startActivity(Intent().setClassName(this, "$packageName.SurveyActivity"))
+        }
     }
 
     private fun loadAccount() {
