@@ -214,6 +214,13 @@ Run `48492684519`, source `31f7042`:
 - Redacted history scan `540097f..04bdfe4` plus subsequent documentation through `b6774b6`: **92commits/no leaks**. Public screenshot/fixture content reviewed separately. No real attendance/survey/resignation/logout auth mutation executed during QA.
 - Source0.5 is **not full feature parity**: bounded native SurveyJS subset, avatar initials instead of remote photo, polling instead of web push, PDF/device acceptance limits explicitly recorded in release notes and `PARTICIPANT-PARITY-STATUS.md`.
 
+## Account screenshot incident — hotfix in verification
+
+- User screenshot: blank identity labeled `Belum masuk`, encrypted-local-session explanatory text, truncated generic account-load toast. This proves failed profile display, **not** the underlying HTTP response, expired token or production role casing.
+- First-party public source `BLKXYcJU.js@3913` and `BOoHkZ2e.js@53262` lowercase `user_type` before participant dispatch. Native ParticipantApi previously required exact lowercase `peserta`; `PESERTA`/`Peserta` fail despite the official client accepting them. Live unauthenticated public config still resolves to the same API base/build snapshot; no user credentials accessed.
+- RED `48665622998`, exact `dffba18`: parent parsed **188JVMtests/2failures/0errors/0skipped**, proving role-case rejection and missing safe HTTP diagnostics. RED `48665628331` at the same source: **3native tests/3failures/0errors/0skipped**, missing persistent account-error state. Tests use fixture transports only.
+- Hotfix `f8fa058`: accept only case-insensitive participant role and canonicalize it for native consumers; non-participant access remains blocked. Preserve verified identity only for same-session transient failures, clear unauthorized/replacement identity, retain safe inline error with HTTP status instead of truncated generic toast. Load account before optional clock/reminder synchronization. Version0.5.1/code6. No real-account success claimed; focused and full gates pending.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
