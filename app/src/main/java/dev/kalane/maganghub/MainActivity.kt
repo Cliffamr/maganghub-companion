@@ -247,7 +247,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
     }
     private fun showPrivacy() {
         AlertDialog.Builder(this).setTitle("Pendamping tidak resmi")
-            .setMessage("Login dilakukan langsung pada situs SIAPKerja. Dengan izinmu, token/cookie minimum disimpan terenkripsi di perangkat untuk membaca status akun sendiri. Password tidak dikumpulkan atau dikirim ke server tambahan.\n\nPutus tautan membersihkan sesi lokal dan data WebView. Backup credential dinonaktifkan. Tidak ada auto-presensi, koordinat palsu atau akses akun orang lain.\n\nPemeriksaan 30 menit dapat tertunda. Alarm 23.29 membutuhkan izin dan mengikuti waktu server akun. Force stop, perangkat mati, offline, DND dan penghemat baterai dapat menghambat. Jika sesi/data tidak valid, status tetap tidak diketahui.\n\nKompatibilitas login dan refresh pihak ketiga harus diuji dengan akun/perangkatmu. Tenggat 23.59 adalah pengaturan pengingat, bukan jaminan aturan backend resmi.")
+            .setMessage("Login dilakukan langsung pada situs SIAPKerja. Dengan izinmu, token sesi disimpan terenkripsi di perangkat untuk membaca status akun sendiri. Password tidak dikumpulkan atau dikirim ke server tambahan.\n\nPutus tautan membersihkan sesi lokal dan data WebView. Backup credential dinonaktifkan. Tidak ada auto-presensi, koordinat palsu atau akses akun orang lain.\n\nPemeriksaan 30 menit dapat tertunda. Alarm 23.29 membutuhkan izin dan mengikuti waktu server akun. Force stop, perangkat mati, offline, DND dan penghemat baterai dapat menghambat. Jika sesi/data tidak valid, status tetap tidak diketahui.\n\nKompatibilitas login dan refresh pihak ketiga harus diuji dengan akun/perangkatmu. Tenggat 23.59 adalah pengaturan pengingat, bukan jaminan aturan backend resmi.")
             .setPositiveButton("Tutup", null).show()
     }
     private fun requestNotificationPermission() {
@@ -256,7 +256,6 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
     private fun openSettings(intent: Intent) { try { startActivity(intent) } catch (_: RuntimeException) { showMessage("Pengaturan ini tidak tersedia pada perangkat.") } }
     private fun showMessage(text: String) { Toast.makeText(this, text, Toast.LENGTH_LONG).show() }
     private fun clock(minute: Int): String = "%02d.%02d".format(minute / 60, minute % 60)
-    private fun zoneLabel(id: String): String = when (id) { "Asia/Makassar" -> "WITA"; "Asia/Jayapura" -> "WIT"; else -> "WIB" }
     private fun dp(value: Int) = (resources.displayMetrics.density * value).toInt()
     private fun label(text: String, size: Int, color: Int, bold: Boolean = false) = TextView(this).apply {
         this.text = text; textSize = size.toFloat(); setTextColor(color)

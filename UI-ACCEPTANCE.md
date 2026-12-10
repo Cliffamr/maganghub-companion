@@ -8,7 +8,7 @@ MainActivity wajib:
 - Tombol primer (ID `0x1002`) membuka presensi/login resmi; default bukan submit presensi.
 - Switch pengingat (ID `0x1003`) default mati; label interval30menit dan best-effort.
 - Alarm23.29, toggle terpisah, snooze10menit, berhenti; izin exact/notif jelas.
-- Pengaturan waktu mulai/akhir dan zona WIB/WITA/WIT; validasi akhir >=awal dan jam UI24h.
+- Pengaturan waktu mulai/akhir; zona dan waktu read-only dari server akun setelah login; validasi akhir >=awal dan jam UI24h.
 - Tombol periksa status tidak memblok UI; update tampilan saat preferensi status berubah.
 - Status koneksi, waktu pemeriksaan terakhir dan penjelasan error tanpa credential.
 - Izin notifikasi runtime13+, exact alarm special access31+, link channel/app settings, tidak minta whitelist baterai paksa.

@@ -15,9 +15,9 @@ Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak ber
 
 Login dilakukan pengguna pada halaman HTTPS SIAPKerja di dalam WebView resmi. Callback SSO tidak diganti. Aplikasi tidak membaca kolom password, memasang JavaScript-native bridge, atau mengirim password ke server.
 
-Setelah login, pengguna memilih apakah sesi resmi boleh disimpan **secara lokal** untuk pemeriksaan read-only. Token/cookie disimpan dengan AES/GCM dan kunci AndroidKeyStore. Tidak ada backend penyimpan sesi, pengiriman telemetry tambahan, data peserta contoh, maupun credential di source/build CI. Backup aplikasi dimatikan.
+Setelah login, pengguna memilih apakah sesi resmi boleh disimpan **secara lokal** untuk pemeriksaan read-only. Token disimpan dengan AES/GCM dan kunci AndroidKeyStore. Cookie refresh belum disalin; saat token kedaluwarsa aplikasi meminta login ulang. Tidak ada backend penyimpan sesi, pengiriman telemetry tambahan, data peserta contoh, maupun credential di source/build CI. Backup aplikasi dimatikan.
 
-API resmi yang dipakai untuk pengingat: `GET https://monev-api.maganghub.kemnaker.go.id/api/v1/users/me/home`, ditambah refresh sesi resmi dan profil sendiri bila diperlukan. Aplikasi tidak mengakses daftar peserta/admin. Aksi presensi tetap manual pada situs resmi. Izin lokasi hanya untuk permintaan yang benar-benar dilakukan halaman resmi; tidak ada lokasi palsu.
+API resmi yang dipakai untuk pengingat: `GET https://monev-api.maganghub.kemnaker.go.id/api/v1/users/me/home` dan `GET /system/time` melalui sesi akun yang sama. Waktu server disimpan bersama titik penghitung monotonik dan identitas boot; cache maksimum 24 jam, tidak ditebak dari jam HP. Jika clock belum valid, alarm deadline belum dijadwalkan. Refresh tanpa cookie belum didukung; token kedaluwarsa meminta login ulang. Aplikasi tidak mengakses daftar peserta/admin. Aksi presensi tetap manual pada situs resmi. Izin lokasi hanya untuk permintaan yang benar-benar dilakukan halaman resmi; tidak ada lokasi palsu.
 
 **Login WebView, refresh sesi background dan aturan layanan pihak ketiga harus diverifikasi dengan akun/perangkat pengguna.** Login yang pernah berhasil pada alat audit bukan bukti login aplikasi ini sudah lolos. Provider dapat mengubah atau menolak integrasi; aplikasi harus gagal aman dan meminta login ulang.
 
