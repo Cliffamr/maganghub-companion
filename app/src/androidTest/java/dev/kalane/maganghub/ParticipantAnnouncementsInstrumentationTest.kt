@@ -71,6 +71,22 @@ class ParticipantAnnouncementsInstrumentationTest {
         }
     }
 
+    @Test fun visibleNoticeBecomesReadWhileChangedContentAndDifferentAccountStayNew() {
+        val first = ParticipantAnnouncement("fixture-notice", "Judul fixture", "Isi terlihat", "ERROR")
+        val state = ParticipantViewState(context)
+        ActivityScenario.launch(activityType()).use { scenario ->
+            scenario.onActivity { (it as ParticipantAnnouncementsActivity).renderAccountAnnouncements("fixture-account-a", listOf(first)) }
+            val deadline = android.os.SystemClock.elapsedRealtime() + 5_000
+            while (!state.announcementRead("fixture-account-a", first) && android.os.SystemClock.elapsedRealtime() < deadline) {
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                Thread.sleep(50)
+            }
+            assertTrue("Only an actually visible notice may become read", state.announcementRead("fixture-account-a", first))
+            assertFalse(state.announcementRead("fixture-account-a", first.copy(body = "Isi berubah")))
+            assertFalse(state.announcementRead("fixture-account-b", first))
+        }
+    }
+
     @Test fun emptyAnnouncementsShowExplicitEmptyStateNotDemoContent() {
         ActivityScenario.launch(activityType()).use { scenario ->
             scenario.onActivity { activity ->
