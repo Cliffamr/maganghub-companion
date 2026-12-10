@@ -40,7 +40,7 @@ jobs:
           emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: gradle --no-daemon connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$TEST_CLASSES"
+          script: mkdir -p artifacts; gradle --no-daemon connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$TEST_CLASSES"; result=$?; timeout 15s adb pull /sdcard/Download/ artifacts/screenshots || true; timeout 10s adb logcat -d -s AndroidRuntime > artifacts/android-runtime.log || true; exit $result
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -48,4 +48,5 @@ jobs:
           path: |
             app/build/outputs/androidTest-results/**
             app/build/reports/androidTests/**
+            artifacts/**
           retention-days: 14

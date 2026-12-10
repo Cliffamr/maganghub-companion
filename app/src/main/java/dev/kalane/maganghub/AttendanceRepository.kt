@@ -38,7 +38,7 @@ internal class AttendanceTransportException(
     cause: Throwable? = null
 ) : RuntimeException(if (timeout) "Network timeout" else "Network error", cause)
 
-private class HttpsAttendanceTransport : AttendanceTransport {
+internal class HttpsAttendanceTransport : AttendanceTransport {
     override fun execute(request: AttendanceRequest): AttendanceResponse {
         val connection = try {
             val query = request.query.entries.joinToString("&") {
