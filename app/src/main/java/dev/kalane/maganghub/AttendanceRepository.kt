@@ -1,0 +1,540 @@
+package dev.kalane.maganghub
+
+import android.content.Context
+import android.os.SystemClock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+import javax.net.ssl.HttpsURLConnection
+
+internal data class AttendanceRequest(
+    val path: String,
+    val method: String,
+    val query: Map<String, String> = emptyMap(),
+    val body: JSONObject? = null,
+    val credentials: SessionVault.Credentials? = null
+)
+
+internal data class AttendanceResponse(
+    val status: Int,
+    val body: String,
+    val authenticationRequired: Boolean = false
+)
+
+internal interface AttendanceTransport {
+    fun execute(request: AttendanceRequest): AttendanceResponse
+}
+
+internal class AttendanceTransportException(
+    val timeout: Boolean,
+    cause: Throwable? = null
+) : RuntimeException(if (timeout) "Network timeout" else "Network error", cause)
+
+private class HttpsAttendanceTransport : AttendanceTransport {
+    override fun execute(request: AttendanceRequest): AttendanceResponse {
+        val connection = try {
+            val query = request.query.entries.joinToString("&") {
+                "${encode(it.key)}=${encode(it.value)}"
+            }
+            val url = URL(API_BASE + request.path + if (query.isEmpty()) "" else "?$query")
+            require(url.protocol == "https" && url.host == API_HOST)
+            (url.openConnection() as? HttpsURLConnection)
+                ?: throw IllegalStateException("HTTPS required")
+        } catch (error: Exception) {
+            throw AttendanceTransportException(error is java.net.SocketTimeoutException, error)
+        }
+        try {
+            connection.requestMethod = request.method
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Authorization", "Bearer ${request.credentials?.accessToken ?: ""}")
+            if (!request.credentials?.refreshCookie.isNullOrEmpty()) {
+                connection.setRequestProperty("Cookie", request.credentials?.refreshCookie)
+            }
+            request.body?.let { body ->
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                val bytes = body.toString().toByteArray(StandardCharsets.UTF_8)
+                connection.setFixedLengthStreamingMode(bytes.size)
+                connection.outputStream.use { it.write(bytes) }
+            }
+            val status = connection.responseCode
+            val body = readBody(connection, status)
+            val authRequired = connection.getHeaderField("X-Authentication-Required")
+                ?.equals("true", ignoreCase = true) == true
+            return AttendanceResponse(status, body, authRequired)
+        } catch (error: Exception) {
+            throw AttendanceTransportException(error is java.net.SocketTimeoutException, error)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun readBody(connection: HttpURLConnection, status: Int): String {
+        val stream = (if (status >= 400) connection.errorStream else connection.inputStream) ?: return ""
+        stream.use { input ->
+            BufferedReader(InputStreamReader(input, StandardCharsets.UTF_8)).use { reader ->
+                val output = StringBuilder()
+                val buffer = CharArray(4096)
+                while (output.length <= MAX_RESPONSE_CHARS) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    output.append(buffer, 0, count)
+                }
+                if (output.length > MAX_RESPONSE_CHARS) throw IllegalStateException("Response too large")
+                return output.toString()
+            }
+        }
+    }
+
+    private fun encode(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8.name())
+
+    private companion object {
+        const val API_BASE = "https://monev-api.maganghub.kemnaker.go.id/api/v1"
+        const val API_HOST = "monev-api.maganghub.kemnaker.go.id"
+        const val TIMEOUT_MS = 10_000
+        const val MAX_RESPONSE_CHARS = 1_048_576
+    }
+}
+
+class AttendanceRepository private constructor(
+    private val appContext: Context?,
+    private val transport: AttendanceTransport
+) {
+    constructor(context: Context) : this(context.applicationContext, HttpsAttendanceTransport())
+
+    /** JVM-only injection point; production callers use the Context constructor. */
+    internal constructor(transport: AttendanceTransport) : this(null, transport)
+
+    fun load(date: String? = null): AttendanceSnapshot {
+        val requestedDate = date?.takeIf { strictDate(it) }
+        if (date != null && requestedDate == null) {
+            return blockedSnapshot(date, "Tanggal laporan tidak valid.")
+        }
+        val session = session() ?: return blockedSnapshot(requestedDate.orEmpty(), "Login resmi diperlukan; kehadiran belum dapat diverifikasi.")
+        return try {
+            val profileResponse = get("/users/me", session)
+            val profile = objectData(ok(profileResponse), "Profil akun")
+            val participantId = profile.optString("id").trim()
+            require(participantId.isNotEmpty()) { "Profil akun tidak memiliki ID peserta." }
+
+            val clock = getClock(session)
+            val today = clock.today
+            val selected = requestedDate ?: today
+            val home = objectData(ok(get("/users/me/home", session)), "Status beranda")
+            val surveyResponse = ok(get("/surveys", session))
+            val surveys = arrayData(surveyResponse, "Survei")
+            val surveyBlocked = surveys.any {
+                it.optBoolean("blocks_attendance", false) &&
+                    it.optString("type") == "PARTICIPANT_END_OF_PROGRAM"
+            }
+            val attendanceResponse = ok(get("/attendances", session, mapOf(
+                    "participant_id" to participantId,
+                    "start_date" to selected,
+                    "end_date" to selected,
+                    "limit" to "100"
+                )))
+            rejectIncomplete(attendanceResponse, "Kehadiran")
+            val attendance = oneForDate(arrayData(attendanceResponse, "Kehadiran"), selected)
+            val logResponse = ok(get("/daily-logs", session, mapOf(
+                    "participant_id" to participantId,
+                    "date" to selected,
+                    "limit" to "100"
+                )))
+            rejectIncomplete(logResponse, "Laporan harian")
+            val log = oneForDate(arrayData(logResponse, "Laporan harian"), selected)
+            val homeDate = home.optString("date").takeIf { it.isNotBlank() }
+                ?: ""
+            val holiday = requiredBoolean(home, "is_holiday", "Status libur") ||
+                requiredBoolean(home, "is_scheduled_off_day", "Status jadwal libur")
+            val homeMatches = homeDate == today
+            val editable = !surveyBlocked && homeMatches && AttendancePolicy.isEditable(
+                profile, selected, today, attendance, log, holiday = holiday, surveyBlocked = false
+            )
+            val reason = when {
+                surveyBlocked -> "Pengisian dibatasi karena survei akhir program belum selesai."
+                !homeMatches -> "Tanggal data akun belum dapat diverifikasi dengan waktu server."
+                !editable -> "Laporan ini tidak dapat diubah untuk akun atau tanggal tersebut."
+                else -> ""
+            }
+            AttendanceSnapshot(
+                selected, profile, attendance, log, home, surveyBlocked, editable,
+                reason, session.version
+            )
+        } catch (error: Exception) {
+            blockedSnapshot(requestedDate.orEmpty(), safeMessage(error))
+        }
+    }
+
+    fun profile(): JSONObject {
+        val session = session() ?: throw AttendanceRepositoryException("Login resmi diperlukan.")
+        val response = get("/users/me", session)
+        return objectData(ok(response), "Profil akun")
+    }
+
+    fun history(): List<AttendanceDay> {
+        val session = session() ?: throw AttendanceRepositoryException("Login resmi diperlukan; riwayat belum dapat dimuat.")
+        return try {
+            val profile = objectData(ok(get("/users/me", session)), "Profil akun")
+            val participantId = profile.optString("id").trim().also {
+                require(it.isNotEmpty()) { "Profil akun tidak memiliki ID peserta." }
+            }
+            val clock = getClock(session)
+            val today = LocalDate.parse(clock.today)
+            val start = today.withDayOfMonth(1)
+            val end = today
+            val attendanceResponse = ok(get("/attendances", session, mapOf(
+                "participant_id" to participantId,
+                "start_date" to start.toString(),
+                "end_date" to end.toString(),
+                "limit" to "100"
+            )))
+            rejectIncomplete(attendanceResponse, "Riwayat kehadiran")
+            val attendances = arrayData(attendanceResponse, "Riwayat kehadiran")
+            val logs = ArrayList<JSONObject>()
+            var day = start
+            while (!day.isAfter(end)) {
+                val response = ok(get("/daily-logs", session, mapOf(
+                    "participant_id" to participantId,
+                    "date" to day.toString(),
+                    "limit" to "100"
+                )))
+                rejectIncomplete(response, "Riwayat laporan harian")
+                logs += arrayData(response, "Riwayat laporan harian").filter { it.optString("date").startsWith(day.toString()) }
+                day = day.plusDays(1)
+            }
+            val byDate = LinkedHashMap<String, Pair<JSONObject?, JSONObject?>>()
+            attendances.forEach { item ->
+                val itemDate = item.optString("date").take(10)
+                if (strictDate(itemDate) && !LocalDate.parse(itemDate).isBefore(start) && !LocalDate.parse(itemDate).isAfter(end)) {
+                    byDate[itemDate] = item to byDate[itemDate]?.second
+                }
+            }
+            logs.forEach { item ->
+                val itemDate = item.optString("date").take(10)
+                if (strictDate(itemDate) && !LocalDate.parse(itemDate).isBefore(start) && !LocalDate.parse(itemDate).isAfter(end)) {
+                    byDate[itemDate] = byDate[itemDate]?.first to item
+                }
+            }
+            byDate.entries.sortedByDescending { it.key }.map { (date, pair) ->
+                val attendance = pair.first
+                val log = pair.second
+                AttendanceDay(
+                    date = date,
+                    status = attendance?.optString("status").orEmpty().take(40),
+                    logState = log?.optString("state").orEmpty().take(40),
+                    note = (log?.optString("reviewer_notes")?.takeIf { it.isNotBlank() }
+                        ?: attendance?.optString("leave_reason")?.takeIf { it.isNotBlank() }
+                        ?: "").take(512)
+                )
+            }
+        } catch (error: Exception) {
+            if (error is AttendanceRepositoryException) throw error
+            throw AttendanceRepositoryException(safeMessage(error), error)
+        }
+    }
+
+    fun submit(snapshot: AttendanceSnapshot, input: AttendanceInput): SubmitResult {
+        if (!input.confirmed) return SubmitResult(false, false, "Konfirmasi pemeriksaan laporan diperlukan.")
+        val initial = session() ?: return SubmitResult(false, false, "Login resmi diperlukan; masuk kembali sebelum mengirim.")
+        if (snapshot.sessionVersion != initial.version) {
+            return SubmitResult(false, false, "Sesi berubah; muat ulang laporan sebelum mengirim.")
+        }
+        val fresh = load(snapshot.date)
+        if (fresh.sessionVersion != initial.version || fresh.profile.optString("id") != snapshot.profile.optString("id")) {
+            return SubmitResult(false, false, "Sesi berubah; muat ulang laporan sebelum mengirim.")
+        }
+        val nowElapsed = if (appContext == null) input.locationElapsedMs ?: 0L else SystemClock.elapsedRealtime()
+        val errors = AttendancePolicy.errors(fresh, input, nowElapsed)
+        if (errors.isNotEmpty()) return SubmitResult(false, false, errors.first())
+        val participantId = fresh.profile.optString("id").trim()
+        val revision = fresh.log?.optString("state") == "NEEDS_REVISION"
+        val draft = fresh.log?.optString("state") == "DRAFT"
+        val request = when {
+            (revision || draft) && !fresh.log?.optString("id").isNullOrBlank() -> {
+                val state = if (revision) "REVISION_SUBMITTED" else "SUBMITTED"
+                AttendanceRequest(
+                    "/daily-logs/${safePathSegment(fresh.log?.optString("id"))}", "PUT",
+                    body = JSONObject().put("date", fresh.date)
+                        .put("activity_log", input.activity)
+                        .put("lesson_learned", input.lesson)
+                        .put("obstacles", input.obstacles)
+                        .put("state", state), credentials = initial.credentials
+                )
+            }
+            input.status == "PRESENT" -> AttendanceRequest(
+                "/attendances/with-daily-log", "POST",
+                body = JSONObject().put("date", fresh.date).put("status", "PRESENT")
+                    .put("activity_log", input.activity)
+                    .put("lesson_learned", input.lesson)
+                    .put("obstacles", input.obstacles)
+                    .put("latitude", input.latitude)
+                    .put("longitude", input.longitude), credentials = initial.credentials
+            )
+            input.status == "ON_LEAVE" || input.status == "ABSENT" -> AttendanceRequest(
+                "/attendances", "POST",
+                body = JSONObject().put("date", fresh.date).put("status", input.status)
+                    .put("leave_reason", input.leaveReason)
+                    .put("participant_id", participantId), credentials = initial.credentials
+            )
+            else -> return SubmitResult(false, false, "Status kehadiran tidak valid.")
+        }
+        synchronized(SessionVault.SESSION_LOCK) {
+            if (!generationMatches(initial.version)) {
+                return SubmitResult(false, false, "Sesi berubah; muat ulang laporan sebelum mengirim.")
+            }
+        }
+        val mutation = try {
+            execute(request, initial.version)
+        } catch (error: AttendanceTransportException) {
+            return verifyAfterUncertainMutation(fresh, input, initial.version)
+        } catch (error: Exception) {
+            return SubmitResult(false, false, safeMessage(error))
+        }
+        if (mutation.status >= 500) {
+            return verifyAfterUncertainMutation(fresh, input, initial.version)
+        }
+        if (mutation.status !in 200..299) {
+            if (mutation.status == 401 || mutation.status == 403 || mutation.authenticationRequired) {
+                return SubmitResult(false, false, "Login resmi kedaluwarsa; masuk kembali diperlukan.")
+            }
+            return SubmitResult(false, false, sanitizeServerError(mutation))
+        }
+        return verifyAfterMutation(fresh, input, initial.version)
+    }
+
+    private fun verifyAfterUncertainMutation(
+        fresh: AttendanceSnapshot,
+        input: AttendanceInput,
+        version: Long
+    ): SubmitResult {
+        val verified = try { verifyReadback(load(fresh.date), fresh, input, version) } catch (_: Exception) { false }
+        return if (verified) {
+            syncCore()
+            SubmitResult(true, false, "Laporan berhasil dikonfirmasi dari riwayat akun resmi.")
+        } else {
+            SubmitResult(false, true, "Pengiriman belum dapat dipastikan; periksa riwayat sebelum mencoba lagi.")
+        }
+    }
+
+    private fun verifyAfterMutation(
+        fresh: AttendanceSnapshot,
+        input: AttendanceInput,
+        version: Long
+    ): SubmitResult {
+        val verified = try { verifyReadback(load(fresh.date), fresh, input, version) } catch (_: Exception) { false }
+        if (!verified) return SubmitResult(false, true, "Server menerima permintaan, tetapi riwayat belum dapat memastikannya. Periksa riwayat sebelum mencoba lagi.")
+        syncCore()
+        return SubmitResult(true, false, if (input.status == "PRESENT") "Kehadiran dan laporan berhasil dikonfirmasi." else "Kehadiran berhasil dikonfirmasi.")
+    }
+
+    private fun verifyReadback(
+        result: AttendanceSnapshot,
+        before: AttendanceSnapshot,
+        input: AttendanceInput,
+        version: Long
+    ): Boolean {
+        if (!result.editable && result.attendance == null && result.log == null) return false
+        if (result.sessionVersion != version || result.date != before.date ||
+            result.profile.optString("id") != before.profile.optString("id")) return false
+        val attendanceDate = result.attendance?.optString("date").orEmpty().take(10)
+        val logDate = result.log?.optString("date").orEmpty().take(10)
+        if (attendanceDate.isNotEmpty() && attendanceDate != before.date) return false
+        if (logDate.isNotEmpty() && logDate != before.date) return false
+        val ownId = before.profile.optString("id")
+        if (result.attendance?.has("participant_id") == true && result.attendance.optString("participant_id") != ownId) return false
+        if (result.log?.has("participant_id") == true && result.log.optString("participant_id") != ownId) return false
+        val status = result.attendance?.optString("status").orEmpty()
+        val logState = result.log?.optString("state").orEmpty()
+        val revision = before.log?.optString("state") == "NEEDS_REVISION"
+        val logTextMatches = result.log != null &&
+            result.log.optString("activity_log").trim() == input.activity.trim() &&
+            result.log.optString("lesson_learned").trim() == input.lesson.trim() &&
+            result.log.optString("obstacles").trim() == input.obstacles.trim()
+        return if (revision) {
+            result.log?.optString("id") == before.log?.optString("id") &&
+                status == input.status && logState == "REVISION_SUBMITTED" && logTextMatches
+        } else {
+            status == input.status && when (input.status) {
+                "PRESENT" -> logState == "SUBMITTED" && logTextMatches
+                "ON_LEAVE" -> result.attendance?.optString("leave_reason") == input.leaveReason
+                else -> true
+            }
+        }
+    }
+
+    private fun syncCore() {
+        if (appContext == null) return
+        try { OfficialApi(appContext).check() } catch (_: Exception) { /* attendance readback remains authoritative */ }
+    }
+
+    private fun getClock(session: Session): ServerClock {
+        val timed = executeTimed(AttendanceRequest("/system/time", "GET", credentials = session.credentials))
+        val response = ok(timed.response)
+        val resolved = ServerClockPolicy.resolve(
+            response.body,
+            timed.startedElapsed,
+            timed.receivedElapsed,
+            sameBoot = true
+        ) ?: throw AttendanceRepositoryException("Waktu server akun belum dapat diverifikasi.")
+        if (appContext != null) {
+            synchronized(SessionVault.SESSION_LOCK) {
+                if (!generationMatches(session.version) || !AppState(appContext).recordServerClock(
+                        response.body, timed.startedElapsed, timed.receivedElapsed
+                    )
+                ) throw AttendanceRepositoryException("Waktu server akun belum dapat diverifikasi.")
+            }
+        }
+        return ServerClock(resolved.getString("today"), resolved.getString("timezone"))
+    }
+
+    private fun get(
+        path: String,
+        session: Session,
+        query: Map<String, String> = emptyMap()
+    ): AttendanceResponse = execute(
+        AttendanceRequest(path, "GET", query, credentials = session.credentials),
+        session.version
+    )
+
+    private fun execute(request: AttendanceRequest, expectedVersion: Long = sessionVersion()): AttendanceResponse {
+        synchronized(SessionVault.SESSION_LOCK) {
+            if (!generationMatches(expectedVersion)) throw AttendanceRepositoryException("Sesi berubah; masuk kembali diperlukan.")
+        }
+        val response = executeTimed(request).response
+        if (response.status == 401 || response.status == 403 || response.authenticationRequired) {
+            throw AttendanceRepositoryException("Login resmi kedaluwarsa; masuk kembali diperlukan.")
+        }
+        return response
+    }
+
+    private fun executeTimed(request: AttendanceRequest): TimedResponse {
+        val started = if (appContext == null) 0L else SystemClock.elapsedRealtime()
+        return try {
+            val response = transport.execute(request)
+            val received = if (appContext == null) started else SystemClock.elapsedRealtime()
+            TimedResponse(response, started, received)
+        } catch (error: AttendanceTransportException) {
+            throw error
+        } catch (error: Exception) {
+            throw AttendanceTransportException(error is java.net.SocketTimeoutException, error)
+        }
+    }
+
+    private fun session(): Session? {
+        if (appContext == null) return Session(0L, null)
+        synchronized(SessionVault.SESSION_LOCK) {
+            val version = sessionVersion()
+            val credentials = SessionVault(appContext).credentials() ?: return null
+            return Session(version, credentials)
+        }
+    }
+
+    private fun generationMatches(version: Long): Boolean = appContext == null || sessionVersion() == version
+
+    private fun sessionVersion(): Long = appContext?.let { AppState(it).sessionVersion } ?: 0L
+
+    private fun ok(response: AttendanceResponse): AttendanceResponse {
+        if (response.status !in 200..299) throw AttendanceRepositoryException(sanitizeServerError(response))
+        return response
+    }
+
+    private fun objectData(response: AttendanceResponse, label: String): JSONObject {
+        val value = dataValue(response.body) as? JSONObject
+            ?: throw AttendanceRepositoryException("Respons $label tidak valid.")
+        return value
+    }
+
+    private fun arrayData(response: AttendanceResponse, label: String): List<JSONObject> {
+        val value = dataValue(response.body)
+        val array = value as? JSONArray ?: throw AttendanceRepositoryException("Respons $label tidak valid.")
+        return buildList(array.length()) {
+            for (index in 0 until array.length()) {
+                val item = array.opt(index) as? JSONObject
+                    ?: throw AttendanceRepositoryException("Respons $label tidak valid.")
+                add(item)
+            }
+        }
+    }
+
+    private fun dataValue(raw: String): Any? {
+        if (raw.length > MAX_RESPONSE_CHARS) return null
+        val root = JSONObject(raw)
+        return if (root.has("data")) root.opt("data") else root
+    }
+
+    private fun oneForDate(items: List<JSONObject>, date: String): JSONObject? =
+        items.firstOrNull { it.optString("date").take(10) == date }
+
+    private fun requiredBoolean(value: JSONObject, key: String, label: String): Boolean {
+        if (!value.has(key)) throw AttendanceRepositoryException("Respons $label tidak valid.")
+        return value.get(key) as? Boolean
+            ?: throw AttendanceRepositoryException("Respons $label tidak valid.")
+    }
+
+    private fun safePathSegment(value: String?): String {
+        val segment = value.orEmpty()
+        if (!segment.matches(Regex("[A-Za-z0-9_-]{1,128}"))) {
+            throw AttendanceRepositoryException("ID laporan tidak valid.")
+        }
+        return segment
+    }
+
+    private fun rejectIncomplete(response: AttendanceResponse, label: String) {
+        val root = JSONObject(response.body)
+        val pagination = root.optJSONObject("pagination") ?: root.optJSONObject("meta")
+        val hasMore = root.optBoolean("has_more", false) ||
+            pagination?.optBoolean("has_more", false) == true ||
+            pagination?.optBoolean("hasNext", false) == true ||
+            (pagination?.optInt("next_page", 0) ?: 0) > 0
+        val count = (dataValue(response.body) as? JSONArray)?.length() ?: 0
+        if (hasMore || count >= 100) throw AttendanceRepositoryException("$label melebihi batas 100; gunakan halaman berikutnya dari server.")
+    }
+
+    private fun blockedSnapshot(date: String, reason: String): AttendanceSnapshot = AttendanceSnapshot(
+        date, JSONObject(), null, null, null, false, false, reason, sessionVersion()
+    )
+
+    private fun strictDate(value: String): Boolean {
+        return try {
+            if (!Regex("\\d{4}-\\d{2}-\\d{2}").matches(value)) false
+            else { LocalDate.parse(value); true }
+        } catch (_: Exception) { false }
+    }
+
+    private fun safeMessage(error: Throwable): String = when (error) {
+        is AttendanceRepositoryException -> error.message.orEmpty().ifBlank { "Data akun belum dapat diverifikasi." }
+        is AttendanceTransportException -> if (error.timeout) "Koneksi berakhir saat menunggu server." else "Data akun belum dapat dimuat; periksa koneksi atau login resmi."
+        else -> "Data akun belum dapat diverifikasi; periksa koneksi atau login resmi."
+    }
+
+    private fun sanitizeServerError(response: AttendanceResponse): String {
+        if (response.status == 401 || response.status == 403 || response.authenticationRequired) return "Login resmi kedaluwarsa; masuk kembali diperlukan."
+        return try {
+            val root = JSONObject(response.body.take(MAX_RESPONSE_CHARS))
+            val data = root.optJSONObject("data") ?: root
+            val message = data.optString("message").trim()
+            if (message.isNotEmpty()) message.take(512) else "Server menolak pengiriman laporan (${response.status})."
+        } catch (_: Exception) { "Server menolak pengiriman laporan (${response.status})." }
+    }
+
+    private data class Session(val version: Long, val credentials: SessionVault.Credentials?)
+    private data class TimedResponse(val response: AttendanceResponse, val startedElapsed: Long, val receivedElapsed: Long)
+    private data class ServerClock(val today: String, val timezone: String)
+
+    companion object {
+        private const val MAX_RESPONSE_CHARS = 1_048_576
+    }
+}
+
+internal class AttendanceRepositoryException(message: String, cause: Throwable? = null) : Exception(message, cause)

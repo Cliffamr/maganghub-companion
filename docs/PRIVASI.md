@@ -11,9 +11,9 @@ Magang Pengingat adalah pendamping tidak resmi. Bukan aplikasi Kemnaker, bukan l
 
 ## Ke mana data dikirim
 
-Pemeriksaan hanya ke HTTPS layanan resmi MagangHub/SIAPKerja yang dibutuhkan untuk login dan baca status akun sendiri. Situs resmi dapat memuat resource miliknya. Tidak ada server tambahan penerima password, token, isi laporan, data bank atau lokasi. Tidak ada analytics tambahan.
+Permintaan hanya ke HTTPS layanan resmi MagangHub/SIAPKerja untuk login, membaca akun/riwayat sendiri dan pengiriman laporan yang dikonfirmasi pengguna. Situs resmi dapat memuat resource miliknya. Tidak ada server tambahan penerima password, token, isi laporan, data bank atau lokasi. Tidak ada analytics tambahan.
 
-Izin lokasi hanya diteruskan ketika halaman presensi resmi meminta dan pengguna menyetujui. Lokasi tidak dibuat-buat, tidak dikirim untuk presensi otomatis dan tidak disimpan oleh fitur pengingat.
+Form presensi native meminta izin GPS hanya setelah tindakan pengguna. Koordinat asli diperiksa kesegaran dan indikasi mock; pemeriksaan ini bukan jaminan anti-manipulasi perangkat. Laporan, alasan izin dan koordinat hanya dikirim ke API resmi setelah tinjauan dan konfirmasi eksplisit. Tidak ada auto-presensi. Input form sementara berada dalam memori/saved instance state untuk rotasi, bukan database draft. Profil, riwayat dan isi laporan tidak dicatat ke log atau cache profil permanen.
 
 ## Persetujuan dan putus tautan
 

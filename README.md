@@ -7,7 +7,7 @@ Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak ber
 - Notifikasi pengecekan presensi tiap 30 menit dalam rentang jam pilihan.
 - Alarm kritis pukul **23.29** (30 menit sebelum 23.59), menurut `datetime` + `timezone` dari `/system/time` pada sesi akun yang login. Bukan jam HP atau zona manual.
 - Pengingat berhenti untuk hari itu setelah API resmi mengonfirmasi sudah presensi atau hari libur/off-day. Pemeriksaan hari berikutnya tetap dijadwalkan.
-- Snooze 10 menit, matikan alarm, buka halaman presensi resmi.
+- Snooze 10 menit, matikan alarm, buka form presensi native.
 - Jaringan/error/sesi berakhir/data lama adalah **status tidak diketahui**, bukan belum presensi.
 - Alarm kritis dapat memberi peringatan aman saat status belum dapat diperiksa; bunyi maksimal 60 detik. Ini bukan klaim peserta belum hadir.
 
@@ -15,9 +15,9 @@ Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak ber
 
 Login dilakukan pengguna pada halaman HTTPS SIAPKerja di dalam WebView resmi. Callback SSO tidak diganti. Aplikasi tidak membaca kolom password, memasang JavaScript-native bridge, atau mengirim password ke server.
 
-Setelah login, pengguna memilih apakah sesi resmi boleh disimpan **secara lokal** untuk pemeriksaan read-only. Token disimpan dengan AES/GCM dan kunci AndroidKeyStore. Cookie refresh belum disalin; saat token kedaluwarsa aplikasi meminta login ulang. Tidak ada backend penyimpan sesi, pengiriman telemetry tambahan, data peserta contoh, maupun credential di source/build CI. Backup aplikasi dimatikan.
+Setelah login, pengguna memilih apakah sesi resmi boleh disimpan **secara lokal** untuk pemeriksaan status dan tindakan form yang dikonfirmasi sendiri. Token disimpan dengan AES/GCM dan kunci AndroidKeyStore. Cookie refresh belum disalin; saat token kedaluwarsa aplikasi meminta login ulang. Tidak ada backend penyimpan sesi, pengiriman telemetry tambahan, data peserta contoh, maupun credential di source/build CI. Backup aplikasi dimatikan.
 
-API resmi yang dipakai untuk pengingat: `GET https://monev-api.maganghub.kemnaker.go.id/api/v1/users/me/home` dan `GET /system/time` melalui sesi akun yang sama. Waktu server disimpan bersama titik penghitung monotonik dan identitas boot; cache maksimum 24 jam, tidak ditebak dari jam HP. Jika clock belum valid, alarm deadline belum dijadwalkan. Refresh tanpa cookie belum didukung; token kedaluwarsa meminta login ulang. Aplikasi tidak mengakses daftar peserta/admin. Aksi presensi tetap manual pada situs resmi. Izin lokasi hanya untuk permintaan yang benar-benar dilakukan halaman resmi; tidak ada lokasi palsu.
+API resmi yang dipakai untuk pengingat: `GET https://monev-api.maganghub.kemnaker.go.id/api/v1/users/me/home` dan `GET /system/time` melalui sesi akun yang sama. Waktu server disimpan bersama titik penghitung monotonik dan identitas boot; cache maksimum 24 jam, tidak ditebak dari jam HP. Jika clock belum valid, alarm deadline belum dijadwalkan. Refresh tanpa cookie belum didukung; token kedaluwarsa meminta login ulang. Aplikasi tidak mengakses daftar peserta/admin. Form presensi/laporan dan riwayat dirender native mengikuti web resmi. Pengiriman hanya setelah pengguna meninjau, mengonfirmasi lalu menekan Kirim. Lokasi GPS asli diambil setelah izin eksplisit; tidak ada lokasi palsu. Draft/revisi mengikuti kontrak endpoint resmi. Riwayat dibatasi bulan berjalan; kegagalan atau hasil kirim tidak pasti tidak dianggap sukses dan tidak diulang otomatis.
 
 **Login WebView, refresh sesi background dan aturan layanan pihak ketiga harus diverifikasi dengan akun/perangkat pengguna.** Login yang pernah berhasil pada alat audit bukan bukti login aplikasi ini sudah lolos. Provider dapat mengubah atau menolak integrasi; aplikasi harus gagal aman dan meminta login ulang.
 
@@ -25,7 +25,7 @@ API resmi yang dipakai untuk pengingat: `GET https://monev-api.maganghub.kemnake
 
 - **Notifikasi:** diperlukan pada Android 13+.
 - **Alarm & pengingat tepat waktu:** special access untuk jadwal 23.29. Jika ditolak, aplikasi menggunakan fallback dan menjelaskan ketidakpresisiannya.
-- **Lokasi:** hanya bila pengguna membuka tindakan presensi resmi yang meminta lokasi.
+- **Lokasi:** hanya setelah pengguna memilih Tambahkan lokasi pada form presensi native atau menyetujui permintaan halaman resmi.
 - Tidak meminta akses kontak, SMS, seluruh penyimpanan, overlay atau bypass Jangan Ganggu.
 
 WorkManager dapat ditunda Doze/penghemat baterai; interval 30 menit bukan jaminan tepat detik. Alarm/suara bergantung izin dan pengaturan perangkat. Perangkat mati, force stop, jaringan putus, sesi dicabut dan kebijakan baterai produsen bisa mencegah pengingat. Buka aplikasi kembali sesudah force stop; periksa izin dan zona waktu sebelum mengandalkan alarm.

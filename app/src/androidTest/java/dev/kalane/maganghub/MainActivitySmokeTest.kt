@@ -12,8 +12,51 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MainActivitySmokeTest {
+    @Test fun primaryAttendanceActionOpensNativeForm() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        SessionVault(context).clear()
+        context.getSharedPreferences(APP_STATE_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = instrumentation.addMonitor(AttendanceActivity::class.java.name, null, false)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { it.findViewById<android.view.View>(0x1002).performClick() }
+                val opened = instrumentation.waitForMonitorWithTimeout(monitor, 3000)
+                assertNotNull("Primary action must open native attendance, not LoginActivity/WebView", opened)
+                instrumentation.runOnMainSync { opened?.finish() }
+            }
+        } finally { instrumentation.removeMonitor(monitor) }
+    }
+
+    @Test fun fixtureHomeRendersOfficialStyleWithoutLiveAccount() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        SessionVault(context).clear()
+        context.getSharedPreferences(APP_STATE_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
+        val state = AppState(context)
+        val elapsed = android.os.SystemClock.elapsedRealtime()
+        check(state.recordServerClock("{\"data\":{\"datetime\":\"2026-12-10T08:00:00Z\",\"timezone\":\"Asia/Jakarta\"}}", elapsed, elapsed))
+        state.lastHomeJson = "{\"data\":{\"date\":\"2026-12-10\",\"has_attendance\":true,\"is_scheduled_off_day\":false,\"is_holiday\":false}}"
+        state.lastHttpStatus = 200
+        state.lastCheckedAt = state.serverNow()!!
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.renderProfile(org.json.JSONObject().put("name", "Peserta Uji").put("company_name", "Lingkungan pengujian emulator")
+                    .put("internship_start_date", "2026-12-01").put("internship_end_date", "2026-12-31")
+                    .put("participant_status", org.json.JSONObject().put("active_internship", true)))
+                assertTrue(activity.findViewById<android.widget.TextView>(0x1001).text.toString().contains("sudah diisi"))
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            val screenshot = File(context.getExternalFilesDir(null), "native-home-fixture.png")
+            screenshot.parentFile?.mkdirs()
+            assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).takeScreenshot(screenshot))
+        }
+        context.getSharedPreferences(APP_STATE_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
     @Test fun nativeHomeLaunchesWithoutLoginOrNetwork() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        SessionVault(context).clear()
+        context.getSharedPreferences(APP_STATE_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertNotNull("Native status view must exist", activity.findViewById<android.view.View>(0x1001))

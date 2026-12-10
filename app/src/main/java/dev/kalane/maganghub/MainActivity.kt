@@ -13,270 +13,385 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
-import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
+import org.json.JSONObject
 import java.time.Instant
-import java.time.ZoneId
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.concurrent.Executors
 
 object RustCore {
     init { System.loadLibrary("maganghub_core") }
     external fun evaluate(input: String): String
 }
 
+/** Native views follow the official participant dashboard's CSS and public manual screenshots. */
 class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListener {
     companion object {
         const val STATUS_ID = 0x1001
         const val PRESENCE_ID = 0x1002
         const val ENABLED_ID = 0x1003
     }
-
-    private val paper = Color.rgb(247, 243, 234)
-    private val ink = Color.rgb(57, 43, 34)
-    private val muted = Color.rgb(112, 99, 88)
-    private val green = Color.rgb(82, 104, 74)
-    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private lateinit var state: AppState
-    private lateinit var status: TextView
-    private lateinit var detail: TextView
-    private lateinit var permissions: TextView
-    private lateinit var connection: TextView
-    private lateinit var enabledSwitch: Switch
-    private lateinit var alarmSwitch: Switch
-    private lateinit var startButton: Button
-    private lateinit var endButton: Button
-    private lateinit var zoneButton: Button
-    private var updating = false
+    private lateinit var content: LinearLayout
+    private lateinit var navigation: LinearLayout
+    private lateinit var serverPill: TextView
+    private val handler = Handler(Looper.getMainLooper())
+    private val executor = Executors.newSingleThreadExecutor()
+    private val locale = Locale.forLanguageTag("id-ID")
+    private var page = "Beranda"
+    private var profile: JSONObject? = null
+    private var loading = false
+    private var rebuilding = false
+    private var statusView: TextView? = null
+    private var supportView: TextView? = null
+    private var dayView: TextView? = null
+    private var deadlineView: TextView? = null
+    private var primaryButton: android.widget.Button? = null
+    private var illustration: LinearLayout? = null
     private val tick = object : Runnable {
-        override fun run() { updateStatus(); handler.postDelayed(this, 30_000) }
+        override fun run() { refreshStatus(); handler.postDelayed(this, 1000) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         state = AppState(this)
-        val root = ScrollView(this).apply {
-            setBackgroundColor(paper)
-            isFillViewport = true
-            fitsSystemWindows = true
-            setOnApplyWindowInsetsListener { view, insets ->
+        page = savedInstanceState?.getString("page") ?: "Beranda"
+        val root = NativeUi.column(this).apply {
+            setBackgroundColor(NativeUi.PAGE)
+            setOnApplyWindowInsetsListener { v, insets ->
                 if (Build.VERSION.SDK_INT >= 30) {
                     val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
-                    view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
                 } else {
                     @Suppress("DEPRECATION")
-                    view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                    v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
                 }
                 insets
             }
         }
-        val body = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(28), dp(22), dp(24))
+        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
+        content = NativeUi.column(this).apply { setPadding(dp(16), dp(24), dp(16), dp(22)) }
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val clockContainer = LinearLayout(this).apply {
+            gravity = Gravity.CENTER; setPadding(dp(8), dp(6), dp(8), dp(8))
         }
-        root.addView(body)
-        body.addView(label("PENDAMPING TIDAK RESMI", 11, muted).apply { letterSpacing = 0.12f })
-        body.addView(label("Magang,\nlebih teringat.", 34, ink, true).apply { setPadding(0, dp(10), 0, dp(8)) })
-        body.addView(label("Presensi tetap kamu lakukan sendiri. Pengingat membantu sebelum hari berakhir.", 15, muted))
-
-        val card = section(body, "HARI INI")
-        status = label("Status belum diketahui", 25, ink, true).apply { id = STATUS_ID; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        detail = label("Masuk ke akun resmi untuk memeriksa.", 14, muted)
-        card.addView(status)
-        card.addView(detail)
-        card.addView(button("Buka Presensi", true) { startActivity(Intent(this, LoginActivity::class.java).putExtra("target", "/dashboard/riwayat")) }.apply { id = PRESENCE_ID })
-        card.addView(button("Periksa sekarang") {
-            if (!SessionVault(this).hasSession()) showMessage("Masuk dan izinkan penyimpanan sesi lokal terlebih dahulu.")
-            else { ReminderScheduler(this).checkNow(); showMessage("Pemeriksaan dijadwalkan.") }
-        })
-
-        val reminders = section(body, "PENGINGAT")
-        enabledSwitch = Switch(this).apply {
-            id = ENABLED_ID; text = "Ingatkan setiap 30 menit"; textSize = 17f; setTextColor(ink); minHeight = dp(56)
-            setOnCheckedChangeListener { _, checked ->
-                if (!updating) {
-                    state.enabled = checked
-                    if (checked) { requestNotificationPermission(); ReminderScheduler(this@MainActivity).reschedule(); ReminderScheduler(this@MainActivity).checkNow() }
-                    else ReminderScheduler(this@MainActivity).cancel()
-                    updateStatus()
-                }
-            }
+        serverPill = NativeUi.text(this, "Waktu Server belum tersinkron", 12, Color.parseColor("#466184"), true).apply {
+            setPadding(dp(13), dp(9), dp(13), dp(9))
+            background = NativeUi.background(Color.WHITE, 99, this@MainActivity, Color.parseColor("#D7E5F8"))
         }
-        reminders.addView(enabledSwitch)
-        reminders.addView(label("Pemeriksaan dapat terlambat saat Android menghemat baterai. Berhenti hari ini setelah presensi atau libur terkonfirmasi.", 13, muted))
-        startButton = button("Mulai 08.00") { chooseTime(true) }
-        endButton = button("Sampai 23.59") { chooseTime(false) }
-        reminders.addView(startButton)
-        reminders.addView(endButton)
-        zoneButton = button("Waktu mengikuti server akun") { showMessage("Zona dan jam disinkronkan dari server resmi setelah login; tidak mengikuti jam HP.") }
-        reminders.addView(zoneButton)
-
-        val alarm = section(body, "BATAS HARI")
-        alarmSwitch = Switch(this).apply {
-            text = "Alarm 23.29"; textSize = 19f; setTextColor(ink); minHeight = dp(56)
-            setOnCheckedChangeListener { _, checked ->
-                if (!updating) { state.alarmEnabled = checked; ReminderScheduler(this@MainActivity).reschedule(); updateStatus() }
-            }
-        }
-        alarm.addView(alarmSwitch)
-        alarm.addView(label("30 menit sebelum 23.59 menurut server akun yang login. Jika status tidak dapat diperiksa, alarm meminta kamu mengecek sendiri—bukan menyatakan belum hadir.", 13, muted))
-        alarm.addView(button("Tunda 10 menit") {
-            state.snooze(10)
-            stopService(Intent(this, AlarmService::class.java))
-            Notifications(this).cancelAll()
-            ReminderScheduler(this).scheduleSnooze()
-            showMessage("Ditunda 10 menit. Presensi tidak berubah.")
-            updateStatus()
-        })
-        alarm.addView(button("Hentikan alarm hari ini") {
-            AlertDialog.Builder(this).setTitle("Hentikan alarm hari ini?")
-                .setMessage("Ini hanya membisukan alarm hari ini. Tidak mencatat atau mengubah presensi.")
-                .setNegativeButton("Batal", null).setPositiveButton("Hentikan") { _, _ ->
-                    state.dismissedDate = state.today()
-                    state.cancelSnooze()
-                    stopService(Intent(this, AlarmService::class.java))
-                    Notifications(this).cancelAll()
-                    ReminderScheduler(this).reschedule()
-                    updateStatus()
-                }.show()
-        })
-        alarm.addView(button("Tes bunyi alarm") {
-            AlertDialog.Builder(this).setTitle("Tes alarm sekarang?")
-                .setMessage("Alarm bersuara maksimal 60 detik, mengikuti pengaturan perangkat. Tes tidak mengubah status presensi.")
-                .setNegativeButton("Batal", null).setPositiveButton("Tes") { _, _ ->
-                    requestNotificationPermission()
-                    val intent = Intent(this, AlarmService::class.java).setAction("dev.kalane.maganghub.TEST_ALARM").putExtra("test", true).putExtra("message", "Tes alarm. Tidak mengubah presensi.")
-                    try { startForegroundService(intent) }
-                    catch (_: RuntimeException) { showMessage("Alarm tidak dapat dijalankan. Periksa izin dan pengaturan suara.") }
-                }.show()
-        })
-
-        val permissionCard = section(body, "IZIN PERANGKAT")
-        permissions = label("Memeriksa izin…", 14, muted)
-        permissionCard.addView(permissions)
-        permissionCard.addView(button("Izin notifikasi") {
-            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestNotificationPermission()
-            else openSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-        })
-        permissionCard.addView(button("Izin alarm tepat waktu") {
-            if (Build.VERSION.SDK_INT >= 31) openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
-            else showMessage("Versi Android ini tidak memerlukan izin alarm khusus.")
-        })
-
-        val account = section(body, "AKUN & PRIVASI")
-        connection = label("Belum terhubung", 14, muted)
-        account.addView(connection)
-        account.addView(button("Masuk ke SIAPKerja") { startActivity(Intent(this, LoginActivity::class.java)) })
-        account.addView(button("Privasi & batas aplikasi") { showPrivacy() })
-        account.addView(button("Putus tautan akun") {
-            AlertDialog.Builder(this).setTitle("Hapus sesi lokal?")
-                .setMessage("Pengingat dimatikan, sesi lokal dan data WebView dibersihkan. Tidak menghapus akun atau data MagangHub.")
-                .setNegativeButton("Batal", null).setPositiveButton("Putus tautan") { _, _ ->
-                    OfficialApi(this).disconnect()
-                    updateStatus()
-                    showMessage("Pembersihan sesi lokal dijalankan.")
-                }.show()
-        })
-        body.addView(label("Bukan aplikasi Kemnaker. Tidak melakukan presensi otomatis. Jangan jadikan pengingat sebagai satu-satunya pengaman tenggat.", 12, muted).apply { setPadding(0, dp(20), 0, dp(8)) })
+        clockContainer.addView(serverPill)
+        root.addView(clockContainer)
+        navigation = LinearLayout(this).apply { setBackgroundColor(Color.WHITE); elevation = dp(5).toFloat() }
+        root.addView(navigation, LinearLayout.LayoutParams(-1, dp(72)))
         setContentView(root)
-        updateStatus()
+        render()
     }
 
     override fun onResume() {
         super.onResume()
         getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(this)
         handler.post(tick)
-        updateStatus()
+        if (SessionVault(this).hasSession()) loadAccount()
     }
     override fun onPause() {
         handler.removeCallbacks(tick)
         getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(this)
         super.onPause()
     }
-    override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) { runOnUiThread { updateStatus() } }
-
-    private fun updateStatus() {
-        if (!::status.isInitialized) return
-        val result = try { state.evaluate() } catch (_: RuntimeException) { org.json.JSONObject().put("status", "unknown") }
-        status.text = when (result.optString("status")) {
-            "complete" -> "Presensi sudah tercatat"
-            "off_day" -> "Hari ini libur"
-            "pending" -> "Belum presensi"
-            else -> "Status belum diketahui"
-        }
-        val time = if (state.lastCheckedAt > 0) {
-            try { DateTimeFormatter.ofPattern("dd MMM · HH.mm").withZone(ZoneId.of(state.zoneId)).format(Instant.ofEpochMilli(state.lastCheckedAt)) } catch (_: RuntimeException) { "—" }
-        } else "belum pernah"
-        detail.text = "Pemeriksaan: $time\n${state.lastMessage}"
-        updating = true
-        enabledSwitch.isChecked = state.enabled
-        alarmSwitch.isChecked = state.alarmEnabled
-        updating = false
-        startButton.text = "Mulai ${clock(state.startMinute)}"
-        endButton.text = "Sampai ${clock(state.endMinute)}"
-        zoneButton.text = if (state.serverClock() != null) "Waktu server akun: ${state.zoneId}" else "Waktu server akun belum terverifikasi"
-        val notification = NotificationManagerCompat.from(this).areNotificationsEnabled()
-        val exact = ReminderScheduler(this).exactAlarmAllowed()
-        permissions.text = "Notifikasi: ${if (notification) "diizinkan" else "belum diizinkan"}\nAlarm tepat waktu: ${if (exact) "diizinkan" else "belum diizinkan; jadwal dapat terlambat"}"
-        val session = SessionVault(this).hasSession()
-        connection.text = if (session) "Sesi tersimpan terenkripsi di perangkat. Koneksi background tetap bergantung sesi resmi." else "Belum ada sesi lokal. Login dilakukan pada situs resmi."
-        if (state.snoozeUntil > (state.serverNow() ?: Long.MAX_VALUE)) connection.append("\nPengingat sedang ditunda.")
-        if (state.today().isNotEmpty() && state.dismissedDate == state.today()) connection.append("\nAlarm hari ini dibisukan, bukan dianggap sudah presensi.")
+    override fun onDestroy() { executor.shutdownNow(); super.onDestroy() }
+    override fun onSaveInstanceState(out: Bundle) { out.putString("page", page); super.onSaveInstanceState(out) }
+    override fun onSharedPreferenceChanged(prefs: SharedPreferences?, key: String?) {
+        handler.post { if (!isFinishing && !isDestroyed) refreshStatus() }
     }
 
+    internal fun renderProfile(value: JSONObject) { profile = value; render() }
+
+    private fun render() {
+        rebuilding = true
+        content.removeAllViews()
+        statusView = null; supportView = null; dayView = null; deadlineView = null; primaryButton = null; illustration = null
+        when (page) {
+            "Pengingat" -> renderReminders()
+            "Akun" -> renderAccount()
+            "Perkembangan" -> renderProgress()
+            else -> renderHome()
+        }
+        val footer = NativeUi.text(this, "Pendamping tidak resmi · Bukan aplikasi Kemnaker", 12, NativeUi.MUTED)
+        footer.setPadding(0, dp(20), 0, 0)
+        content.addView(footer)
+        buildNavigation()
+        rebuilding = false
+        refreshStatus()
+    }
+
+    private fun renderHome() {
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val copy = NativeUi.column(this)
+        copy.addView(NativeUi.text(this, profile?.optString("name")?.takeIf { it.isNotBlank() }?.let { "Halo, $it" } ?: "Halo, Peserta", 30, NativeUi.INK, true))
+        val company = profile?.optString("internship_company")?.takeIf { it.isNotBlank() }
+            ?: profile?.optString("company_name")?.takeIf { it.isNotBlank() } ?: "Masuk untuk melihat aktivitas magang Anda."
+        copy.addView(NativeUi.space(this, 6))
+        copy.addView(NativeUi.text(this, company, 16, NativeUi.MUTED))
+        row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        val avatar = NativeUi.text(this, profile?.optString("name")?.trim()?.take(1)?.uppercase() ?: "M", 18, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER; background = NativeUi.background(NativeUi.BLUE, 99, this@MainActivity)
+            contentDescription = "Buka akun"; setOnClickListener { select("Akun") }
+        }
+        row.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(12) })
+        content.addView(row)
+        content.addView(NativeUi.space(this, 22))
+        if (profile != null) {
+            val policy = NativeUi.column(this).apply {
+                background = NativeUi.background(Color.parseColor("#DCE8FC"), 18, this@MainActivity)
+                setPadding(dp(16), dp(15), dp(16), dp(15))
+            }
+            policy.addView(NativeUi.text(this, "Izin hingga 3 hari per periode dibayar. Izin ke-4 dan seterusnya tidak dibayar, tetapi tidak dihitung untuk peringatan atau pemberhentian akibat ketidakhadiran.", 14, NativeUi.BLUE))
+            content.addView(policy); content.addView(NativeUi.space(this, 16))
+        }
+        val card = NativeUi.card(this)
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(iconTile("calendar", NativeUi.BLUE, NativeUi.BLUE_TINT, 48))
+        val dates = NativeUi.column(this).apply { setPadding(dp(13), 0, 0, 0) }
+        dates.addView(NativeUi.text(this, "Hari Ini", 20, NativeUi.INK, true))
+        dayView = NativeUi.text(this, "Tanggal server belum tersedia", 14, Color.parseColor("#60708A"), true)
+        dates.addView(NativeUi.space(this, 4)); dates.addView(dayView)
+        profile?.let {
+            val start = it.optString("internship_start_date").take(10)
+            val end = it.optString("internship_end_date").take(10)
+            if (start.isNotBlank() && end.isNotBlank()) { dates.addView(NativeUi.space(this, 3)); dates.addView(NativeUi.text(this, "Periode magang ${shortDate(start)}–${shortDate(end)}", 12, NativeUi.MUTED)) }
+        }
+        header.addView(dates, LinearLayout.LayoutParams(0, -2, 1f))
+        val active = profile?.optJSONObject("participant_status")?.opt("active_internship")
+        if (active is Boolean) {
+            header.addView(NativeUi.text(this, if (active) "Aktif" else "Tidak aktif", 12, if (active) NativeUi.GREEN else NativeUi.DANGER, true).apply {
+                setPadding(dp(9), dp(5), dp(9), dp(5)); background = NativeUi.background(if (active) NativeUi.GREEN_TINT else Color.parseColor("#FEF3F2"), 99, this@MainActivity)
+            })
+        }
+        card.addView(header)
+        val center = NativeUi.column(this).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(4), dp(24), dp(4), dp(18)) }
+        illustration = NativeUi.column(this).apply { gravity = Gravity.CENTER; background = NativeUi.background(NativeUi.BLUE_TINT, 99, this@MainActivity) }
+        center.addView(illustration, LinearLayout.LayoutParams(dp(98), dp(98)))
+        center.addView(NativeUi.space(this, 16))
+        statusView = NativeUi.text(this, "Status laporan belum dapat dimuat", 18, NativeUi.INK, true).apply { id = STATUS_ID; gravity = Gravity.CENTER; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        center.addView(statusView)
+        center.addView(NativeUi.space(this, 7))
+        supportView = NativeUi.text(this, "Masuk ke akun resmi, lalu periksa status laporan hari ini.", 16, NativeUi.MUTED).apply { gravity = Gravity.CENTER }
+        center.addView(supportView)
+        primaryButton = NativeUi.button(this, "Isi Laporan Hari Ini", true) { startActivity(Intent(this, AttendanceActivity::class.java)) }.apply {
+            id = PRESENCE_ID; minHeight = dp(62); minimumHeight = dp(62); gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) }
+        }
+        center.addView(primaryButton)
+        card.addView(center)
+        val deadline = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(11), dp(12), dp(11))
+            background = NativeUi.background(Color.parseColor("#F8FAFC"), 12, this@MainActivity, Color.parseColor("#CFE1FB"))
+        }
+        deadline.addView(NativeUi.icon(this, "warning", NativeUi.BLUE, 19))
+        deadlineView = NativeUi.text(this, "Batas pengisian mengikuti waktu server akun", 14, NativeUi.BLUE).apply { setPadding(dp(10), 0, 0, 0) }
+        deadline.addView(deadlineView, LinearLayout.LayoutParams(0, -2, 1f)); card.addView(deadline)
+        content.addView(card)
+        content.addView(NativeUi.space(this, 20))
+        content.addView(NativeUi.text(this, "Informasi Aktivitas", 20, NativeUi.INK, true))
+        content.addView(NativeUi.space(this, 12))
+        addMenu(content, "Riwayat kehadiran", "Lihat catatan kehadiran dan laporan harian Anda.", "history") { startActivity(Intent(this, HistoryActivity::class.java)) }
+        content.addView(NativeUi.space(this, 12))
+        val reminders = NativeUi.card(this)
+        val toggle = Switch(this).apply {
+            id = ENABLED_ID; text = "Pengingat presensi"; textSize = 16f; setTextColor(NativeUi.INK); minHeight = dp(48)
+            isChecked = state.enabled; setOnCheckedChangeListener { _, value -> if (!rebuilding) setReminders(value) }
+        }
+        reminders.addView(toggle)
+        reminders.addView(NativeUi.text(this, "Setiap 30 menit · Alarm 23.29 waktu server", 13, NativeUi.MUTED))
+        reminders.addView(NativeUi.button(this, "Atur pengingat", false) { select("Pengingat") })
+        content.addView(reminders)
+        content.addView(NativeUi.button(this, if (loading) "Menyinkronkan…" else "Muat ulang status", false) { loadAccount() })
+    }
+
+    private fun renderReminders() {
+        title("Pengingat", "Fitur tambahan perangkat. Tidak mengisi presensi otomatis.")
+        val card = NativeUi.card(this)
+        card.addView(Switch(this).apply {
+            id = ENABLED_ID; text = "Ingatkan setiap 30 menit"; textSize = 16f; minHeight = dp(52); isChecked = state.enabled
+            setOnCheckedChangeListener { _, value -> if (!rebuilding) setReminders(value) }
+        })
+        card.addView(NativeUi.text(this, "Pemeriksaan mengikuti rentang jam berikut dalam waktu server akun. Android dapat menunda pekerjaan latar.", 14, NativeUi.MUTED))
+        card.addView(NativeUi.button(this, "Mulai ${clock(state.startMinute)}", false) { chooseTime(true) })
+        card.addView(NativeUi.button(this, "Sampai ${clock(state.endMinute)}", false) { chooseTime(false) })
+        content.addView(card); content.addView(NativeUi.space(this, 16))
+        val alarm = NativeUi.card(this)
+        alarm.addView(Switch(this).apply {
+            text = "Alarm 23.29"; textSize = 18f; minHeight = dp(52); isChecked = state.alarmEnabled
+            setOnCheckedChangeListener { _, value -> if (!rebuilding) { state.alarmEnabled = value; ReminderScheduler(this@MainActivity).reschedule() } }
+        })
+        alarm.addView(NativeUi.text(this, "30 menit sebelum 23.59 menurut server akun yang login. Berhenti setelah presensi atau hari libur terkonfirmasi.", 14, NativeUi.MUTED))
+        alarm.addView(NativeUi.button(this, "Tes bunyi alarm", false) { testAlarm() })
+        alarm.addView(NativeUi.button(this, "Tunda 10 menit", false) {
+            if (state.serverClock() == null) { toast("Waktu server belum tersinkron."); return@button }
+            state.snooze(); stopService(Intent(this, AlarmService::class.java)); Notifications(this).cancelAll(); ReminderScheduler(this).scheduleSnooze(); toast("Ditunda 10 menit; tidak mengubah presensi.")
+        })
+        alarm.addView(NativeUi.button(this, "Matikan alarm hari ini", false) {
+            AlertDialog.Builder(this).setTitle("Matikan alarm hari ini?").setMessage("Ini tidak mencatat presensi. Pengingat esok tetap berjalan.")
+                .setNegativeButton("Batal", null).setPositiveButton("Matikan") { _, _ ->
+                    state.dismissedDate = state.today(); state.cancelSnooze(); ReminderScheduler(this).cancelSnooze()
+                    stopService(Intent(this, AlarmService::class.java)); Notifications(this).cancelAll()
+                }.show()
+        })
+        content.addView(alarm); content.addView(NativeUi.space(this, 16))
+        val permissions = NativeUi.card(this)
+        permissions.addView(NativeUi.text(this, "Izin perangkat", 18, NativeUi.INK, true))
+        permissions.addView(NativeUi.space(this, 8))
+        permissions.addView(NativeUi.text(this, "Notifikasi: ${if (NotificationManagerCompat.from(this).areNotificationsEnabled()) "diizinkan" else "belum diizinkan"}\nAlarm tepat waktu: ${if (ReminderScheduler(this).exactAlarmAllowed()) "diizinkan" else "belum diizinkan"}", 14, NativeUi.MUTED))
+        permissions.addView(NativeUi.button(this, "Izin notifikasi", false) { notificationPermission(true) })
+        permissions.addView(NativeUi.button(this, "Izin alarm tepat waktu", false) {
+            if (Build.VERSION.SDK_INT >= 31) openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+            else toast("Tidak memerlukan izin khusus pada versi Android ini.")
+        })
+        content.addView(permissions)
+    }
+
+    private fun renderAccount() {
+        title("Akun Peserta", "Informasi akun dan koneksi ke SIAPKerja.")
+        val card = NativeUi.card(this)
+        val logo = ImageView(this).apply { setImageResource(R.drawable.maganghub_mark); contentDescription = "MagangHub"; scaleType = ImageView.ScaleType.FIT_CENTER }
+        card.addView(logo, LinearLayout.LayoutParams(dp(48), dp(48)))
+        card.addView(NativeUi.space(this, 14))
+        card.addView(NativeUi.text(this, profile?.optString("name")?.takeIf { it.isNotBlank() } ?: "Belum masuk", 22, NativeUi.INK, true))
+        profile?.optString("email")?.takeIf { it.isNotBlank() }?.let { card.addView(NativeUi.space(this, 6)); card.addView(NativeUi.text(this, it, 14, NativeUi.MUTED)) }
+        card.addView(NativeUi.space(this, 12))
+        card.addView(NativeUi.text(this, if (SessionVault(this).hasSession()) "Sesi lokal terenkripsi. Login ulang diperlukan saat token kedaluwarsa." else "Masuk pada halaman resmi, lalu pilih Simpan sesi resmi untuk menghubungkan aplikasi.", 14, NativeUi.MUTED))
+        card.addView(NativeUi.button(this, "Masuk ke SIAPKerja") { startActivity(Intent(this, LoginActivity::class.java)) })
+        card.addView(NativeUi.button(this, "Sinkronkan akun", false) { loadAccount() })
+        content.addView(card); content.addView(NativeUi.space(this, 16))
+        addMenu(content, "Pengingat perangkat", "Interval 30 menit, alarm dan izin Android.", "bell") { select("Pengingat") }
+        content.addView(NativeUi.space(this, 12))
+        addMenu(content, "Privasi & tentang aplikasi", "Pendamping tidak resmi; tidak berafiliasi dengan Kemnaker.", "warning") { privacy() }
+        content.addView(NativeUi.button(this, "Putus tautan akun", false) {
+            AlertDialog.Builder(this).setTitle("Hapus sesi lokal?").setMessage("Sesi lokal dan data login WebView dibersihkan. Akun, laporan dan data MagangHub tidak dihapus.")
+                .setNegativeButton("Batal", null).setPositiveButton("Putus tautan") { _, _ -> OfficialApi(this).disconnect(); profile = null; render() }.show()
+        })
+    }
+
+    private fun renderProgress() {
+        title("Perkembangan", "Catatan aktivitas magang pada akun Anda.")
+        addMenu(content, "Riwayat Kehadiran", "Kehadiran dan laporan harian yang tercatat di server.", "history") { startActivity(Intent(this, HistoryActivity::class.java)) }
+        content.addView(NativeUi.space(this, 14))
+        val box = NativeUi.card(this)
+        box.addView(NativeUi.text(this, "Laporan hari ini", 18, NativeUi.INK, true))
+        box.addView(NativeUi.space(this, 8)); box.addView(NativeUi.text(this, state.lastMessage, 16, NativeUi.MUTED))
+        box.addView(NativeUi.button(this, "Lihat laporan hari ini", false) { startActivity(Intent(this, AttendanceActivity::class.java)) })
+        content.addView(box)
+    }
+
+    private fun loadAccount() {
+        if (loading) return
+        if (!SessionVault(this).hasSession()) { toast("Masuk ke SIAPKerja dan simpan sesi terlebih dahulu."); return }
+        loading = true
+        val generation = state.sessionVersion
+        executor.execute {
+            var own: JSONObject? = null
+            var failure: String? = null
+            try { OfficialApi(this).check(); own = AttendanceRepository(this).profile() }
+            catch (_: Exception) { failure = "Akun belum dapat dimuat. Periksa koneksi atau masuk kembali." }
+            runOnUiThread {
+                loading = false
+                if (!isFinishing && !isDestroyed && generation == state.sessionVersion) {
+                    profile = own; render(); failure?.let { toast(it) }
+                }
+            }
+        }
+    }
+
+    private fun refreshStatus() {
+        val clock = state.serverClock()
+        serverPill.text = if (clock == null) "Waktu Server belum tersinkron" else {
+            val time = Instant.ofEpochMilli(clock.getLong("epoch_ms")).atZone(state.zone()).format(DateTimeFormatter.ofPattern("HH.mm.ss"))
+            "Waktu Server  $time  ${zoneLabel(state.zoneId)}"
+        }
+        if (page != "Beranda") return
+        val status = state.evaluate().optString("status", "unknown")
+        statusView?.text = when (status) { "complete" -> "Laporan hari ini sudah diisi"; "pending" -> "Laporan hari ini belum diisi"; "off_day" -> "Hari ini adalah hari libur"; else -> "Status laporan belum dapat dimuat" }
+        supportView?.text = when (status) { "complete" -> "Laporan dan kehadiran Anda sudah tercatat."; "pending" -> "Silakan isi laporan harian Anda hari ini. Kehadiran akan tercatat bersamaan."; "off_day" -> "Laporan harian dan kehadiran tidak perlu diisi."; else -> if (SessionVault(this).hasSession()) state.lastMessage else "Masuk ke akun resmi untuk melihat status laporan hari ini." }
+        val date = state.today()
+        dayView?.text = try { LocalDate.parse(date).format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale)) } catch (_: Exception) { "Tanggal server belum tersedia" }
+        deadlineView?.text = if (clock == null) "Waktu server akun belum terverifikasi" else "Batas pengisian laporan hari ini pukul\n23.59 ${zoneLabel(state.zoneId)}"
+        primaryButton?.text = if (status == "complete") "Lihat Laporan Hari Ini" else "Isi Laporan Hari Ini"
+        primaryButton?.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, if (status == "complete") intArrayOf(Color.parseColor("#16A34A"), Color.parseColor("#087F3F")) else intArrayOf(NativeUi.BLUE, Color.parseColor("#0344B8"))).apply { cornerRadius = dp(18).toFloat() }
+        illustration?.let {
+            val tone = if (status == "complete") NativeUi.GREEN else if (status == "off_day") NativeUi.MUTED else NativeUi.BLUE
+            val bg = if (status == "complete") NativeUi.GREEN_TINT else if (status == "off_day") Color.parseColor("#F1F5F9") else NativeUi.BLUE_TINT
+            if (it.tag != status) { it.tag = status; it.background = NativeUi.background(bg, 99, this); it.removeAllViews(); it.addView(NativeUi.icon(this, if (status == "unknown") "refresh" else "document", tone, 44)) }
+        }
+    }
+
+    private fun buildNavigation() {
+        navigation.removeAllViews()
+        for ((label, glyph) in listOf("Beranda" to "home", "Riwayat" to "history", "Perkembangan" to "progress", "Akun" to "account")) {
+            val selected = page == label
+            val item = NativeUi.column(this).apply { gravity = Gravity.CENTER; isClickable = true; isFocusable = true; contentDescription = label; setPadding(dp(3), dp(5), dp(3), dp(5)) }
+            val tile = NativeUi.column(this).apply { gravity = Gravity.CENTER; if (selected) background = NativeUi.background(NativeUi.BLUE_TINT, 12, this@MainActivity) }
+            tile.addView(NativeUi.icon(this, glyph, if (selected) NativeUi.BLUE else NativeUi.MUTED, 23))
+            item.addView(tile, LinearLayout.LayoutParams(dp(36), dp(32)))
+            item.addView(NativeUi.space(this, 3)); item.addView(NativeUi.text(this, label, 12, if (selected) NativeUi.BLUE else NativeUi.MUTED, selected))
+            item.setOnClickListener { if (label == "Riwayat") startActivity(Intent(this, HistoryActivity::class.java)) else select(label) }
+            navigation.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+    }
+    private fun select(value: String) { page = value; render() }
+    private fun title(value: String, subtitle: String) {
+        content.addView(NativeUi.text(this, value, 30, NativeUi.INK, true)); content.addView(NativeUi.space(this, 6)); content.addView(NativeUi.text(this, subtitle, 16, NativeUi.MUTED)); content.addView(NativeUi.space(this, 22))
+    }
+    private fun addMenu(parent: LinearLayout, title: String, subtitle: String, glyph: String, action: () -> Unit) {
+        val card = NativeUi.card(this)
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(44) }
+        row.addView(iconTile(glyph, NativeUi.BLUE, NativeUi.BLUE_TINT, 44))
+        val copy = NativeUi.column(this).apply { setPadding(dp(13), 0, dp(8), 0) }
+        copy.addView(NativeUi.text(this, title, 16, NativeUi.INK, true)); copy.addView(NativeUi.space(this, 4)); copy.addView(NativeUi.text(this, subtitle, 13, NativeUi.MUTED))
+        row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(NativeUi.icon(this, "chevron", NativeUi.MUTED, 18)); card.addView(row)
+        card.isClickable = true; card.isFocusable = true; card.contentDescription = "$title. $subtitle"; card.setOnClickListener { action() }; parent.addView(card)
+    }
+    private fun iconTile(kind: String, color: Int, bg: Int, size: Int): LinearLayout = NativeUi.column(this).apply {
+        gravity = Gravity.CENTER; background = NativeUi.background(bg, 12, this@MainActivity); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)); addView(NativeUi.icon(this@MainActivity, kind, color, 24))
+    }
+    private fun setReminders(value: Boolean) { state.enabled = value; if (value) { notificationPermission(false); ReminderScheduler(this).reschedule(); ReminderScheduler(this).checkNow() } else ReminderScheduler(this).cancel() }
     private fun chooseTime(start: Boolean) {
         val value = if (start) state.startMinute else state.endMinute
         TimePickerDialog(this, { _, hour, minute ->
             val chosen = hour * 60 + minute
-            if ((start && chosen > state.endMinute) || (!start && chosen < state.startMinute)) {
-                showMessage("Jam akhir tidak boleh lebih awal dari jam mulai.")
-            } else {
-                if (start) state.startMinute = chosen else state.endMinute = chosen
-                ReminderScheduler(this).reschedule()
-                updateStatus()
-            }
+            if ((start && chosen > state.endMinute) || (!start && chosen < state.startMinute)) toast("Jam akhir tidak boleh lebih awal dari jam mulai.")
+            else { if (start) state.startMinute = chosen else state.endMinute = chosen; ReminderScheduler(this).reschedule(); render() }
         }, value / 60, value % 60, true).show()
     }
-    private fun showPrivacy() {
-        AlertDialog.Builder(this).setTitle("Pendamping tidak resmi")
-            .setMessage("Login dilakukan langsung pada situs SIAPKerja. Dengan izinmu, token sesi disimpan terenkripsi di perangkat untuk membaca status akun sendiri. Password tidak dikumpulkan atau dikirim ke server tambahan.\n\nPutus tautan membersihkan sesi lokal dan data WebView. Backup credential dinonaktifkan. Tidak ada auto-presensi, koordinat palsu atau akses akun orang lain.\n\nPemeriksaan 30 menit dapat tertunda. Alarm 23.29 membutuhkan izin dan mengikuti waktu server akun. Force stop, perangkat mati, offline, DND dan penghemat baterai dapat menghambat. Jika sesi/data tidak valid, status tetap tidak diketahui.\n\nKompatibilitas login dan refresh pihak ketiga harus diuji dengan akun/perangkatmu. Tenggat 23.59 adalah pengaturan pengingat, bukan jaminan aturan backend resmi.")
-            .setPositiveButton("Tutup", null).show()
+    private fun testAlarm() {
+        AlertDialog.Builder(this).setTitle("Tes alarm sekarang?").setMessage("Tes mengikuti pengaturan suara perangkat, maksimal 60 detik. Tidak mengubah presensi.")
+            .setNegativeButton("Batal", null).setPositiveButton("Tes") { _, _ ->
+                notificationPermission(false)
+                try { startForegroundService(Intent(this, AlarmService::class.java).setAction(AlarmService.ACTION_TEST_ALARM).putExtra(AlarmService.EXTRA_TEST, true).putExtra(AlarmService.EXTRA_MESSAGE, "Tes alarm. Tidak mengubah presensi.")) }
+                catch (_: RuntimeException) { toast("Alarm tidak dapat dijalankan. Periksa izin dan suara perangkat.") }
+            }.show()
     }
-    private fun requestNotificationPermission() {
+    private fun notificationPermission(open: Boolean) {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
+        else if (open) openSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
     }
-    private fun openSettings(intent: Intent) { try { startActivity(intent) } catch (_: RuntimeException) { showMessage("Pengaturan ini tidak tersedia pada perangkat.") } }
-    private fun showMessage(text: String) { Toast.makeText(this, text, Toast.LENGTH_LONG).show() }
-    private fun clock(minute: Int): String = "%02d.%02d".format(minute / 60, minute % 60)
-    private fun dp(value: Int) = (resources.displayMetrics.density * value).toInt()
-    private fun label(text: String, size: Int, color: Int, bold: Boolean = false) = TextView(this).apply {
-        this.text = text; textSize = size.toFloat(); setTextColor(color)
-        if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setPadding(0, dp(3), 0, dp(7))
-    }
-    private fun button(text: String, primary: Boolean = false, action: () -> Unit) = Button(this).apply {
-        this.text = text; isAllCaps = false; textSize = 15f; minHeight = dp(52)
-        gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        setPadding(dp(16), dp(8), dp(16), dp(8))
-        setTextColor(if (primary) Color.WHITE else ink)
-        background = GradientDrawable().apply { setColor(if (primary) green else Color.rgb(236, 231, 220)); cornerRadius = dp(12).toFloat() }
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
-        setOnClickListener { action() }
-    }
-    private fun section(parent: LinearLayout, title: String) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(18), dp(17), dp(18), dp(18))
-        background = GradientDrawable().apply { setColor(Color.rgb(255, 253, 248)); cornerRadius = dp(18).toFloat() }
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(20) }
-        addView(label(title, 11, muted, true).apply { letterSpacing = 0.1f })
-        parent.addView(this)
-    }
+    private fun privacy() { AlertDialog.Builder(this).setTitle("Pendamping tidak resmi").setMessage("Tampilan mengikuti web MagangHub, tetapi aplikasi ini tidak berafiliasi dengan Kemnaker. Login tetap di situs SIAPKerja. Token disimpan terenkripsi hanya setelah persetujuan. Tidak ada auto-presensi atau koordinat palsu.\n\nPresensi native dikirim hanya setelah Anda meninjau dan menekan Simpan dan Kirim. Server tetap memvalidasi data. Jangan mengulang otomatis ketika hasil pengiriman belum pasti.\n\nPengingat 30 menit dapat tertunda oleh Android. Alarm 23.29 mengikuti waktu server akun, bukan jam HP. Token kedaluwarsa memerlukan login ulang. Putus tautan menghapus sesi lokal, bukan akun resmi.").setPositiveButton("Tutup", null).show() }
+    private fun shortDate(value: String): String = try { LocalDate.parse(value).format(DateTimeFormatter.ofPattern("d MMM yyyy", locale)) } catch (_: Exception) { value }
+    private fun clock(value: Int): String = "%02d.%02d".format(value / 60, value % 60)
+    private fun zoneLabel(value: String) = when (value) { "Asia/Jakarta" -> "WIB"; "Asia/Makassar" -> "WITA"; "Asia/Jayapura" -> "WIT"; else -> value }
+    private fun dp(value: Int) = NativeUi.dp(this, value)
+    private fun toast(message: String) { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
 }

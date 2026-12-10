@@ -51,7 +51,7 @@ class OfficialApi(context: Context) {
                 }
             }
             val success = handleHome(version, finalResponse)
-            if (success && state.enabled) ReminderScheduler(appContext).reschedule()
+            if (state.enabled && state.serverClock() != null) ReminderScheduler(appContext).reschedule()
             return success
         } catch (_: Exception) {
             updateFailure(

@@ -1,20 +1,28 @@
-# Native UI acceptance
+# Native UI acceptance — official-reference revision
 
-Design read: aplikasi utilitas peserta magang, native Android, linen hangat/cokelat pekat, aksen hijau, informasi kiri, motion minimum. Tidak meniru logo/afiliasi Kemnaker.
+Design read: reproduce the official MagangHub participant dashboard/form/history using Android native views. Authoritative user correction replaces linen/cacao design. First-party CSS and public user-manual screenshots are visual references, not account fixtures or proof of affiliation.
 
-MainActivity wajib:
+## Visual and navigation
 
-- Status utama (ID `0x1001`) jelas: belum terhubung / status tidak diketahui / belum presensi / sudah presensi / hari libur. Jangan tampilkan fixture palsu saat belum login.
-- Tombol primer (ID `0x1002`) membuka presensi/login resmi; default bukan submit presensi.
-- Switch pengingat (ID `0x1003`) default mati; label interval30menit dan best-effort.
-- Alarm23.29, toggle terpisah, snooze10menit, berhenti; izin exact/notif jelas.
-- Pengaturan waktu mulai/akhir; zona dan waktu read-only dari server akun setelah login; validasi akhir >=awal dan jam UI24h.
-- Tombol periksa status tidak memblok UI; update tampilan saat preferensi status berubah.
-- Status koneksi, waktu pemeriksaan terakhir dan penjelasan error tanpa credential.
-- Izin notifikasi runtime13+, exact alarm special access31+, link channel/app settings, tidak minta whitelist baterai paksa.
-- Tombol tes notifikasi/alarm perlu tindakan pengguna eksplisit; bunyi otomatis berhenti60detik. Tes tidak mengubah presensi atau status.
-- Info privasi dan putus tautan dengan konfirmasi; clear session worker race terjaga.
-- Minimum target sentuh48dp, teks dapat dibaca font besar, scroll untuk layar kecil/insets status/navigation bar, screen-reader text labels.
-- Native view UI; WebView hanya login/aksi pada situs resmi.
+- Page #E9EEF5, white surfaces, #DCE5F3 borders, primary #0759D8, native system sans fallback to official Inter/Lato/Helvetica stack.
+- Home follows official hierarchy: own name/company if authenticated; policy notice; Hari Ini/date/period/status badge; circular status illustration; title/support; large action; server-zone 23.59 notice; Informasi Aktivitas. Unknown data is unknown; no invented announcements/counts/profile/statistics.
+- Beranda/Riwayat/Perkembangan/Akun labels follow shipped official shell. Added reminder configuration is explicitly a companion feature.
+- Launcher uses unmodified official MagangHub assets, source/hash in docs/LOGO-SOURCE.md. Always keep unofficial companion disclosure.
+- Do not claim pixel-identical without side-by-side screenshots at matching viewport/font scale. System rendering, safe insets and accessibility may differ.
 
-Test-first native-home acceptance berada pada `MainActivitySmokeTest.kt`; baseline Activity tanpa kontrol sengaja harus gagal dulu. Full UI setelah log RED teramati. Tidak mengklaim smoke atau login berhasil tanpa output emulator/perangkat.
+## Functional acceptance
+
+- Status ID `0x1001`; primary ID `0x1002` opens `AttendanceActivity`, not WebView; reminder switch ID `0x1003` defaults off.
+- Form/history are native. Only SSO uses official `LoginActivity` WebView. No lifecycle/background/test attendance submissions.
+- Manual native form: status, three report fields, original GPS consent/current fix, checkbox, review dialog, one explicit send, server validation and readback. Existing logs readonly unless allowed draft/revision. Uncertain response never displays success or retries automatically.
+- Form inputs survive rotation without logging or persistent draft storage. Unknown/auth/network/schema/clock/survey failures fail closed.
+- History uses only own API data within stated current-month scope. No fabricated rows or silent partial pagination.
+- Reminder every30min best-effort; alarm23.29 server-account time, snooze10min, stop/dismiss. No phone-clock/manual-timezone replacement.
+- Status checks off-main; session generation prevents logout races. Token-only expiry requires login again.
+- Notification permission13+, exact alarm access31+, channel sound/DND honored. No forced battery whitelist. Test alarm is explicit and bounded60sec.
+- Logout confirmation clears local session/WebView/reminders, not official account/history/database.
+- Native controls, accessible labels, touch targets48dp, readable scaling, scroll and system-bar insets.
+
+## Evidence
+
+Python regression checks cover shell/launcher routes. JVM policy tests cover trusted status/server time/attendance validation. Instrumentation must launch UI, navigate primary action, prove no WebView in form/history, capture actual native screenshots with test-only fixture data, and never send a real attendance. Live SSO/GPS/account writes are separate unverified device acceptance, not implied by emulator success.

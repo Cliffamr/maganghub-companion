@@ -1,0 +1,85 @@
+package dev.kalane.maganghub
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** Tokens measured from official first-party MagangHub CSS, not an alternative design. */
+object NativeUi {
+    val PAGE = Color.parseColor("#E9EEF5")
+    val SURFACE = Color.WHITE
+    val INK = Color.parseColor("#101828")
+    val MUTED = Color.parseColor("#667085")
+    val BLUE = Color.parseColor("#0759D8")
+    val BORDER = Color.parseColor("#DCE5F3")
+    val BLUE_TINT = Color.parseColor("#EDF4FF")
+    val GREEN = Color.parseColor("#15803D")
+    val GREEN_TINT = Color.parseColor("#E9F8EE")
+    val DANGER = Color.parseColor("#B42318")
+    fun dp(context: Context, n: Int): Int = (context.resources.displayMetrics.density * n).toInt()
+    fun text(context: Context, value: String, size: Int = 16, color: Int = INK, bold: Boolean = false): TextView = TextView(context).apply {
+        text = value; textSize = size.toFloat(); setTextColor(color); includeFontPadding = false
+        typeface = Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
+        setLineSpacing(dp(context, 3).toFloat(), 1.05f)
+    }
+    fun column(context: Context): LinearLayout = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    fun card(context: Context): LinearLayout = column(context).apply {
+        val p = dp(context, 18); setPadding(p, p, p, p)
+        background = background(SURFACE, 18, context, BORDER)
+        layoutParams = LinearLayout.LayoutParams(-1, -2)
+        elevation = dp(context, 1).toFloat()
+    }
+    fun button(context: Context, label: String, primary: Boolean = true, action: () -> Unit): Button = Button(context).apply {
+        text = label; isAllCaps = false; textSize = 16f
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        minHeight = dp(context, 48); minimumHeight = dp(context, 48)
+        setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12))
+        setTextColor(if (primary) Color.WHITE else BLUE)
+        background = background(if (primary) BLUE else SURFACE, 12, context, if (primary) null else BLUE)
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 10) }
+        setOnClickListener { action() }
+    }
+    fun space(context: Context, height: Int): View = View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(context, height)) }
+    fun background(color: Int, radius: Int = 12, context: Context, border: Int? = null): GradientDrawable = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(context, radius).toFloat()
+        border?.let { setStroke(dp(context, 1).coerceAtLeast(1), it) }
+    }
+    fun icon(context: Context, kind: String, color: Int = BLUE, size: Int = 24): View = LineIcon(context, kind, color).apply {
+        layoutParams = LinearLayout.LayoutParams(dp(context, size), dp(context, size))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    private class LineIcon(context: Context, val kind: String, val tint: Int) : View(context) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tint; style = Paint.Style.STROKE; strokeWidth = 1.8f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        override fun onDraw(c: Canvas) {
+            super.onDraw(c); c.save(); c.scale(width / 24f, height / 24f)
+            fun line(x: Float, y: Float, a: Float, b: Float) = c.drawLine(x, y, a, b, p)
+            fun path(vararg xy: Float) { val v = Path(); v.moveTo(xy[0], xy[1]); for (i in 2 until xy.size step 2) v.lineTo(xy[i], xy[i+1]); c.drawPath(v, p) }
+            when (kind) {
+                "home" -> { path(3f,10f,12f,3f,21f,10f); path(5f,9f,5f,21f,10f,21f,10f,15f,14f,15f,14f,21f,19f,21f,19f,9f) }
+                "calendar", "history" -> { c.drawRoundRect(4f,5f,20f,21f,2f,2f,p); line(4f,10f,20f,10f); line(8f,3f,8f,7f); line(16f,3f,16f,7f); line(8f,14f,10f,14f); line(14f,14f,16f,14f); line(8f,17f,10f,17f) }
+                "document", "check" -> { c.drawRoundRect(5f,4f,19f,21f,2f,2f,p); c.drawRoundRect(9f,2f,15f,7f,1f,1f,p); path(8f,14f,11f,17f,16f,11f) }
+                "clock" -> { c.drawCircle(12f,12f,9f,p); path(12f,6f,12f,12f,16f,14f) }
+                "account" -> { c.drawCircle(12f,7f,4f,p); c.drawArc(4f,12f,20f,26f,180f,180f,false,p) }
+                "bell" -> { path(5f,17f,7f,14f,7f,9f,9f,5f,15f,5f,17f,9f,17f,14f,19f,17f,5f,17f); c.drawArc(10f,17f,14f,22f,0f,180f,false,p) }
+                "location" -> { val v = Path(); v.moveTo(12f,22f); v.cubicTo(4f,13f,3f,10f,6f,5f); v.cubicTo(9f,0f,18f,2f,19f,8f); v.cubicTo(21f,13f,17f,17f,12f,22f); c.drawPath(v,p); c.drawCircle(12f,9f,3f,p) }
+                "chevron" -> path(9f,5f,16f,12f,9f,19f)
+                "back" -> { path(15f,5f,8f,12f,15f,19f); line(8f,12f,21f,12f) }
+                "warning" -> { c.drawCircle(12f,12f,9f,p); line(12f,7f,12f,13f); line(12f,17f,12f,17.1f) }
+                "refresh" -> { c.drawArc(4f,4f,20f,20f,35f,290f,false,p); path(20f,4f,20f,10f,14f,10f) }
+                "progress" -> { line(5f,20f,5f,12f); line(12f,20f,12f,5f); line(19f,20f,19f,9f) }
+                else -> c.drawCircle(12f,12f,8f,p)
+            }
+            c.restore()
+        }
+    }
+}
