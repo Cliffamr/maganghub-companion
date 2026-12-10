@@ -62,6 +62,15 @@ class PlacementTimeInstrumentationTest {
         assertPlacementClock("81", "Asia/Jayapura")
     }
 
+    @Test fun placementClockKeepsServerInstantAtReceptionNotRequestStart() {
+        val received = SystemClock.elapsedRealtime()
+        assertTrue(state.recordPlacementClock(raw, received - 3000L, received, profile("33")))
+        val clock = state.serverClock()!!
+        val observed = SystemClock.elapsedRealtime()
+        val epoch = Instant.parse("2026-12-10T16:30:00Z").toEpochMilli()
+        assertTrue(clock.getLong("epoch_ms") in epoch..(epoch + observed - received))
+    }
+
     @Test fun unknownPlacementInvalidatesPreviouslyValidClockWithoutJakartaFallback() {
         assertTrue(record(profile("33")))
         assertNotNull(state.serverClock())

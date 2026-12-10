@@ -319,6 +319,8 @@ class AttendanceRepository private constructor(
         }
         val mutation = try {
             execute(request, initial.version, authorized)
+        } catch (error: DispatchCancelled) {
+            return SubmitResult(false, false, "Pengiriman dibatalkan sebelum dikirim; tidak ada permintaan presensi baru.")
         } catch (error: AttendanceTransportException) {
             return verifyAfterUncertainMutation(fresh, input, initial.version)
         } catch (error: Exception) {
@@ -403,23 +405,23 @@ class AttendanceRepository private constructor(
 
     private fun getClock(session: Session, profile: JSONObject): ServerClock {
         val timed = executeTimed(AttendanceRequest("/system/time", "GET", credentials = session.credentials))
+        if (appContext != null) {
+            synchronized(SessionVault.SESSION_LOCK) {
+                if (!generationMatches(session.version)) throw AttendanceRepositoryException("Sesi berubah; waktu tidak disimpan.")
+                val state = AppState(appContext)
+                val accepted = state.recordPlacementClock(if (timed.response.status == 200) timed.response.body else "{}",
+                    timed.startedElapsed, timed.receivedElapsed, profile)
+                if (!accepted) throw AttendanceRepositoryException("Waktu server atau zona lokasi magang belum dapat diverifikasi.")
+                val clock = state.serverClock() ?: throw AttendanceRepositoryException("Waktu lokasi magang belum tersedia.")
+                return ServerClock(clock.getString("today"), clock.getString("timezone"))
+            }
+        }
         val response = ok(timed.response)
         val converted = PlacementTimePolicy.convert(response.body, profile)
             ?: throw AttendanceRepositoryException("Zona lokasi magang belum dapat diverifikasi dari profil resmi.")
-        val resolved = ServerClockPolicy.resolve(
-            converted,
-            timed.startedElapsed,
-            timed.receivedElapsed,
-            sameBoot = true
-        ) ?: throw AttendanceRepositoryException("Waktu server akun belum dapat diverifikasi.")
-        if (appContext != null) {
-            synchronized(SessionVault.SESSION_LOCK) {
-                if (!generationMatches(session.version) || !AppState(appContext).recordPlacementClock(
-                        response.body, timed.startedElapsed, timed.receivedElapsed, profile
-                    )
-                ) throw AttendanceRepositoryException("Waktu server akun belum dapat diverifikasi.")
-            }
-        }
+        // Match AppState's receipt-time anchor; do not add the request duration twice.
+        val resolved = ServerClockPolicy.resolve(converted, timed.receivedElapsed, timed.receivedElapsed, true)
+            ?: throw AttendanceRepositoryException("Waktu server akun belum dapat diverifikasi.")
         return ServerClock(resolved.getString("today"), resolved.getString("timezone"))
     }
 
@@ -434,11 +436,13 @@ class AttendanceRepository private constructor(
 
     private fun execute(request: AttendanceRequest, expectedVersion: Long = sessionVersion(), authorized: (() -> Boolean)? = null): AttendanceResponse {
         synchronized(SessionVault.SESSION_LOCK) {
-            if (!generationMatches(expectedVersion)) throw AttendanceRepositoryException("Sesi berubah; masuk kembali diperlukan.")
+            if (!generationMatches(expectedVersion)) {
+                if (request.method != "GET") throw DispatchCancelled()
+                throw AttendanceRepositoryException("Sesi berubah; masuk kembali diperlukan.")
+            }
         }
         val response = if (request.method == "GET") executeTimed(request).response else synchronized(SessionVault.SESSION_LOCK) {
-            if (!generationMatches(expectedVersion)) throw AttendanceRepositoryException("Sesi berubah; masuk kembali diperlukan.")
-            if (authorized != null && !authorized()) throw AttendanceRepositoryException("Persetujuan pengiriman terjadwal dibatalkan.")
+            if (!generationMatches(expectedVersion) || (authorized != null && !authorized())) throw DispatchCancelled()
             executeTimed(request).response
         }
         synchronized(SessionVault.SESSION_LOCK) {
@@ -603,6 +607,7 @@ class AttendanceRepository private constructor(
         } catch (_: Exception) { "Server menolak pengiriman laporan (${response.status})." }
     }
 
+    private class DispatchCancelled : Exception()
     private data class Session(val version: Long, val credentials: SessionVault.Credentials?)
     private data class TimedResponse(val response: AttendanceResponse, val startedElapsed: Long, val receivedElapsed: Long)
     private data class ServerClock(val today: String, val timezone: String)

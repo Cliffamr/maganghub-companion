@@ -58,7 +58,7 @@ object AttendancePolicy {
         val logState = log?.optString("state").orEmpty()
         if (selected != current) return logState == "NEEDS_REVISION" && !log?.optString("id").isNullOrBlank()
         if (logState == "NEEDS_REVISION" || logState == "DRAFT") return !log?.optString("id").isNullOrBlank()
-        return attendance?.optString("status") == "ABSENT" || attendance == null && log == null
+        return attendance == null && log == null
     }
 
     private fun activeParticipant(profile: JSONObject, today: LocalDate): Boolean {
