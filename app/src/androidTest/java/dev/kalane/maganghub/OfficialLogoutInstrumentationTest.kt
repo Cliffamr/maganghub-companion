@@ -72,6 +72,54 @@ class OfficialLogoutInstrumentationTest {
         } finally { SessionVault(context).clear() }
     }
 
+    @Test fun rotationDuringLogoutRetainsOutcomeAndOffersSsoWithoutRepeatingLocalDisconnect() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        SessionVault(context).clear() // No credentials: real repository must not send an external request.
+        val before = AppState(context).sessionVersion
+        val locked = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val worker = Thread {
+            synchronized(SessionVault.SESSION_LOCK) {
+                locked.countDown()
+                release.await(20, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }
+        try {
+            ActivityScenario.launch(type()).use { scenario ->
+                worker.start()
+                assertTrue("Session lock not acquired", locked.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                scenario.onActivity { activity ->
+                    views(activity.window.decorView).filterIsInstance<Button>()
+                        .single { it.text.toString() == "Keluar dari Monev dan SSO" }.performClick()
+                    val dialog = activity.javaClass.getDeclaredField("confirmation").apply { isAccessible = true }.get(activity) as AlertDialog
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                }
+                scenario.recreate() // Repository remains blocked until the old Activity is destroyed.
+                release.countDown()
+                var ready = false
+                val deadline = android.os.SystemClock.uptimeMillis() + 18_000
+                while (!ready && android.os.SystemClock.uptimeMillis() < deadline) {
+                    scenario.onActivity { activity ->
+                        assertFalse("SSO must still require an explicit tap", views(activity.window.decorView).any { it is WebView })
+                        ready = views(activity.window.decorView).filterIsInstance<Button>()
+                            .any { it.text.toString() == "Lanjutkan logout SSO resmi" }
+                    }
+                    if (!ready) android.os.SystemClock.sleep(100)
+                }
+                assertTrue("Rotated logout lost its result/SSO continuation", ready)
+                assertEquals("Logout must not be repeated after recreation", before + 1, AppState(context).sessionVersion)
+                assertFalse(SessionVault(context).hasSession())
+                scenario.recreate()
+                scenario.onActivity { activity ->
+                    assertTrue(views(activity.window.decorView).filterIsInstance<Button>()
+                        .any { it.text.toString() == "Lanjutkan logout SSO resmi" })
+                    assertEquals(before + 1, AppState(context).sessionVersion)
+                    assertFalse(views(activity.window.decorView).any { it is WebView })
+                }
+            }
+        } finally { release.countDown(); if (worker.isAlive) worker.join(5_000); SessionVault(context).clear() }
+    }
+
     private fun views(view: View): List<View> = listOf(view) + if (view is ViewGroup)
         (0 until view.childCount).flatMap { views(view.getChildAt(it)) } else emptyList()
 }
