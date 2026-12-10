@@ -162,6 +162,7 @@ class SurveySchemaPolicy(schema: JSONObject) {
     }
     private fun integer(value: Any?): Int? = (value as? Number)?.toString()?.toBigDecimalOrNull()?.let { try { it.intValueExact() } catch (_: ArithmeticException) { null } }
     private fun scalar(value: Any?) = value is String && value.isNotEmpty() || value is Boolean || value is Number && value.toDouble().isFinite()
+    internal fun sameValue(left: Any?, right: Any?) = token(left) == token(right)
     private fun token(value: Any?): String = when (value) {
         is Number -> "n:${try { BigDecimal(value.toString()).stripTrailingZeros().toPlainString() } catch (_: Exception) { "invalid" }}"
         is String -> "s:$value"

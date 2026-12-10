@@ -19,12 +19,15 @@ import java.util.concurrent.Executors
 /** Native controls only. Unsupported schema blocks the entire form, never partial submission. */
 class SurveyActivity : ParticipantScreenActivity() {
     override val screenTitle = "Survei"
-    private class Memory {
+    private class Memory(context: android.content.Context) {
+        val sessionVersion = AppState(context).sessionVersion
+        val credentials = SessionVault(context).credentials()
         var repository: SurveyRepository? = null
         var detail: JSONObject? = null
         var answers = JSONObject()
         var sending = false
         var result: SurveyRepository.Submission? = null
+        val results = mutableMapOf<String, SurveyRepository.Submission>()
     }
     private lateinit var memory: Memory
     private val writer = Executors.newSingleThreadExecutor()
@@ -36,7 +39,7 @@ class SurveyActivity : ParticipantScreenActivity() {
     private var policy: SurveySchemaPolicy? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        memory = lastNonConfigurationInstance as? Memory ?: Memory()
+        memory = lastNonConfigurationInstance as? Memory ?: Memory(this)
         super.onCreate(savedInstanceState)
     }
     @Deprecated("Native memory-only draft retention; no answers saved to disk or intents.")
@@ -44,15 +47,19 @@ class SurveyActivity : ParticipantScreenActivity() {
     override fun onDestroy() { alive = false; writer.shutdown(); super.onDestroy() }
 
     override fun reload() {
+        if (memory.sessionVersion != AppState(this).sessionVersion || memory.credentials != SessionVault(this).credentials()) {
+            memory = Memory(this); policy = null; bindings.clear(); batches = emptyList(); formReady = false; status = null
+        }
         if (memory.sending) {
             heading(); message("Pengiriman sedang berlangsung; jangan kirim ulang.")
             body.addView(NativeUi.button(this, "Muat ulang status", false) { reload() })
             return
         }
+        val retained = memory
         loadData({
-            val repository = memory.repository ?: SurveyRepository(applicationContext).also { memory.repository = it }
+            val repository = retained.repository ?: SurveyRepository(applicationContext).also { retained.repository = it }
             repository.load()
-        }, ::renderList)
+        }, { if (memory === retained) renderList(it) })
     }
 
     private fun renderList(rows: List<JSONObject>) {
@@ -109,6 +116,8 @@ class SurveyActivity : ParticipantScreenActivity() {
 
     private fun renderSurvey(detail: JSONObject) {
         val previous = memory.detail
+        previous?.let { old -> memory.result?.let { memory.results[surveyKey(old)] = it } }
+        memory.result = memory.results[surveyKey(detail)]
         if (previous != null && (previous.opt("id") != detail.opt("id") || previous.opt("version_id") != detail.opt("version_id") ||
                 previous.optJSONObject("schema")?.toString() != detail.optJSONObject("schema")?.toString())) memory.answers = JSONObject()
         memory.detail = JSONObject(detail.toString())
@@ -190,7 +199,7 @@ class SurveyActivity : ParticipantScreenActivity() {
                 choices.forEach { (value, text) ->
                     val radio = RadioButton(this).apply { id = View.generateViewId(); this.text = text; tag = "answer:$name:$value"; minHeight = dp(48) }
                     group.addView(radio); controls += radio
-                    if (memory.answers.has(name) && memory.answers.opt(name)?.toString() == value.toString()) radio.isChecked = true
+                    if (memory.answers.has(name) && parsed.sameValue(memory.answers.opt(name), value)) radio.isChecked = true
                     radio.setOnClickListener { changed(value) }
                 }
                 box.addView(group)
@@ -200,10 +209,15 @@ class SurveyActivity : ParticipantScreenActivity() {
                 val spinner = Spinner(this).apply {
                     contentDescription = label; tag = "answer:$name"
                     adapter = ArrayAdapter(this@SurveyActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Pilih jawaban") + choices.map { it.second })
-                    setSelection(choices.indexOfFirst { memory.answers.has(name) && it.first.toString() == memory.answers.opt(name).toString() } + 1)
+                    val initial = choices.indexOfFirst { memory.answers.has(name) && parsed.sameValue(it.first, memory.answers.opt(name)) } + 1
+                    setSelection(initial)
+                    var restoring = true
                     onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                         override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-                        override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) { changed(choices.getOrNull(position - 1)?.first) }
+                        override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                            if (restoring && position == 0 && initial > 0) { setSelection(initial); return }
+                            restoring = false; changed(choices.getOrNull(position - 1)?.first)
+                        }
                     }
                 }
                 controls += spinner; box.addView(spinner)
@@ -215,7 +229,7 @@ class SurveyActivity : ParticipantScreenActivity() {
                     val control = CheckBox(this).apply {
                         this.text = text; tag = "answer:$name:$value"; minHeight = dp(48)
                         val existing = memory.answers.optJSONArray(name)
-                        isChecked = existing != null && (0 until existing.length()).any { existing.opt(it).toString() == value.toString() }
+                        isChecked = existing != null && (0 until existing.length()).any { parsed.sameValue(existing.opt(it), value) }
                     }
                     checked += control to value; controls += control; box.addView(control)
                     control.setOnCheckedChangeListener { _, _ -> changed(JSONArray(checked.filter { it.first.isChecked }.map { it.second })) }
@@ -243,17 +257,21 @@ class SurveyActivity : ParticipantScreenActivity() {
         if (memory.sending) return
         val repository = memory.repository ?: run { status?.text = "Login resmi diperlukan. Muat ulang formulir."; return }
         val answers = JSONObject(memory.answers.toString())
+        val retained = memory
+        val key = memory.detail?.let(::surveyKey) ?: return
         memory.sending = true; status?.text = "Mengirim; jangan kirim ulang."
         policy?.let(::updateConditions)
         writer.execute {
             val result = repository.submit(answers, true)
-            memory.result = result; memory.sending = false
+            retained.result = result; retained.results[key] = result; retained.sending = false
             runOnUiThread {
-                if (alive) {
+                if (alive && memory === retained) {
+                    if (retained.sessionVersion != AppState(this).sessionVersion || retained.credentials != SessionVault(this).credentials()) { reload(); return@runOnUiThread }
                     if (result.status == "COMPLETED") { memory.answers = JSONObject(); memory.detail = null; reload() }
                     else memory.detail?.let(::renderSurvey)
                 }
             }
         }
     }
+    private fun surveyKey(detail: JSONObject) = JSONArray().put(detail.get("id")).toString()
 }

@@ -75,7 +75,7 @@ class SurveyReviewInstrumentationTest {
     }
     private fun rotatedChoice(type: String, answer: Any, verify: (List<View>) -> Unit) = launch { scenario ->
         val data = detail(body = """{"elements":[{"type":"$type","name":"pick","choices":[{"value":1,"text":"Number"},{"value":"1","text":"String"}]}]}""")
-        scenario.onActivity { a -> render(a, data); field(memory(a), "answers").set(memory(a), JSONObject().put("pick", answer)) }
+        scenario.onActivity { a -> field(memory(a), "answers").set(memory(a), JSONObject().put("pick", answer)); render(a, data) }
         scenario.recreate(); InstrumentationRegistry.getInstrumentation().waitForIdleSync()
         scenario.onActivity { a -> render(a, data); verify(views(a.window.decorView)) }
     }

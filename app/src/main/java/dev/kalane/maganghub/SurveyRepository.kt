@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.security.MessageDigest
 
 /** First-party own-session surveys. No paging parameters: the consumer contract has none. */
 class SurveyRepository private constructor(private val context: Context?, private val transport: AttendanceTransport) {
@@ -13,7 +14,8 @@ class SurveyRepository private constructor(private val context: Context?, privat
     private var rows = emptyList<JSONObject>()
     private var selected: JSONObject? = null
     private var selectedListId: Any? = null
-    private val scope: Any = if (context == null) transport else api.sessionVersion
+    private val accountKey by lazy { digest(JSONArray().put(api.profile.get("id")).toString()) }
+    private val scope: Any by lazy { if (context == null) transport else accountKey }
     private val prefs = context?.getSharedPreferences("maganghub_survey_dispatch", Context.MODE_PRIVATE)
 
     data class Submission(val status: String, val message: String)
@@ -21,8 +23,9 @@ class SurveyRepository private constructor(private val context: Context?, privat
     /** Explicit foreground action only; dispatch uncertainty survives recreation/process death. No answers on disk. */
     fun submit(data: JSONObject, confirmed: Boolean): Submission {
         if (!confirmed) return Submission("BLOCKED", "Konfirmasi pengiriman diperlukan.")
+        try { api.guard() } catch (_: Exception) { return Submission("BLOCKED", "Sesi berubah; muat ulang formulir.") }
         val listId = selectedListId ?: return Submission("BLOCKED", "Pilih survei dari daftar resmi.")
-        val key = "${api.sessionVersion}:${identity(listId)}"
+        val key = dispatchKey(listId)
         synchronized(flights) {
             if (active.contains(scope)) return Submission("SENDING", "Pengiriman sedang berlangsung; jangan kirim ulang.")
             val known = flights[scope]?.get(key) ?: prefs?.getString(key, null)
@@ -77,7 +80,8 @@ class SurveyRepository private constructor(private val context: Context?, privat
         } catch (_: Exception) {
             // A failed GET cannot turn a possibly committed PUT into a safe retry.
         } finally { synchronized(flights) { active.remove(scope) } }
-        selected = saved; selectedListId = listId
+        try { api.guard(); selected = saved; selectedListId = listId }
+        catch (_: Exception) { selected = null; selectedListId = null }
         return Submission("UNCERTAIN", if (accepted) "Server menerima pengiriman, tetapi status COMPLETED belum terverifikasi. Muat ulang status; jangan kirim ulang."
             else "Hasil pengiriman belum pasti. Jawaban tetap di layar; muat ulang status saja, jangan kirim ulang.")
     }
@@ -90,7 +94,7 @@ class SurveyRepository private constructor(private val context: Context?, privat
     }
 
     fun load(): List<JSONObject> {
-        api.profile
+        api.guard(); api.profile
         selected = null
         rows = emptyList()
         val root = api.read("/surveys")
@@ -105,6 +109,12 @@ class SurveyRepository private constructor(private val context: Context?, privat
             copy(row)
         }
         rows = result
+        // Only an authoritative COMPLETED read can resolve an uncertain dispatch; AVAILABLE never permits retry.
+        result.filter { it.opt("state") == "COMPLETED" }.forEach { row ->
+            val key = dispatchKey(row.get("id"))
+            synchronized(flights) { flights.getOrPut(scope) { mutableMapOf() }[key] = "COMPLETED" }
+            prefs?.edit()?.putString(key, "COMPLETED")?.commit()
+        }
         return result.map(::copy)
     }
 
@@ -124,6 +134,9 @@ class SurveyRepository private constructor(private val context: Context?, privat
         return copy(detail)
     }
 
+    private fun dispatchKey(id: Any) = "v2:" + digest(JSONArray().put(accountKey).put(id).toString())
+    private fun digest(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
     private fun copy(value: JSONObject) = JSONObject(value.toString())
     private fun scalar(value: Any?): Any = when (value) {
         is String -> value.takeIf { it.isNotBlank() && it.length <= 256 } ?: api.invalid()
@@ -137,7 +150,7 @@ class SurveyRepository private constructor(private val context: Context?, privat
         return URLEncoder.encode(raw, "UTF-8").replace("+", "%20")
     }
     companion object {
-        // ponytail: one in-process flight per session; persistent status contains no credentials or answers.
+        // ponytail: one in-process flight per verified account; persistent status contains no credentials or answers.
         private val flights = java.util.WeakHashMap<Any, MutableMap<String, String>>()
         private val active = hashSetOf<Any>()
         fun truthy(value: Any?): Boolean = when (value) {
