@@ -18,7 +18,7 @@ class ServerClockPolicyTest {
         assertEquals("2026-12-10", clock.getString("today"))
         assertEquals(1409, clock.getInt("minute_of_day"))
         assertEquals("Asia/Makassar", clock.getString("timezone"))
-        assertEquals(0, clock.getLong("alarm_delay_ms"))
+        assertEquals(0L, clock.getLong("alarm_delay_ms"))
     }
     @Test fun monotonicElapsedAdvancesServerDateAcrossMidnight() {
         val clock = resolve(sample("2026-12-10T16:59:30Z", "Asia/Jakarta"))!!
