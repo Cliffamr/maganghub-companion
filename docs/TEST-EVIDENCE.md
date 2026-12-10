@@ -55,6 +55,15 @@ Run `48492684519`, source `31f7042`:
 - Actual screenshot files `native-home.png`, `native-home-fixture.png`, `native-attendance.png` downloaded and inspected. Fixture profile/report are instrumentation-only, not live accounts.
 - Visual review: official page/card/form hierarchy and colors reproduced, not pixel-identical. Native system sans and custom outline icons differ from browser. Bottom-nav text centering adjusted in `8129e20`, final rerun `48494469963` pending.
 
+## Scheduled reports and placement-zone revision
+
+- Auto-submit repository RED `48503916275`:35tests,3expected failures for missing scheduled-only consent guard; subsequent `48504511511`:35prior tests passed, new timing test failed as expected.
+- Policy RED `48504991971`:41tests,6expected missing new policy/model failures. Emulator RED `48505361626`:6tests,6expected missing UI/store/runtime failures. No live mutations.
+- Integrated auto-submit JVM GREEN `48508454040`, source `a67627c`: downloaded XML **43tests,0failures,0errors,0skipped**.
+- Auto-submit full GREEN `48509451106`, source `35dc680`: downloaded emulator XML **30tests,0failures,0errors,0skipped**, build/lint/signature/16KB alignment passed. Screenshot `native-auto-submit.png` retained. This run predates placement-timezone change.
+- Placement timezone RED `48511549063`, source `abda8e9`:46tests,3expected failures for missing PlacementTimePolicy,43prior tests passed. Placement conversion preserves server instant, zone derives only from own internship province/regency; final integration/runtime verification pending.
+- Old read-only review's missing `showBackgroundEducation()` was resolved in `a67627c` by the existing permission flow. Pre-dispatch cancellation uncertainty classification remains under regression correction; do not imply transport began if guard prevented dispatch.
+
 ## Pending evidence
 
 - Final source `5a97886`, run `48495055649`: full build success; downloaded XML21/0/0/0 and JVM report32/0; four actual screenshots inspected (form top+bottom, connected fixture, disconnected). Signature/16KB alignment passed. Lint0errors/0fatal/107warnings.

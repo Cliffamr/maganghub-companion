@@ -39,14 +39,16 @@ class OfficialApi(context: Context) {
             }
             val finalResponse = response ?: throw IllegalStateException("No API response")
             val clockCredentials = credentials ?: return false
+            val profileResponse = request("/users/me", "GET", clockCredentials)
+            val profile = if (profileResponse.status == 200) try { JSONObject(profileResponse.body).getJSONObject("data") } catch (_: Exception) { JSONObject() } else JSONObject()
             val clockStarted = android.os.SystemClock.elapsedRealtime()
             val clockResponse = request("/system/time", "GET", clockCredentials)
             val clockReceived = android.os.SystemClock.elapsedRealtime()
             synchronized(SessionVault.SESSION_LOCK) {
                 if (state.sessionVersion != version) return false
-                val synced = clockResponse.status == 200 && state.recordServerClock(clockResponse.body, clockStarted, clockReceived)
+                val synced = state.recordPlacementClock(if (clockResponse.status == 200) clockResponse.body else "{}", clockStarted, clockReceived, profile)
                 if (!synced && state.serverClock() == null) {
-                    state.lastMessage = "Waktu server akun belum dapat diverifikasi; alarm belum dijadwalkan."
+                    state.lastMessage = "Waktu server atau zona lokasi magang belum dapat diverifikasi; alarm belum dijadwalkan."
                     return false
                 }
             }

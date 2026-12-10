@@ -310,7 +310,7 @@ class AutoSubmitActivity : Activity() {
         val current = snapshot
         val server = clock
         if (current == null || server == null) {
-            statusView.text = "Waktu server belum terverifikasi. Jadwal otomatis ditutup."
+            statusView.text = "Waktu server atau zona lokasi magang belum terverifikasi. Jadwal otomatis ditutup."
             statusView.setTextColor(NativeUi.DANGER)
             return
         }
@@ -587,7 +587,7 @@ class AutoSubmitActivity : Activity() {
             setPadding(NativeUi.dp(this@AutoSubmitActivity, 4), 0, NativeUi.dp(this@AutoSubmitActivity, 4), 0)
         }
         review.addView(NativeUi.text(this, "Tanggal: $date", 15, NativeUi.INK, true))
-        review.addView(NativeUi.text(this, "Waktu server: 23.00 · $zone", 14, NativeUi.MUTED))
+        review.addView(NativeUi.text(this, "Waktu lokasi magang: 23.00 · $zone", 14, NativeUi.MUTED))
         review.addView(NativeUi.space(this, 12))
         review.addView(NativeUi.text(this, "Uraian aktivitas", 13, NativeUi.MUTED, true))
         review.addView(NativeUi.text(this, activityText.text.toString().trim(), 15, NativeUi.INK))

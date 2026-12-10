@@ -5,7 +5,7 @@ Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak ber
 ## Perilaku yang dituju
 
 - Notifikasi pengecekan presensi tiap 30 menit dalam rentang jam pilihan.
-- Alarm kritis pukul **23.29** (30 menit sebelum 23.59), menurut `datetime` + `timezone` dari `/system/time` pada sesi akun yang login. Bukan jam HP atau zona manual.
+- Alarm kritis pukul **23.29** (30 menit sebelum 23.59), menggunakan instant `datetime` dari `/system/time` pada sesi akun yang login dan zona WIB/WITA/WIT dari lokasi magang di profil resmi. Bukan jam HP, domisili, GPS atau zona manual.
 - Pengingat berhenti untuk hari itu setelah API resmi mengonfirmasi sudah presensi atau hari libur/off-day. Pemeriksaan hari berikutnya tetap dijadwalkan.
 - Snooze 10 menit, matikan alarm, buka form presensi native.
 - Template kegiatan sendiri disimpan terenkripsi. Pilih/konfirmasi kegiatan nyata, lalu izinkan kirim otomatis23.00 waktu server untuk tanggal itu saja. Bukan pengisian harian tanpa persetujuan.

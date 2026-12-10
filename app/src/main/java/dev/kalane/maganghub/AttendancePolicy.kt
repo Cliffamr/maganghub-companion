@@ -51,8 +51,8 @@ object AttendancePolicy {
         val current = parseDate(today) ?: return false
         if (surveyBlocked || holiday || selected.isAfter(current)) return false
         if (!activeParticipant(profile, current)) return false
-        val start = parseDate(profile.optString("internship_start_date")) ?: return false
-        val end = parseDate(profile.optString("internship_end_date")) ?: return false
+        val start = internshipDate(profile.optString("internship_start_date")) ?: return false
+        val end = internshipDate(profile.optString("internship_end_date")) ?: return false
         if (selected.isBefore(start) || selected.isAfter(end)) return false
 
         val logState = log?.optString("state").orEmpty()
@@ -63,11 +63,13 @@ object AttendancePolicy {
 
     private fun activeParticipant(profile: JSONObject, today: LocalDate): Boolean {
         if (profile.optString("user_type").lowercase() != "peserta") return false
-        val participantStatus = profile.optJSONObject("participant_status") ?: return false
-        if (participantStatus.has("active_internship") && !participantStatus.optBoolean("active_internship")) return false
-        if (endedReasons.contains(participantStatus.optString("reason"))) return false
-        val start = parseDate(profile.optString("internship_start_date")) ?: return false
-        val end = parseDate(profile.optString("internship_end_date")) ?: return false
+        val rawStatus = profile.opt("participant_status")
+        if (rawStatus != null && rawStatus != JSONObject.NULL && rawStatus !is JSONObject) return false
+        val participantStatus = rawStatus as? JSONObject
+        if (participantStatus?.has("active_internship") == true && participantStatus.opt("active_internship") != true) return false
+        if (endedReasons.contains(participantStatus?.optString("reason"))) return false
+        val start = internshipDate(profile.optString("internship_start_date")) ?: return false
+        val end = internshipDate(profile.optString("internship_end_date")) ?: return false
         return !today.isBefore(start) && !today.isAfter(end)
     }
 
@@ -79,6 +81,16 @@ object AttendancePolicy {
         if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return false
         if (sampled < 0L || nowElapsedMs < sampled) return false
         return nowElapsedMs - sampled <= MAX_LOCATION_AGE_MS
+    }
+
+    private fun internshipDate(value: String): LocalDate? {
+        parseDate(value)?.let { return it }
+        // Official frontend uses the calendar prefix. Validate ISO first, never accept trailing garbage.
+        return try { java.time.OffsetDateTime.parse(value); parseDate(value.take(10)) }
+        catch (_: DateTimeParseException) {
+            try { java.time.LocalDateTime.parse(value); parseDate(value.take(10)) }
+            catch (_: DateTimeParseException) { null }
+        }
     }
 
     private fun parseDate(value: String?): LocalDate? = try {

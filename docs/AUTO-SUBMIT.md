@@ -2,6 +2,12 @@
 
 User requested auto-send23.00 when no attendance exists, using their saved activities/messages. Clarification chosen: saved templates selected/confirmed for work actually done, plus custom activity list filling report drafts. This supersedes earlier no-auto-submit design only for a user-armed dated report; no general recurring attendance without daily confirmation.
 
+## Latest timezone correction
+
+The trusted instant remains authenticated `/system/time.data.datetime`; deadlines and report date use the internship placement province/regency in `/users/me`, not provider default zone, device timezone, domicile, or current GPS. Mapping WIB/WITA/WIT follows BMKG regional coverage. Unknown/malformed/conflicting placement codes block scheduling. Cached pre-placement clocks are invalidated; detected zone changes cancel the old dated authorization and require a new review. A mismatch between the API home date and placement date remains unknown/fail-closed; this does not prove provider cutoff rules differ per province.
+
+References: https://www.bmkg.go.id/tanda-waktu and https://stageof-balikpapan.bmkg.go.id/geofisika/tanda-waktu . First-party profile fields and regional code format were observed in shipped chunks `B_BCN9w1.js`, `Cpr9fSlH.js`, `DxClMAiZ.js`; unauthenticated `/regions/provinces` returns401, not a verified live account code sample.
+
 ## Acceptance
 
 - Native screen saves user-authored named templates of activity, lesson, obstacles (each100..5000 trimmed UTF16 chars). No generated/fake activity, location, seeded template or credential.

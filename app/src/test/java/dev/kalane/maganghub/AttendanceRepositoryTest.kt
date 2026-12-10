@@ -147,6 +147,7 @@ class AttendanceRepositoryTest {
 
     private fun seededTransport(): FakeTransport {
         val profile = JSONObject().put("id", "participant-own").put("user_type", "peserta")
+            .put("internship_location_province_code", "33")
             .put("internship_start_date", "2026-12-01").put("internship_end_date", "2026-12-31")
             .put("participant_status", JSONObject().put("active_internship", true))
         return FakeTransport(mutableMapOf(
@@ -163,6 +164,7 @@ class AttendanceRepositoryTest {
     private fun testSnapshot() = model(
         "AttendanceSnapshot", "2026-12-10", JSONObject().put("id", "participant-own")
             .put("user_type", "peserta").put("internship_start_date", "2026-12-01")
+            .put("internship_location_province_code", "33")
             .put("internship_end_date", "2026-12-31")
             .put("participant_status", JSONObject().put("active_internship", true)),
         null, null, null, false, true, "", 0L

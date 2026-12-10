@@ -62,10 +62,13 @@ class ScheduledSubmitRepositoryTest {
         val result = send(transport) { ++consentChecks < 3 }
         assertFalse(result.confirmed)
         assertEquals(0, transport.mutations)
+        assertEquals(3, consentChecks)
+        assertFalse(result.uncertain)
     }
 
     companion object {
         private fun profile() = JSONObject().put("id", "own").put("user_type", "peserta")
+            .put("internship_location_province_code", "33")
             .put("internship_start_date", "2026-12-01").put("internship_end_date", "2026-12-31")
             .put("participant_status", JSONObject().put("active_internship", true))
         private fun snapshot() = AttendanceSnapshot("2026-12-10", profile(), null, null, null, false, true, "", 0L)

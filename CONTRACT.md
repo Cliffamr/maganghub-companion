@@ -2,6 +2,10 @@
 
 User asked for a native Android app with Rust core, official SIAPKerja SSO/MagangHub API, reminders every 30 minutes when not yet attended and a critical alarm 30 minutes before 23:59. Latest correction: 23:59/23:29 and date use authenticated account's `/system/time` datetime+timezone, never device wall clock or manually selected placement zone. Server epoch is advanced with Android elapsedRealtime, bound to session generation+boot count and 24-hour maximum sync age; unavailable clock disables deadline scheduling with an explicit warning. AlarmManager uses elapsed-realtime delay, not RTC derived from phone clock. Stop daily reminders/alarm after confirmed attendance or official holiday/off-day; unknown auth/network/stale state must not be labelled absent. No automatic attendance, no location spoofing, no server password/session storage. App unofficial, label explicit. Source approved for private GitHub repo Cliffamr/maganghub-companion + Actions build.
 
+## Placement timezone correction
+
+Latest user correction: WIB/WITA/WIT follows internship placement fields in own official profile. Keep server instant from `/system/time`, convert it to the verified placement zone before date,23.00,23.29,23.59 calculations. No phone timezone, GPS-based zone, domicile or manual override. Unknown/conflicting placement fails closed. Changed zone cancels dated scheduled consent. This supersedes historical provider-timezone-only notes below.
+
 ## Scheduled report addition
 
 User explicitly selected saved user-authored templates with daily confirmation for auto-send23.00 if no attendance exists. `docs/AUTO-SUBMIT.md` and `docs/AUTO-SUBMIT-INTERFACES.md` supersede historical no-auto rules only for that dated, explicitly armed report. No fake activity/location, no recurring unconfirmed claims, no live mutation during QA. Manual flow unchanged.

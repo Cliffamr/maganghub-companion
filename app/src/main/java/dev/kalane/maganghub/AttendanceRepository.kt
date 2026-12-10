@@ -128,7 +128,7 @@ class AttendanceRepository private constructor(
             val participantId = profile.optString("id").trim()
             require(participantId.isNotEmpty()) { "Profil akun tidak memiliki ID peserta." }
 
-            val clock = getClock(session)
+            val clock = getClock(session, profile)
             val today = clock.today
             val selected = requestedDate ?: today
             val home = objectData(ok(get("/users/me/home", session)), "Status beranda")
@@ -193,7 +193,7 @@ class AttendanceRepository private constructor(
             val participantId = profile.optString("id").trim().also {
                 require(it.isNotEmpty()) { "Profil akun tidak memiliki ID peserta." }
             }
-            val clock = getClock(session)
+            val clock = getClock(session, profile)
             val today = LocalDate.parse(clock.today)
             val start = today.withDayOfMonth(1)
             val end = today
@@ -401,19 +401,21 @@ class AttendanceRepository private constructor(
         try { OfficialApi(appContext).check() } catch (_: Exception) { /* attendance readback remains authoritative */ }
     }
 
-    private fun getClock(session: Session): ServerClock {
+    private fun getClock(session: Session, profile: JSONObject): ServerClock {
         val timed = executeTimed(AttendanceRequest("/system/time", "GET", credentials = session.credentials))
         val response = ok(timed.response)
+        val converted = PlacementTimePolicy.convert(response.body, profile)
+            ?: throw AttendanceRepositoryException("Zona lokasi magang belum dapat diverifikasi dari profil resmi.")
         val resolved = ServerClockPolicy.resolve(
-            response.body,
+            converted,
             timed.startedElapsed,
             timed.receivedElapsed,
             sameBoot = true
         ) ?: throw AttendanceRepositoryException("Waktu server akun belum dapat diverifikasi.")
         if (appContext != null) {
             synchronized(SessionVault.SESSION_LOCK) {
-                if (!generationMatches(session.version) || !AppState(appContext).recordServerClock(
-                        response.body, timed.startedElapsed, timed.receivedElapsed
+                if (!generationMatches(session.version) || !AppState(appContext).recordPlacementClock(
+                        response.body, timed.startedElapsed, timed.receivedElapsed, profile
                     )
                 ) throw AttendanceRepositoryException("Waktu server akun belum dapat diverifikasi.")
             }

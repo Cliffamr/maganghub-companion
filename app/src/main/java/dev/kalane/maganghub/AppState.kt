@@ -10,7 +10,7 @@ class AppState(context: Context) {
     private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun serverClock(): JSONObject? {
-        if (prefs.getLong("clock_session", -1) != sessionVersion) return null
+        if (prefs.getString("clock_basis", "") != "placement_v1" || prefs.getLong("clock_session", -1) != sessionVersion) return null
         val boot = bootCount()
         return ServerClockPolicy.resolve(prefs.getString("clock_json", "") ?: "",
             prefs.getLong("clock_elapsed", -1), android.os.SystemClock.elapsedRealtime(),
@@ -19,6 +19,28 @@ class AppState(context: Context) {
 
     fun serverNow(): Long? = serverClock()?.getLong("epoch_ms")
 
+    internal fun recordPlacementClock(raw: String, requestStarted: Long, received: Long, profile: JSONObject): Boolean {
+        val converted = PlacementTimePolicy.convert(raw, profile)
+        val oldZone = if (prefs.getLong("clock_session", -1) == sessionVersion && prefs.getString("clock_basis", "") == "placement_v1") {
+            try { JSONObject(prefs.getString("clock_json", "") ?: "").getJSONObject("data").getString("timezone") } catch (_: Exception) { null }
+        } else null
+        val newZone = PlacementTimePolicy.zone(profile)
+        if (converted == null || (oldZone != null && oldZone != newZone)) {
+            prefs.edit().remove("clock_json").remove("clock_basis").apply()
+            clearStatus()
+            try { AutoSubmitStore(appContext).cancel() } catch (_: Exception) { }
+            AutoSubmitScheduler(appContext).cancel()
+            if (converted == null) {
+                if (enabled) ReminderScheduler(appContext).reschedule()
+                return false
+            }
+        }
+        val recorded = recordServerClock(converted, requestStarted, received)
+        if (enabled) ReminderScheduler(appContext).reschedule()
+        return recorded
+    }
+
+    /** Low-level sample recorder; production callers must use recordPlacementClock. */
     internal fun recordServerClock(raw: String, requestStarted: Long, received: Long): Boolean {
         if (received < requestStarted || received - requestStarted > 15_000) return false
         val clock = ServerClockPolicy.resolve(raw, received, received, true) ?: return false
@@ -28,7 +50,7 @@ class AppState(context: Context) {
         val safe = JSONObject().put("data", JSONObject().put("datetime", data.getString("datetime"))
             .put("timezone", clock.getString("timezone"))).toString()
         prefs.edit().putString("clock_json", safe).putLong("clock_elapsed", received)
-            .putInt("clock_boot", boot).putLong("clock_session", sessionVersion).apply()
+            .putInt("clock_boot", boot).putLong("clock_session", sessionVersion).putString("clock_basis", "placement_v1").apply()
         return true
     }
 

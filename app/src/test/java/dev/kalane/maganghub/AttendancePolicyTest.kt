@@ -159,6 +159,12 @@ class AttendancePolicyTest {
         assertFalse(editable(profile = activeProfile().put("participant_status", JSONObject().put("active_internship", "true"))))
     }
 
+    @Test fun existingAttendanceIncludingAbsentMustNotCreateDuplicate() {
+        for (status in listOf("PRESENT", "ON_LEAVE", "ABSENT", "DAYOFF")) {
+            assertFalse("Existing $status without revision is not a new report", editable(attendance = JSONObject().put("status", status)))
+        }
+    }
+
     private fun activeProfile() = JSONObject()
         .put("user_type", "peserta")
         .put("internship_start_date", "2026-12-01")
