@@ -29,7 +29,7 @@ object ParticipantHomePresentation {
     fun reason(profile: JSONObject?): String = when (profile?.optJSONObject("participant_status")?.optString("reason")) {
         "WITHDRAWAL" -> "Status magang Anda sudah berakhir karena pengunduran diri."
         "DROPOUT" -> "Status magang Anda sudah berakhir karena dropout."
-        "TERMINATED" -> AttendanceHistoryPolicy.profileDate(profile.optJSONObject("participant_status")?.optString("effective_at").orEmpty())?.let { "Anda diberhentikan oleh penyelenggara pada $it." } ?: "Anda diberhentikan oleh penyelenggara."
+        "TERMINATED" -> AttendanceHistoryPolicy.profileDate(profile?.optJSONObject("participant_status")?.optString("effective_at").orEmpty())?.let { "Anda diberhentikan oleh penyelenggara pada $it." } ?: "Anda diberhentikan oleh penyelenggara."
         "ABSENCE_DEACTIVATION" -> "Status magang dinonaktifkan karena ketidakhadiran mencapai 5 hari berturut-turut atau 10 hari dalam 1 periode."
         else -> "Status magang Anda sudah tidak aktif."
     }

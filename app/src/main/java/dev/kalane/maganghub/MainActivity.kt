@@ -18,7 +18,6 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -378,8 +377,11 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
     private fun renderAccount() {
         title("Akun Peserta", "Informasi akun dan koneksi ke SIAPKerja.")
         val card = NativeUi.card(this)
-        val logo = ImageView(this).apply { setImageResource(R.drawable.maganghub_mark); contentDescription = "MagangHub"; scaleType = ImageView.ScaleType.FIT_CENTER }
-        card.addView(logo, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val avatar = NativeUi.text(this, profile?.optString("name")?.trim()?.takeIf { it.isNotBlank() }?.take(1)?.uppercase() ?: "M", 20, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER; background = NativeUi.background(NativeUi.BLUE, 99, this@MainActivity)
+            contentDescription = "Avatar peserta"
+        }
+        card.addView(avatar, LinearLayout.LayoutParams(dp(48), dp(48)))
         card.addView(NativeUi.space(this, 14))
         card.addView(NativeUi.text(this, profile?.optString("name")?.takeIf { it.isNotBlank() } ?: "Belum masuk", 22, NativeUi.INK, true))
         card.addView(NativeUi.text(this, "Peserta Magang", 13, NativeUi.BLUE, true))
@@ -448,6 +450,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         if (loading) return
         if (!SessionVault(this).hasSession()) { toast("Masuk ke SIAPKerja dan simpan sesi terlebih dahulu."); return }
         loading = true
+        render()
         val generation = state.sessionVersion
         executor.execute {
             var own: JSONObject? = null
