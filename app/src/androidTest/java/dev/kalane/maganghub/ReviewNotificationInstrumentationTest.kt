@@ -172,7 +172,9 @@ class ReviewNotificationInstrumentationTest {
     }
 
     private fun identity(posted: StatusBarNotification): Pair<String?, Int> = posted.tag to posted.id
-    private fun activeReviews(): List<StatusBarNotification> = manager.activeNotifications.filter { it.notification.channelId == channel }
+    private fun activeReviews(): List<StatusBarNotification> = manager.activeNotifications.filter {
+        it.notification.channelId == channel && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+    }
 
     private fun awaitNotification(title: String): StatusBarNotification {
         val deadline = SystemClock.elapsedRealtime() + 5000
