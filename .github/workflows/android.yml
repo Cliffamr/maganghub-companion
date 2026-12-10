@@ -75,7 +75,7 @@ jobs:
         if: '!inputs.red_ui'
         run: |
           # Only runner-local compiler products. APKs, tests and copied JNI libraries remain.
-          rm -rf rust-core/target
+          rm -rf rust-core/target "$ANDROID_HOME/ndk/$NDK_VERSION"
           df -h /
       - name: Enable KVM
         run: |

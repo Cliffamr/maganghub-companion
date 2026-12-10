@@ -33,6 +33,16 @@
 - Server-clock GREEN: run `48473220933` reported `OK (15 tests)`. Includes server timezone/date rollover and invalid/stale/reboot rejection; no device clock dependency.
 - Full Android run `48475205372` at revision `d613ad0`: Rust host checks, Android ARM64/x86_64 libraries, Kotlin compilation, JVM unit tests, lint and APK assembly passed. Instrumented emulator phase was still running at this ledger update; do not infer a passed runtime from assembly.
 
+## Official-style native revision — current evidence
+
+- UI source replaces rejected linen/cacao design with official-reference native dashboard/form/history and first-party launcher assets. Screenshot equality is not yet verified.
+- Source regression RED: `test_native_revision.py` rejected old primary WebView action/launcher/palette; after revision full Python suite reports `Ran 10 tests ... OK`.
+- Attendance policy RED: run `48485105805`, revision `4424fb2`, isolated implementation omitted: `Tests run: 22, Failures: 7`, expected missing `AttendanceSnapshot`/`AttendancePolicy`; prior 15 tests passed.
+- Attendance policy GREEN: run `48486127178`, revision `081cc8f`: `OK (22 tests)`.
+- Android run `48486123183`: Kotlin failed missing `openSettings` and shadowed calendar click parameter. Not emulator/SSO failure.
+- Android run `48486733251`: production APK assembled, instrumentation compilation failed missing `java.io.File` import. Fixed in `4f8e077`; next run `48487339107` must be inspected.
+- No live attendance submitted, no test credentials, no fixture identities bundled in the APK. Fixture screenshots exist only in instrumentation and must be labeled as fixture evidence.
+
 ## Pending evidence
 
 - Instrumented JNI/home/vault/scheduler/notifications tests.

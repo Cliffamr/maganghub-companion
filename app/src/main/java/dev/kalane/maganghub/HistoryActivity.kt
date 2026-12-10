@@ -116,6 +116,8 @@ class HistoryActivity : Activity() {
         }
     }
 
+    internal fun renderHistory(items: List<AttendanceDay>) = showHistory(items)
+
     private fun showHistory(items: List<AttendanceDay>) {
         if (!alive) return
         loading = false

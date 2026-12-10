@@ -19,7 +19,8 @@ object AttendancePolicy {
         if (!input.confirmed) errors += "Konfirmasi pemeriksaan laporan diperlukan."
         if (input.status !in statuses) errors += "Status kehadiran tidak valid."
 
-        val existingLog = snapshot.log?.optString("state") in setOf("DRAFT", "NEEDS_REVISION")
+        val existingLog = snapshot.log?.optString("state") in setOf("DRAFT", "NEEDS_REVISION") &&
+            !snapshot.log?.optString("id").isNullOrBlank()
         val storedStatus = snapshot.attendance?.optString("status").orEmpty()
         if (existingLog && storedStatus.isNotEmpty() && input.status != storedStatus) {
             errors += "Status kehadiran pada perbaikan tidak dapat diubah."
@@ -56,8 +57,7 @@ object AttendancePolicy {
 
         val logState = log?.optString("state").orEmpty()
         if (selected != current) return logState == "NEEDS_REVISION" && !log?.optString("id").isNullOrBlank()
-        if (logState == "NEEDS_REVISION") return true
-        if (logState == "DRAFT") return true
+        if (logState == "NEEDS_REVISION" || logState == "DRAFT") return !log?.optString("id").isNullOrBlank()
         return attendance?.optString("status") == "ABSENT" || attendance == null && log == null
     }
 

@@ -282,7 +282,10 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         addMenu(content, "Privasi & tentang aplikasi", "Pendamping tidak resmi; tidak berafiliasi dengan Kemnaker.", "warning") { privacy() }
         content.addView(NativeUi.button(this, "Putus tautan akun", false) {
             AlertDialog.Builder(this).setTitle("Hapus sesi lokal?").setMessage("Sesi lokal dan data login WebView dibersihkan. Akun, laporan dan data MagangHub tidak dihapus.")
-                .setNegativeButton("Batal", null).setPositiveButton("Putus tautan") { _, _ -> OfficialApi(this).disconnect(); profile = null; render() }.show()
+                .setNegativeButton("Batal", null).setPositiveButton("Putus tautan") { _, _ ->
+                    toast("Memutus sesi; menunggu pengiriman aktif selesai bila ada.")
+                    executor.execute { OfficialApi(this).disconnect(); runOnUiThread { if (!isDestroyed) { profile = null; render() } } }
+                }.show()
         })
     }
 

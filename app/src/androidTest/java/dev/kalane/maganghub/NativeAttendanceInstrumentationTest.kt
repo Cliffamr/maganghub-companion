@@ -128,6 +128,31 @@ class NativeAttendanceInstrumentationTest {
         }
     }
 
+    @Test fun historyCalendarOpensSelectedNativeDay() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = instrumentation.addMonitor(AttendanceActivity::class.java.name, null, false)
+        try {
+            ActivityScenario.launch(HistoryActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.renderHistory(listOf(AttendanceDay("2026-12-10", "PRESENT", "SUBMITTED", "Catatan pengujian emulator")))
+                    assertTrue(activity.findViewById<android.widget.LinearLayout>(HistoryActivity.ID_ROWS).childCount == 1)
+                    val number = findText(activity.window.decorView, "10") ?: error("Calendar day missing")
+                    (number.parent as View).performClick()
+                }
+                val opened = instrumentation.waitForMonitorWithTimeout(monitor, 3000)
+                assertNotNull(opened)
+                assertTrue(opened!!.intent.getStringExtra(AttendanceActivity.EXTRA_DATE) == "2026-12-10")
+                instrumentation.runOnMainSync { opened.finish() }
+            }
+        } finally { instrumentation.removeMonitor(monitor) }
+    }
+
+    private fun findText(view: View, value: String): TextView? {
+        if (view is TextView && view.text.toString() == value) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) findText(view.getChildAt(i), value)?.let { return it }
+        return null
+    }
+
     private fun assertNoWebView(view: View) {
         assertTrue(view !is WebView)
         if (view is ViewGroup) for (index in 0 until view.childCount) assertNoWebView(view.getChildAt(index))

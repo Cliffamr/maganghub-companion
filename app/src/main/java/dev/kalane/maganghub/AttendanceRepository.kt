@@ -133,11 +133,12 @@ class AttendanceRepository private constructor(
             val selected = requestedDate ?: today
             val home = objectData(ok(get("/users/me/home", session)), "Status beranda")
             val surveyResponse = ok(get("/surveys", session))
+            rejectIncomplete(surveyResponse, "Survei")
             val surveys = arrayData(surveyResponse, "Survei")
-            val surveyBlocked = surveys.any {
-                it.optBoolean("blocks_attendance", false) &&
-                    it.optString("type") == "PARTICIPANT_END_OF_PROGRAM"
-            }
+            val surveyBlocked = surveys.map {
+                val type = it.opt("type") as? String ?: throw AttendanceRepositoryException("Respons survei tidak valid.")
+                requiredBoolean(it, "blocks_attendance", "Survei") && type == "PARTICIPANT_END_OF_PROGRAM"
+            }.any { it }
             val attendanceResponse = ok(get("/attendances", session, mapOf(
                     "participant_id" to participantId,
                     "start_date" to selected,
@@ -145,25 +146,28 @@ class AttendanceRepository private constructor(
                     "limit" to "100"
                 )))
             rejectIncomplete(attendanceResponse, "Kehadiran")
-            val attendance = oneForDate(arrayData(attendanceResponse, "Kehadiran"), selected)
+            val attendance = oneForDate(ownRecords(arrayData(attendanceResponse, "Kehadiran"), participantId), selected)
             val logResponse = ok(get("/daily-logs", session, mapOf(
                     "participant_id" to participantId,
                     "date" to selected,
                     "limit" to "100"
                 )))
             rejectIncomplete(logResponse, "Laporan harian")
-            val log = oneForDate(arrayData(logResponse, "Laporan harian"), selected)
+            val log = oneForDate(ownRecords(arrayData(logResponse, "Laporan harian"), participantId), selected)
             val homeDate = home.optString("date").takeIf { it.isNotBlank() }
                 ?: ""
-            val holiday = requiredBoolean(home, "is_holiday", "Status libur") ||
-                requiredBoolean(home, "is_scheduled_off_day", "Status jadwal libur")
+            val hasAttendance = requiredBoolean(home, "has_attendance", "Status kehadiran")
+            val todayHoliday = requiredBoolean(home, "is_holiday", "Status libur")
+            val todayOff = requiredBoolean(home, "is_scheduled_off_day", "Status jadwal libur")
+            val holiday = officialHoliday(session, profile, selected) || (selected == today && (todayHoliday || todayOff))
             val homeMatches = homeDate == today
-            val editable = !surveyBlocked && homeMatches && AttendancePolicy.isEditable(
+            val consistent = selected != today || !hasAttendance || attendance != null
+            val editable = !surveyBlocked && homeMatches && consistent && AttendancePolicy.isEditable(
                 profile, selected, today, attendance, log, holiday = holiday, surveyBlocked = false
             )
             val reason = when {
                 surveyBlocked -> "Pengisian dibatasi karena survei akhir program belum selesai."
-                !homeMatches -> "Tanggal data akun belum dapat diverifikasi dengan waktu server."
+                !homeMatches || !consistent -> "Data akun belum dapat diverifikasi dengan waktu server."
                 !editable -> "Laporan ini tidak dapat diubah untuk akun atau tanggal tersebut."
                 else -> ""
             }
@@ -200,7 +204,7 @@ class AttendanceRepository private constructor(
                 "limit" to "100"
             )))
             rejectIncomplete(attendanceResponse, "Riwayat kehadiran")
-            val attendances = arrayData(attendanceResponse, "Riwayat kehadiran")
+            val attendances = ownRecords(arrayData(attendanceResponse, "Riwayat kehadiran"), participantId)
             val logs = ArrayList<JSONObject>()
             var day = start
             while (!day.isAfter(end)) {
@@ -210,7 +214,7 @@ class AttendanceRepository private constructor(
                     "limit" to "100"
                 )))
                 rejectIncomplete(response, "Riwayat laporan harian")
-                logs += arrayData(response, "Riwayat laporan harian").filter { it.optString("date").startsWith(day.toString()) }
+                logs += ownRecords(arrayData(response, "Riwayat laporan harian"), participantId).filter { it.optString("date").startsWith(day.toString()) }
                 day = day.plusDays(1)
             }
             val byDate = LinkedHashMap<String, Pair<JSONObject?, JSONObject?>>()
@@ -245,6 +249,11 @@ class AttendanceRepository private constructor(
     }
 
     fun submit(snapshot: AttendanceSnapshot, input: AttendanceInput): SubmitResult {
+        if (!MUTATION_LOCK.tryLock()) return SubmitResult(false, true, "Pengiriman lain masih berlangsung. Periksa riwayat sebelum mencoba lagi.")
+        try { return submitOnce(snapshot, input) } finally { MUTATION_LOCK.unlock() }
+    }
+
+    private fun submitOnce(snapshot: AttendanceSnapshot, input: AttendanceInput): SubmitResult {
         if (!input.confirmed) return SubmitResult(false, false, "Konfirmasi pemeriksaan laporan diperlukan.")
         val initial = session() ?: return SubmitResult(false, false, "Login resmi diperlukan; masuk kembali sebelum mengirim.")
         if (snapshot.sessionVersion != initial.version) {
@@ -299,7 +308,7 @@ class AttendanceRepository private constructor(
         } catch (error: AttendanceTransportException) {
             return verifyAfterUncertainMutation(fresh, input, initial.version)
         } catch (error: Exception) {
-            return SubmitResult(false, false, safeMessage(error))
+            return verifyAfterUncertainMutation(fresh, input, initial.version)
         }
         if (mutation.status >= 500) {
             return verifyAfterUncertainMutation(fresh, input, initial.version)
@@ -367,8 +376,8 @@ class AttendanceRepository private constructor(
         } else {
             status == input.status && when (input.status) {
                 "PRESENT" -> logState == "SUBMITTED" && logTextMatches
-                "ON_LEAVE" -> result.attendance?.optString("leave_reason") == input.leaveReason
-                else -> true
+                "ON_LEAVE", "ABSENT" -> result.attendance?.optString("leave_reason").orEmpty() == input.leaveReason
+                else -> false
             }
         }
     }
@@ -411,7 +420,13 @@ class AttendanceRepository private constructor(
         synchronized(SessionVault.SESSION_LOCK) {
             if (!generationMatches(expectedVersion)) throw AttendanceRepositoryException("Sesi berubah; masuk kembali diperlukan.")
         }
-        val response = executeTimed(request).response
+        val response = if (request.method == "GET") executeTimed(request).response else synchronized(SessionVault.SESSION_LOCK) {
+            if (!generationMatches(expectedVersion)) throw AttendanceRepositoryException("Sesi berubah; masuk kembali diperlukan.")
+            executeTimed(request).response
+        }
+        synchronized(SessionVault.SESSION_LOCK) {
+            if (!generationMatches(expectedVersion)) throw AttendanceRepositoryException("Sesi berubah; hasil harus diperiksa pada riwayat akun semula.")
+        }
         if (response.status == 401 || response.status == 403 || response.authenticationRequired) {
             throw AttendanceRepositoryException("Login resmi kedaluwarsa; masuk kembali diperlukan.")
         }
@@ -473,6 +488,45 @@ class AttendanceRepository private constructor(
         return if (root.has("data")) root.opt("data") else root
     }
 
+    private fun ownRecords(items: List<JSONObject>, ownId: String): List<JSONObject> {
+        if (items.any { it.opt("participant_id") !is String || it.getString("participant_id") != ownId }) {
+            throw AttendanceRepositoryException("Kepemilikan data akun belum dapat diverifikasi.")
+        }
+        return items
+    }
+
+    private fun officialHoliday(session: Session, profile: JSONObject, date: String): Boolean {
+        fun code(value: String) = value.replace(".", "").trim()
+        var page = 1
+        var seen = 0
+        var matched = false
+        while (page <= 20) {
+            val response = ok(get("/holidays", session, mapOf("page" to page.toString(), "limit" to "100")))
+            val records = arrayData(response, "Hari libur")
+            for (holiday in records) {
+                val day = holiday.opt("date") as? String ?: throw AttendanceRepositoryException("Tanggal libur tidak valid.")
+                if (!strictDate(day.take(10))) throw AttendanceRepositoryException("Tanggal libur tidak valid.")
+                val scope = holiday.opt("scope") as? String ?: throw AttendanceRepositoryException("Cakupan hari libur tidak valid.")
+                val applicable = when (scope) {
+                    "NATIONAL" -> true
+                    "PROVINCE" -> code(profile.optString("internship_location_province_code")).let { it.isNotEmpty() && it == code(holiday.optString("province_code")) }
+                    "REGENCY" -> code(profile.optString("internship_location_regency_code")).let { it.isNotEmpty() && it == code(holiday.optString("regency_code")) }
+                    else -> throw AttendanceRepositoryException("Cakupan hari libur tidak dikenal.")
+                }
+                matched = matched || (applicable && day.take(10) == date)
+            }
+            seen += records.size
+            val root = JSONObject(response.body)
+            val total = root.opt("total")
+            if (total != null && (total !is Number || total.toLong() < 0)) throw AttendanceRepositoryException("Metadata libur tidak valid.")
+            if (total is Number && seen >= total.toLong()) return matched
+            if (total == null) { rejectIncomplete(response, "Hari libur"); return matched }
+            if (records.isEmpty()) throw AttendanceRepositoryException("Daftar hari libur tidak lengkap.")
+            page++
+        }
+        throw AttendanceRepositoryException("Daftar hari libur melebihi batas pemeriksaan.")
+    }
+
     private fun oneForDate(items: List<JSONObject>, date: String): JSONObject? =
         items.firstOrNull { it.optString("date").take(10) == date }
 
@@ -498,7 +552,11 @@ class AttendanceRepository private constructor(
             pagination?.optBoolean("hasNext", false) == true ||
             (pagination?.optInt("next_page", 0) ?: 0) > 0
         val count = (dataValue(response.body) as? JSONArray)?.length() ?: 0
-        if (hasMore || count >= 100) throw AttendanceRepositoryException("$label melebihi batas 100; gunakan halaman berikutnya dari server.")
+        val total = root.opt("total") ?: pagination?.opt("total")
+        if (total != null && (total !is Number || total.toLong() < 0)) throw AttendanceRepositoryException("Metadata $label tidak valid.")
+        val incomplete = total is Number && total.toLong() > count
+        val pageSize = root.optInt("page_size", pagination?.optInt("page_size", 0) ?: 0)
+        if (hasMore || incomplete || count >= 100 || (total == null && pageSize > 0 && count >= pageSize)) throw AttendanceRepositoryException("$label melebihi batas 100; gunakan halaman berikutnya dari server.")
     }
 
     private fun blockedSnapshot(date: String, reason: String): AttendanceSnapshot = AttendanceSnapshot(
@@ -533,6 +591,8 @@ class AttendanceRepository private constructor(
     private data class ServerClock(val today: String, val timezone: String)
 
     companion object {
+        // ponytail: serialize manual writes process-wide; per-account guards only if multi-account is added.
+        private val MUTATION_LOCK = java.util.concurrent.locks.ReentrantLock()
         private const val MAX_RESPONSE_CHARS = 1_048_576
     }
 }
