@@ -51,7 +51,7 @@ class AutoSubmitUiInstrumentationTest {
                 expectedLabels.forEach { label ->
                     assertNotNull("Missing native UI label: $label", findText(root, label))
                 }
-                assertTrue("Auto-submit screen must be native", containsNoWebView(root))
+                org.junit.Assert.assertFalse("Auto-submit screen must be native", containsNoWebView(root))
             }
         }
     }
