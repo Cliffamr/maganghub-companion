@@ -77,7 +77,9 @@ class ParticipantGuideInstrumentationTest {
             assertTrue(device.wait(androidx.test.uiautomator.Until.hasObject(zoom), 3000))
             device.findObject(zoom).click()
             device.findObject(androidx.test.uiautomator.By.text("Perkecil")).click()
-            device.findObject(androidx.test.uiautomator.By.text("Tutup")).click()
+            val close = androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Tutup", java.util.regex.Pattern.CASE_INSENSITIVE))
+            assertTrue(device.wait(androidx.test.uiautomator.Until.hasObject(close), 3000))
+            device.findObject(close).click()
             scenario.onActivity { activity ->
                 activity.javaClass.getDeclaredMethod("showPdf").apply { isAccessible = true }.invoke(activity)
                 val dialog = activity.javaClass.getDeclaredField("pdfDialog").apply { isAccessible = true }.get(activity) as AlertDialog
