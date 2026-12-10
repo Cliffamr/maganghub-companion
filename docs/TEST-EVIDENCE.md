@@ -46,9 +46,19 @@
 - Hardening GREEN: `48489346534`, revision `c0e31c6`, downloaded JUnit XML totals **32 tests, 0 failures, 0 errors, 0 skipped**. Strict own-record IDs/holiday/survey schema, bounded complete pagination, process-wide manual-write guard, session/write serialization.
 - Full run `48489442378`: build/lint passed; emulator API35 booted after deleting disposable runner NDK. Actual `realExactAlarmDispatchesFromBackgroundAndSnoozeStopsSound` passed. Next test process was SIGKILLed after cleanup revoked exact-alarm access; no UI screenshots produced. Removed in-process permission revocation in `ec55fad`, run `48490996242` pending. Do not call that complete emulator GREEN.
 
+## Emulator GREEN — official-style revision
+
+Run `48492684519`, source `31f7042`:
+- Source Python checks10, Rust host8 plus fmt/clippy, Kotlin/JVM32, lint, APK assembly all passed.
+- Actual Android15/API35 x86_64 emulator: downloaded XML reports **21 tests, 0 failures, 0 errors, 0 skipped**. Includes JNI, UI navigation, native form/history no-WebView, rotation guard, vault encryption, notifications, exact AlarmManager dispatch and snooze/stop.
+- Signature and ZIP16KB native alignment verification succeeded in the same run.
+- Actual screenshot files `native-home.png`, `native-home-fixture.png`, `native-attendance.png` downloaded and inspected. Fixture profile/report are instrumentation-only, not live accounts.
+- Visual review: official page/card/form hierarchy and colors reproduced, not pixel-identical. Native system sans and custom outline icons differ from browser. Bottom-nav text centering adjusted in `8129e20`, final rerun `48494469963` pending.
+
 ## Pending evidence
 
-- Instrumented JNI/home/vault/scheduler/notifications tests.
-- Actual APK install/launch, signature+16KB alignment verification, screenshot inspection.
+- Final source `5a97886`, run `48495055649`: full build success; downloaded XML21/0/0/0 and JVM report32/0; four actual screenshots inspected (form top+bottom, connected fixture, disconnected). Signature/16KB alignment passed. Lint0errors/0fatal/107warnings.
+- Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
+- The test APK certificate differs from baseline0.1; updating directly will fail signature compatibility. Uninstall/reinstall loses only local session/preferences, not official server data. Stable production signing remains needed.
 - Real-account user-driven SSO/local credential consent, process restart and background refresh.
 - Real-device battery policy, Doze, reboot, sound/DND/exact permission revoke and date/time transitions.
