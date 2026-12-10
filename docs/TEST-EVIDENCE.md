@@ -88,6 +88,14 @@ Run `48492684519`, source `31f7042`:
 - Published private prerelease `v0.3.0-test`, tag target `3d608fbfd2e47c8977309400be2f8b076131f17b`: https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.3.0-test . Readback confirms `isDraft=false`, `isPrerelease=true`, APK/checksum/status/screenshots present.
 - Downloaded the published APK again; actual SHA256 matches `96d299ae2b57551a4afb0e46807513214dbf424c61e2ae252f90025c11fd8400`,4238396bytes. Previous test releases retained.
 
+## Reference UI and notification revision — in progress
+
+- History policy RED `48530775113`, source `3680c04`:54JVMtests/3expected missing period/status implementations; previous51pass. Repository period RED `48531693362`, source `ea1f7e1`:55tests/1expected missing historySnapshot, period/status3tests now pass.
+- Location pure-policy RED `48532422439`, source `5e428d8`:65tests/11failures,10expected missing location-policy assertions plus already-known history repository assertion.
+- Detail native RED `48532428936`, same source: API35 emulator7tests/6expected failures for wrong title, missing actual pending/rejected badge, editor/GPS leakage, missing full static labels and hardcoded denied heading. Unknown approval test passed. No live credentials, locations or attendance mutations.
+- Official cross-month calendar UI RED `48534175561`, source `4b93283`: dispatched; inspect actual outcome before implementing HistoryActivity.
+- First-party notification audit finds Web Push browser/VAPID subscription only, not a native FCM token API/universal inbox. `/users/announcements` and own review GETs permit explicit read-only polling, not a claim of all backend events or instantaneous delivery.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
