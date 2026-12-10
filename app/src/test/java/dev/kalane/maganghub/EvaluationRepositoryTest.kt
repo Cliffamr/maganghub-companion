@@ -108,6 +108,13 @@ class EvaluationRepositoryTest {
             catch (e: InvocationTargetException) { assertTrue(e.cause is AttendanceRepositoryException) }
         }
     }
+    @Test fun suppliedForeignMonthlyAndFinalOwnersAreNotDisplayed() {
+        rejected(Transport().apply { monthly = page(row().put("participant_id", "foreign")) })
+        val t = Transport().apply { final = JSONObject().put("data", JSONArray().put(JSONObject().put("program_participant_id", "foreign").put("grade", "GOOD"))).toString() }
+        assertEquals("ERROR", value(load(repository(t), "3"), "FinalState"))
+        assertNull(value(load(repository(t), "3"), "FinalAssessment"))
+    }
+
     @Test fun reminderBeforeAtAfterCalendarOpeningNeverOpensEditor() {
         val r = repository(Transport())
         val method = r.javaClass.getDeclaredMethod("reminder", AttendancePeriod::class.java, String::class.java).apply { isAccessible = true }

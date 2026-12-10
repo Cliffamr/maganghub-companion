@@ -81,6 +81,11 @@ class CurriculumRepositoryTest {
         assertEquals(0, method.invoke(target, periods, "1", "2028-04-03"))
         assertEquals(2, method.invoke(target, periods, "1.5", "2028-04-03"))
     }
+    @Test fun suppliedForeignContextOrLearningFocusOwnerIsRejected() {
+        rejected(Transport().apply { response = JSONObject(response).apply { getJSONObject("data").put("participant_id", "foreign") }.toString() })
+        rejected(Transport().apply { response = JSONObject(response).apply { getJSONObject("data").getJSONObject("learning_focus").put("participant_id", "foreign") }.toString() })
+    }
+
     @Test fun forbiddenRoleInvalidIdAndHttpErrorsCannotLookEmpty() {
         for (role in listOf("mentor", "operator", "PESERTA")) rejected(Transport().apply { profile.put("user_type", role) })
         for (id in listOf("", "../other", "with/slash")) rejected(Transport().apply { profile.put("id", id) })
