@@ -221,6 +221,12 @@ Run `48492684519`, source `31f7042`:
 - RED `48665622998`, exact `dffba18`: parent parsed **188JVMtests/2failures/0errors/0skipped**, proving role-case rejection and missing safe HTTP diagnostics. RED `48665628331` at the same source: **3native tests/3failures/0errors/0skipped**, missing persistent account-error state. Tests use fixture transports only.
 - Hotfix `f8fa058`: accept only case-insensitive participant role and canonicalize it for native consumers; non-participant access remains blocked. Preserve verified identity only for same-session transient failures, clear unauthorized/replacement identity, retain safe inline error with HTTP status instead of truncated generic toast. Load account before optional clock/reminder synchronization. Version0.5.1/code6. No real-account success claimed; focused and full gates pending.
 
+## Account hotfix review corrections — not yet released
+
+- Independent review `deleg_7c69a574` found stale-generation callback can leave loading locked/old identity visible, and message-based classification retains identity on role/validation/auth rejection. Parent reproduced both: `48667994480`, exact `86952cf`, **5native tests/2expected failures/0errors/0skipped**; previous3 tests still pass.
+- First candidate `f8fa058`, focused `48666987855`: **16native tests/0failures/0errors/0skipped**, parent XML read; it does not include the later two review regressions. Full `48666994747` failed two old tests which deliberately rejected uppercase `PESERTA`; first-party contract accepts it. The assertions now accept exact case-insensitive participant role while still rejecting mentor/operator/empty/null/`PESERTA_ADMIN`, with positive uppercase coverage. No broad role fallback.
+- `788d284` explicitly marks only transport/429/5xx failures retryable; all auth/role/shape/session failures invalidate displayed identity. Session-generation reconciliation clears obsolete loading/profile/Home before a new load and before processing an old callback; old callbacks cannot clear a new request. Optional clock sync cannot erase a verified profile. Source-safety10passed, diff-check clean; focused+full gates pending. No production API mutation/credentials used.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
