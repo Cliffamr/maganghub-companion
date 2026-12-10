@@ -232,6 +232,12 @@ Run `48492684519`, source `31f7042`:
 - Independent bounded follow-up review `deleg_acc614cc` passed: explicit transient classification and session-generation reconciliation resolve both targeted findings; no new security/logic issue in that scoped review. Static review is not runtime proof.
 - Parent downloaded focused `48669205652`, exact `788d284`: **18native tests/0failures/0errors/0skipped**, actual AccountFailureInstrumentationTest/Home/Navigation classes. All5 account tests passed, including old-generation loading release/identity clearing and rejected-role invalidation, safe visible errors and same-session transient preservation. Full build `48669212537` pending; no real-account success inferred.
 
+## Account full gate attempt1 — blocked by emulator system ANR
+
+- Full `48669212537` attempt1 at exact `788d284`: parent parsed **188JVMtests/0failures/0errors/0skipped**, **152native tests/4failures/0errors/0skipped**. All account regressions pass. Failures: AutoSubmit template UiAutomator lookup, first injected editor key empty, announcement visibility `focus=false`, guide zoom UiAutomator lookup. Post-test signature/alignment stage skipped; attempt1 is not releasable evidence.
+- Parent inspected actual screenshots from this run: `native-home-fixture.png`, `participant-parity-fixture-hub-perkembangan.png`, `native-attendance.png`, `participant-parity-fixture-survei-native.png` are visibly covered by the system dialog **Pixel Launcher isn't responding**, with Close app/Wait actions. This is concrete infrastructure interference, not permission to weaken the focus/read-state/key-input assertions or call the app verified.
+- Requested a fresh-runner rerun of the **same exact source and full unchanged test suite**. No application/test change made to conceal these failures. Release remains gated on a clean full attempt and its actual artifacts.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
