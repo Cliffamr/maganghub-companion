@@ -28,6 +28,18 @@ class ReviewMonitorIntegrationTest {
         SessionVault(context).clear()
     }
 
+    @Test fun reviewMonitorIsIndependentOfAttendanceReminderAndDoesNotDispatchWithoutSession() {
+        context.getSharedPreferences("maganghub_review_monitor", Context.MODE_PRIVATE).edit().putBoolean("enabled", true).commit()
+        AppState(context).enabled = false
+        val type = try { Class.forName("dev.kalane.maganghub.ReviewMonitorScheduler") }
+        catch (missing: ClassNotFoundException) { throw AssertionError("Review monitor scheduler is missing", missing) }
+        val scheduler = type.getConstructor(Context::class.java).newInstance(context)
+        type.getMethod("cancel").invoke(scheduler)
+        type.getMethod("schedule").invoke(scheduler)
+        val jobs = androidx.work.WorkManager.getInstance(context).getWorkInfosForUniqueWork("maganghub_review_monitor_periodic").get(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue("No session must not enqueue a fresh official-account check", jobs.none { !it.state.isFinished })
+    }
+
     @Test fun settingsExposeReviewAndAnnouncementNotificationsSeparatelyFromAttendanceReminders() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->

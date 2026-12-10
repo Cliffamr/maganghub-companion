@@ -56,8 +56,9 @@ class Notifications(context: Context) {
     }
 
     fun showScheduledResult(success: Boolean) {
-        val notification = NotificationCompat.Builder(appContext, CHANNEL_STATUS)
+        val notification = NotificationCompat.Builder(appContext, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_notification).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentTitle(if (success) "Laporan terjadwal terverifikasi" else "Periksa laporan terjadwal")
             .setContentText(if (success) "Laporan terkonfirmasi di server. Buka aplikasi untuk detail." else "Buka aplikasi dan periksa riwayat; jangan mengirim ulang tanpa pemeriksaan.")
             .setContentIntent(openMainIntent()).setAutoCancel(true).build()
@@ -144,12 +145,16 @@ class Notifications(context: Context) {
         notificationManager.createNotificationChannel(
             NotificationChannel(CHANNEL_STATUS, "Status koneksi", NotificationManager.IMPORTANCE_LOW)
         )
+        notificationManager.createNotificationChannel(
+            NotificationChannel(CHANNEL_RESULT, "Hasil laporan terjadwal", NotificationManager.IMPORTANCE_HIGH)
+        )
     }
 
     private companion object {
         const val CHANNEL_REMINDER = "attendance_reminder"
         const val CHANNEL_ALARM = "attendance_alarm"
         const val CHANNEL_STATUS = "connection_status"
+        const val CHANNEL_RESULT = "scheduled_report_results"
         const val PREFS = "maganghub_notification_state"
         const val KEY_STATUS_AT = "status_at"
         const val KEY_STATUS_MESSAGE_HASH = "status_message_hash"
