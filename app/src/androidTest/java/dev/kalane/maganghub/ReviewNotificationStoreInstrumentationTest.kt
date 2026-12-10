@@ -248,6 +248,17 @@ class ReviewNotificationStoreInstrumentationTest {
     }
 
     @Test
+    fun temporarilyUnknownStatusMustNotForgetAlreadyDeliveredApproval() {
+        val callbacks = mutableListOf<String>()
+        apply(mapOf(reportA to "pending")) { true }
+        assertDelivered(setOf(reportA), apply(mapOf(reportA to "approved")) { callbacks.add(it); true }, callbacks)
+        callbacks.clear()
+        assertEquals(emptyList<String>(), apply(mapOf(reportA to "unknown")) { callbacks.add(it); true })
+        assertEquals(emptyList<String>(), apply(mapOf(reportA to "approved")) { callbacks.add(it); true })
+        assertTrue("An incomplete read must not make an old approval look newly approved", callbacks.isEmpty())
+    }
+
+    @Test
     fun clearRemovesBaselineAndPendingRetry() {
         apply(emptyMap()) { true }
         val current = mapOf(reportA to "approved")

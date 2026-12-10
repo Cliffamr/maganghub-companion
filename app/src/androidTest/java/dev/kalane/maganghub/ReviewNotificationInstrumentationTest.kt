@@ -100,6 +100,23 @@ class ReviewNotificationInstrumentationTest {
         assertEquals(1, activeReviews().count { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == "Fixture second" })
     }
 
+    @Test fun reportClickFromAnOlderSessionCannotOpenAnotherAccountsDetail() {
+        val target = renderer()
+        show(target, "fixture-session:old", "Old account report", "Approved", "2026-12-10")
+        val posted = awaitNotification("Old account report").notification
+        AppState(context).sessionVersion = AppState(context).sessionVersion + 1L
+        ActivityScenario.launch(MainActivity::class.java).use {
+            val monitor = instrumentation.addMonitor(AttendanceActivity::class.java.name, null, false)
+            try {
+                posted.contentIntent.send()
+                val opened = instrumentation.waitForMonitorWithTimeout(monitor, 5000)
+                assertNotNull(opened)
+                instrumentation.waitForIdleSync()
+                assertTrue("A stale notification must finish before loading any other account's report", opened!!.isFinishing || opened.isDestroyed)
+            } finally { instrumentation.removeMonitor(monitor) }
+        }
+    }
+
     @Test fun distinctReportPendingIntentsKeepTheirExactDatesIncludingALeapDay() {
         val target = renderer()
         show(target, "fixture-report:first", "Fixture report first", "Approved", "2026-12-10")

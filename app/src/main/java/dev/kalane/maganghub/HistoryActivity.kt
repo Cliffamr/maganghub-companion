@@ -226,7 +226,7 @@ class HistoryActivity : Activity() {
         }
         grid.addView(header)
         val offset = start.dayOfWeek.value - 1
-        var date = start
+        var date: LocalDate = start
         var firstWeek = true
         while (date <= end) {
             grid.addView(View(this).apply { setBackgroundColor(NativeUi.BORDER) }, LinearLayout.LayoutParams(-1, dp(1)))
