@@ -53,6 +53,12 @@ class SurveyInstrumentationTest {
         all.filterIsInstance<Button>().first { it.text == "Kirim jawaban" }.performClick()
         assertTrue(text(a).contains("Catatan wajib diisi"))
     }
+    @Test fun availableFormRetainsNativeBatchSelectionAfterDetailReplacesList() = launch { a ->
+        val rows = listOf(JSONObject("""{"id":"wait","state":"NOT_OPEN"}"""), JSONObject("""{"id":"done","state":"COMPLETED"}"""))
+        a.javaClass.getDeclaredMethod("renderList", List::class.java).apply { isAccessible = true }.invoke(a, rows)
+        render(a, fixture("""{"elements":[{"type":"text","name":"note"}]}"""))
+        assertTrue("Detail must retain batch selection", views(a.window.decorView).filterIsInstance<Button>().any { it.text == "Pilih batch survei" })
+    }
     @Test fun anyUnsupportedRuleBlocksWholeNativeFormWithoutPartialEditors() = launch { a ->
         render(a, fixture("""{"elements":[{"type":"text","name":"safe"},{"type":"matrix","name":"unknown","visible":false}]}"""))
         assertTrue(text(a).contains("belum didukung native"))
