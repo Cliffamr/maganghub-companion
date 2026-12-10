@@ -55,6 +55,7 @@ class ResignationRepository private constructor(
         return result
     }
 
+    @JvmName("submit")
     internal fun submit(expected: JSONObject, input: JSONObject, letter: ResignationLetter, confirmed: Boolean): JSONObject = synchronized(MUTATION_LOCK) {
         val early = ResignationPolicy.errors(expected, input, confirmed)
         if (early.isNotEmpty()) return@synchronized outcome(false, false, early.joinToString("\n"))
@@ -120,6 +121,7 @@ class ResignationRepository private constructor(
         outcome(false, true, UNCERTAIN)
     }
 
+    @JvmName("letterUrl")
     internal fun letterUrl(expected: JSONObject): String {
         val api = ParticipantApi(context, transport)
         if (api.sessionVersion != expected.optLong("session_version", -1) || api.participantId != expected.getJSONObject("profile").optString("id")) api.invalid()
@@ -133,8 +135,11 @@ class ResignationRepository private constructor(
     private fun normalize(root: JSONObject): JSONObject? {
         var value: Any? = if (root.has("data")) root.opt("data") else root
         if (value == null || value == JSONObject.NULL) return null
-        if (value is JSONObject) for (key in listOf("data", "items", "resignations")) {
-            if (value.opt(key) is JSONArray) { value = value.optJSONArray(key); break }
+        if (value is JSONObject) {
+            val objectValue = value
+            for (key in listOf("data", "items", "resignations")) {
+                if (objectValue.opt(key) is JSONArray) { value = objectValue.optJSONArray(key); break }
+            }
         }
         if (value is JSONArray) value = if (value.length() == 0) null else value.opt(0)
         if (value == null || value == JSONObject.NULL) return null
