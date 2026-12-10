@@ -157,7 +157,7 @@ class AutoSubmitPolicyTest {
     @Test fun delayRejectsMalformedClockInvalidZoneAndClockDateMismatch() {
         assertFalse(delay(null) != null)
         assertFalse(delay(JSONObject().put("epoch_ms", 1L).put("timezone", "Asia/Jakarta").put("today", date)) != null)
-        assertFalse(delay(clock(22, 0, zone = "Mars/Unknown")) != null)
+        assertFalse(delay(clock(22, 0).put("timezone", "Mars/Unknown")) != null)
         assertFalse(delay(clock(22, 0).put("today", "2026-12-09")) != null)
         assertFalse(delay(clock(22, 0).put("epoch_ms", -1L)) != null)
     }

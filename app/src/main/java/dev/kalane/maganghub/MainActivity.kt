@@ -205,6 +205,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         deadlineView = NativeUi.text(this, "Batas pengisian mengikuti waktu server akun", 14, NativeUi.BLUE).apply { setPadding(dp(10), 0, 0, 0) }
         deadline.addView(deadlineView, LinearLayout.LayoutParams(0, -2, 1f)); card.addView(deadline)
         content.addView(card)
+        content.addView(NativeUi.button(this, "Kegiatan & Kirim Otomatis", false) { startActivity(Intent(this, AutoSubmitActivity::class.java)) })
         content.addView(NativeUi.space(this, 20))
         content.addView(NativeUi.text(this, "Informasi Aktivitas", 20, NativeUi.INK, true))
         content.addView(NativeUi.space(this, 12))
@@ -223,7 +224,9 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
     }
 
     private fun renderReminders() {
-        title("Pengingat", "Fitur tambahan perangkat. Tidak mengisi presensi otomatis.")
+        title("Pengingat", "Pengingat dan laporan terjadwal yang Anda setujui per tanggal.")
+        content.addView(NativeUi.button(this, "Kegiatan & Kirim Otomatis", false) { startActivity(Intent(this, AutoSubmitActivity::class.java)) })
+        content.addView(NativeUi.space(this, 14))
         val card = NativeUi.card(this)
         card.addView(Switch(this).apply {
             id = ENABLED_ID; text = "Ingatkan setiap 30 menit"; textSize = 16f; minHeight = dp(52); isChecked = state.enabled
@@ -391,7 +394,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
         else if (open) openSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
     }
-    private fun privacy() { AlertDialog.Builder(this).setTitle("Pendamping tidak resmi").setMessage("Tampilan mengikuti web MagangHub, tetapi aplikasi ini tidak berafiliasi dengan Kemnaker. Login tetap di situs SIAPKerja. Token disimpan terenkripsi hanya setelah persetujuan. Tidak ada auto-presensi atau koordinat palsu.\n\nPresensi native dikirim hanya setelah Anda meninjau dan menekan Simpan dan Kirim. Server tetap memvalidasi data. Jangan mengulang otomatis ketika hasil pengiriman belum pasti.\n\nPengingat 30 menit dapat tertunda oleh Android. Alarm 23.29 mengikuti waktu server akun, bukan jam HP. Token kedaluwarsa memerlukan login ulang. Putus tautan menghapus sesi lokal, bukan akun resmi.").setPositiveButton("Tutup", null).show() }
+    private fun privacy() { AlertDialog.Builder(this).setTitle("Pendamping tidak resmi").setMessage("Tampilan mengikuti web MagangHub, tetapi aplikasi ini tidak berafiliasi dengan Kemnaker. Login tetap di situs SIAPKerja. Token disimpan terenkripsi hanya setelah persetujuan. Kirim otomatis opsional memerlukan template yang benar dan persetujuan per tanggal. Tidak ada koordinat palsu.\n\nPresensi native dikirim manual setelah tinjauan, atau terjadwal23.00 setelah Anda menyetujui laporan untuk tanggal itu. Server tetap memvalidasi data. Jangan mengulang otomatis ketika hasil pengiriman belum pasti.\n\nPengingat 30 menit dapat tertunda oleh Android. Alarm 23.29 mengikuti waktu server akun, bukan jam HP. Token kedaluwarsa memerlukan login ulang. Putus tautan menghapus sesi lokal, bukan akun resmi.").setPositiveButton("Tutup", null).show() }
     private fun shortDate(value: String): String = try { LocalDate.parse(value).format(DateTimeFormatter.ofPattern("d MMM yyyy", locale)) } catch (_: Exception) { value }
     private fun clock(value: Int): String = "%02d.%02d".format(value / 60, value % 60)
     private fun zoneLabel(value: String) = when (value) { "Asia/Jakarta" -> "WIB"; "Asia/Makassar" -> "WITA"; "Asia/Jayapura" -> "WIT"; else -> value }

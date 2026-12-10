@@ -68,11 +68,13 @@ class OfficialApi(context: Context) {
             vault.clear()
             state.bumpSessionVersion()
             state.enabled = false
+            try { AutoSubmitStore(appContext).clear() } catch (_: Exception) { /* Revoked session generation still invalidates any remaining encrypted plan. */ }
             state.clearStatus()
             state.lastMessage = "Sesi lokal terputus; pembersihan WebView sedang berlangsung."
             state.sessionVersion
         }
         ReminderScheduler(appContext).cancel()
+        AutoSubmitScheduler(appContext).cancel()
         val cleanup = Runnable {
             try {
                 val cookies = CookieManager.getInstance()

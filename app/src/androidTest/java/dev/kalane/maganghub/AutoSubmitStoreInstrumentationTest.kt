@@ -3,6 +3,7 @@ package dev.kalane.maganghub
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.os.SystemClock
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,6 +13,7 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONObject
 import java.lang.reflect.InvocationTargetException
 
 /** Real AndroidKeyStore fixture tests; no login, network, or attendance mutation. */
@@ -29,6 +31,7 @@ class AutoSubmitStoreInstrumentationTest {
     fun clearFixtureStore() {
         invokeStore("clear")
         synchronized(SessionVault.SESSION_LOCK) { SessionVault(context).clear() }
+        context.getSharedPreferences(APP_STATE_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
         AppState(context).sessionVersion = 0L
     }
 
@@ -161,7 +164,14 @@ class AutoSubmitStoreInstrumentationTest {
     private fun fixtureSession() {
         synchronized(SessionVault.SESSION_LOCK) {
             SessionVault(context).save("fixture-token", "")
-            AppState(context).sessionVersion = 7L
+            val state = AppState(context)
+            state.sessionVersion = 7L
+            val elapsed = SystemClock.elapsedRealtime()
+            check(state.recordServerClock(
+                JSONObject().put("data", JSONObject()
+                    .put("datetime", "2026-12-10T15:00:00+00:00")
+                    .put("timezone", "Asia/Jakarta")).toString(), elapsed, elapsed
+            ))
         }
     }
 }

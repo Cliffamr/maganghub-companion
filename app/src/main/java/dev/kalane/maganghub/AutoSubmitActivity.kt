@@ -1,0 +1,839 @@
+package dev.kalane.maganghub
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.AlarmManager
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.text.InputFilter
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/** One explicit, dated authorization for a user-authored PRESENT report. */
+class AutoSubmitActivity : Activity() {
+    companion object {
+        private const val REQUEST_FOREGROUND_LOCATION = 2401
+        private const val REQUEST_BACKGROUND_LOCATION = 2402
+        private const val REQUEST_NOTIFICATIONS = 2403
+        private const val MAX_NAME = 80
+        private const val MAX_TEXT = 5_000
+        private const val MIN_TEXT = 100
+        private const val KEY_NAME = "auto_submit.name"
+        private const val KEY_ACTIVITY = "auto_submit.activity"
+        private const val KEY_LESSON = "auto_submit.lesson"
+        private const val KEY_OBSTACLES = "auto_submit.obstacles"
+        private const val KEY_TEMPLATE = "auto_submit.template"
+    }
+
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+    private var alive = true
+    private var loading = false
+    private var templatesLoading = false
+    private var suppressTemplateSelection = false
+    private var restoredDraft = false
+    private var restoredTemplateId: String? = null
+    private var selectedTemplateId: String? = null
+    private var templateList: List<ReportTemplate> = emptyList()
+    private var scheduled: ScheduledReport? = null
+    private var snapshot: AttendanceSnapshot? = null
+    private var clock: JSONObject? = null
+
+    private lateinit var statusView: TextView
+    private lateinit var errorView: TextView
+    private lateinit var templateSpinner: Spinner
+    private lateinit var nameText: EditText
+    private lateinit var activityText: EditText
+    private lateinit var lessonText: EditText
+    private lateinit var obstaclesText: EditText
+    private lateinit var saveButton: Button
+    private lateinit var editButton: Button
+    private lateinit var deleteButton: Button
+    private lateinit var scheduleButton: Button
+    private lateinit var foregroundButton: Button
+    private lateinit var backgroundButton: Button
+    private lateinit var cancelButton: Button
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        buildUi()
+        restoreDraft(savedInstanceState)
+        refreshTemplates()
+        refreshScheduled()
+        refreshAccountState()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!loading && SessionVault(this).hasSession() && snapshot == null) refreshAccountState()
+        updatePermissionCopy()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(KEY_NAME, nameText.text.toString())
+        outState.putString(KEY_ACTIVITY, activityText.text.toString())
+        outState.putString(KEY_LESSON, lessonText.text.toString())
+        outState.putString(KEY_OBSTACLES, obstaclesText.text.toString())
+        outState.putString(KEY_TEMPLATE, selectedTemplateId)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onDestroy() {
+        alive = false
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun buildUi() {
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(NativeUi.PAGE)
+            isFillViewport = true
+            fitsSystemWindows = true
+        }
+        val body = NativeUi.column(this).apply {
+            setPadding(NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 18), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 28))
+        }
+        scroll.addView(body)
+
+        val header = NativeUi.card(this)
+        header.addView(NativeUi.text(this, "Kegiatan & Kirim Otomatis", 24, NativeUi.INK, true))
+        header.addView(NativeUi.space(this, 7))
+        header.addView(NativeUi.text(this, "Template kegiatan tersimpan. Jadwal hanya berlaku untuk satu tanggal setelah Anda meninjau dan menyetujuinya.", 15, NativeUi.MUTED))
+        statusView = NativeUi.text(this, "Memuat status akun…", 14, NativeUi.MUTED).apply {
+            setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 14), 0, 0)
+        }
+        header.addView(statusView)
+        errorView = NativeUi.text(this, "", 14, NativeUi.DANGER).apply {
+            visibility = View.GONE
+            setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 10), 0, 0)
+        }
+        header.addView(errorView)
+        body.addView(header)
+
+        val login = NativeUi.button(this, "Login resmi", false) {
+            startActivity(Intent(this, LoginActivity::class.java))
+        }
+        login.tag = "auto_submit_login"
+        body.addView(login)
+        body.addView(NativeUi.space(this, 12))
+
+        val templateCard = NativeUi.card(this)
+        templateCard.addView(NativeUi.text(this, "Template laporan", 18, NativeUi.INK, true))
+        templateCard.addView(NativeUi.space(this, 7))
+        templateSpinner = Spinner(this).apply {
+            minimumHeight = NativeUi.dp(this@AutoSubmitActivity, 52)
+            background = NativeUi.background(NativeUi.SURFACE, 12, this@AutoSubmitActivity, NativeUi.BORDER)
+            contentDescription = "Template laporan"
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    if (suppressTemplateSelection || position <= 0) return
+                    val template = templateList.getOrNull(position - 1) ?: return
+                    selectedTemplateId = template.id
+                    if (!restoredDraft) applyTemplate(template)
+                    updateTemplateButtons()
+                }
+            }
+        }
+        templateCard.addView(templateSpinner, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 54)))
+        templateCard.addView(NativeUi.text(this, "Pilih template tersimpan, lalu sesuaikan isian dengan kegiatan yang benar-benar dilakukan hari ini.", 13, NativeUi.MUTED).apply {
+            setPadding(NativeUi.dp(this@AutoSubmitActivity, 4), NativeUi.dp(this@AutoSubmitActivity, 8), 0, 0)
+        })
+        body.addView(templateCard)
+        body.addView(NativeUi.space(this, 12))
+
+        val form = NativeUi.card(this)
+        form.addView(NativeUi.text(this, "Isi template", 18, NativeUi.INK, true))
+        nameText = singleLineField(form, "Nama template", MAX_NAME, "Nama template")
+        activityText = multilineField(form, "Uraian aktivitas", "Jelaskan kegiatan nyata yang dilakukan")
+        lessonText = multilineField(form, "Pembelajaran yang diperoleh", "Jelaskan pembelajaran nyata yang diperoleh")
+        obstaclesText = multilineField(form, "Kendala yang dialami", "Jelaskan kendala nyata yang dialami")
+
+        val templateActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        saveButton = actionButton("Simpan template", true) { saveTemplate() }
+        editButton = actionButton("Edit template", false) { editTemplate() }
+        deleteButton = actionButton("Hapus template", false) { confirmDeleteTemplate() }
+        templateActions.addView(saveButton, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = NativeUi.dp(this@AutoSubmitActivity, 4) })
+        templateActions.addView(editButton, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = NativeUi.dp(this@AutoSubmitActivity, 4); rightMargin = NativeUi.dp(this@AutoSubmitActivity, 4) })
+        templateActions.addView(deleteButton, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = NativeUi.dp(this@AutoSubmitActivity, 4) })
+        form.addView(templateActions)
+        form.addView(NativeUi.button(this, "Gunakan di form presensi", false) {
+            val id = selectedTemplateId
+            if (id == null) showError("Pilih template tersimpan terlebih dahulu.")
+            else startActivity(Intent(this, AttendanceActivity::class.java).putExtra("template_id", id))
+        })
+        body.addView(form)
+        body.addView(NativeUi.space(this, 12))
+
+        val permissionCard = NativeUi.card(this)
+        permissionCard.addView(NativeUi.text(this, "Izin lokasi untuk jadwal otomatis", 18, NativeUi.INK, true))
+        permissionCard.addView(NativeUi.space(this, 6))
+        permissionCard.addView(NativeUi.text(this, "Jadwal otomatis memerlukan GPS asli, izin lokasi presisi, lalu izin lokasi latar terpisah. Jika izin ditolak, presensi manual tetap tersedia.", 14, NativeUi.MUTED))
+        foregroundButton = NativeUi.button(this, "Izin lokasi presisi", false) { requestForegroundLocation() }
+        backgroundButton = NativeUi.button(this, "Izin lokasi latar", false) { requestBackgroundLocation() }
+        permissionCard.addView(foregroundButton)
+        permissionCard.addView(backgroundButton)
+        permissionCard.addView(NativeUi.button(this, "Izin notifikasi", false) { requestNotificationPermission() })
+        permissionCard.addView(NativeUi.button(this, "Izin alarm tepat waktu", false) { openExactAlarmSettings() })
+        body.addView(permissionCard)
+        body.addView(NativeUi.space(this, 12))
+
+        val scheduleCard = NativeUi.card(this)
+        scheduleCard.addView(NativeUi.text(this, "Kirim terjadwal", 18, NativeUi.INK, true))
+        scheduleCard.addView(NativeUi.text(this, "Hanya laporan PRESENT baru untuk tanggal hari ini. Android dapat menunda pekerjaan latar; aplikasi tidak menjanjikan pengiriman tepat detik 23.00.", 14, NativeUi.MUTED).apply {
+            setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 6), 0, 0)
+        })
+        scheduleButton = NativeUi.button(this, "Jadwalkan 23.00 Hari Ini", true) { beginSchedule() }
+        scheduleCard.addView(scheduleButton)
+        cancelButton = NativeUi.button(this, "Batalkan jadwal hari ini", false) { confirmCancelSchedule() }
+        scheduleCard.addView(cancelButton)
+        body.addView(scheduleCard)
+
+        setContentView(scroll)
+        updateTemplateButtons()
+        updatePermissionCopy()
+    }
+
+    private fun singleLineField(parent: LinearLayout, labelText: String, maxLength: Int, hintText: String): EditText {
+        parent.addView(label(labelText))
+        val field = EditText(this).apply {
+            hint = hintText
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setTextColor(NativeUi.INK)
+            setHintTextColor(NativeUi.MUTED)
+            textSize = 16f
+            minHeight = NativeUi.dp(this@AutoSubmitActivity, 52)
+            setPadding(NativeUi.dp(this@AutoSubmitActivity, 14), NativeUi.dp(this@AutoSubmitActivity, 10), NativeUi.dp(this@AutoSubmitActivity, 14), NativeUi.dp(this@AutoSubmitActivity, 10))
+            filters = arrayOf(InputFilter.LengthFilter(maxLength))
+            background = NativeUi.background(NativeUi.SURFACE, 12, this@AutoSubmitActivity, NativeUi.BORDER)
+        }
+        parent.addView(field, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 54)).apply { topMargin = NativeUi.dp(this@AutoSubmitActivity, 4) })
+        return field
+    }
+
+    private fun multilineField(parent: LinearLayout, labelText: String, hintText: String): EditText {
+        parent.addView(label(labelText))
+        val field = EditText(this).apply {
+            hint = hintText
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            gravity = Gravity.TOP or Gravity.START
+            setTextColor(NativeUi.INK)
+            setHintTextColor(NativeUi.MUTED)
+            textSize = 16f
+            minHeight = NativeUi.dp(this@AutoSubmitActivity, 112)
+            setPadding(NativeUi.dp(this@AutoSubmitActivity, 14), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 14), NativeUi.dp(this@AutoSubmitActivity, 10))
+            filters = arrayOf(InputFilter.LengthFilter(MAX_TEXT))
+            background = NativeUi.background(NativeUi.SURFACE, 12, this@AutoSubmitActivity, NativeUi.BORDER)
+        }
+        parent.addView(field, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 112)).apply { topMargin = NativeUi.dp(this@AutoSubmitActivity, 4) })
+        parent.addView(NativeUi.text(this, "Minimal 100 karakter", 13, NativeUi.MUTED).apply {
+            setPadding(NativeUi.dp(this@AutoSubmitActivity, 14), NativeUi.dp(this@AutoSubmitActivity, 5), 0, NativeUi.dp(this@AutoSubmitActivity, 8))
+        })
+        return field
+    }
+
+    private fun label(value: String): TextView = NativeUi.text(this, value, 15, NativeUi.MUTED).apply {
+        setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 12), 0, NativeUi.dp(this@AutoSubmitActivity, 3))
+    }
+
+    private fun actionButton(value: String, primary: Boolean, action: () -> Unit): Button = NativeUi.button(this, value, primary, action).apply {
+        textSize = 13f
+        minHeight = NativeUi.dp(this@AutoSubmitActivity, 48)
+        minimumHeight = NativeUi.dp(this@AutoSubmitActivity, 48)
+        setPadding(NativeUi.dp(this@AutoSubmitActivity, 4), NativeUi.dp(this@AutoSubmitActivity, 6), NativeUi.dp(this@AutoSubmitActivity, 4), NativeUi.dp(this@AutoSubmitActivity, 6))
+    }
+
+    private fun refreshAccountState() {
+        if (!SessionVault(this).hasSession()) {
+            snapshot = null
+            clock = null
+            statusView.text = "Login resmi diperlukan untuk memeriksa tanggal dan status akun. Presensi manual tetap tersedia."
+            statusView.setTextColor(NativeUi.MUTED)
+            return
+        }
+        if (loading) return
+        loading = true
+        statusView.text = "Memuat waktu server dan status laporan…"
+        executor.execute {
+            val result = try {
+                val loaded = AttendanceRepository(this).load()
+                loaded to AppState(this).serverClock()
+            } catch (_: Exception) {
+                null
+            }
+            if (!alive) return@execute
+            runOnUiThread {
+                loading = false
+                if (result == null) {
+                    snapshot = null
+                    clock = null
+                    statusView.text = "Status belum dapat diverifikasi. Periksa koneksi atau login resmi."
+                    statusView.setTextColor(NativeUi.DANGER)
+                } else {
+                    snapshot = result.first
+                    clock = result.second
+                    renderSnapshotStatus()
+                }
+            }
+        }
+    }
+
+    private fun renderSnapshotStatus() {
+        val current = snapshot
+        val server = clock
+        if (current == null || server == null) {
+            statusView.text = "Waktu server belum terverifikasi. Jadwal otomatis ditutup."
+            statusView.setTextColor(NativeUi.DANGER)
+            return
+        }
+        val date = current.date
+        val reason = current.blockReason
+        statusView.text = if (current.editable && current.attendance == null && current.log == null && !current.surveyBlocked) {
+            "Tanggal server $date siap ditinjau."
+        } else {
+            reason.ifBlank { "Tanggal ini tidak memenuhi syarat kirim otomatis." }
+        }
+        statusView.setTextColor(if (current.editable && current.attendance == null && current.log == null && !current.surveyBlocked) NativeUi.MUTED else NativeUi.DANGER)
+        updateScheduleButton()
+    }
+
+    private fun refreshTemplates() {
+        if (templatesLoading) return
+        templatesLoading = true
+        executor.execute {
+            val result = try { AutoSubmitStore(this).templates() } catch (_: Exception) { null }
+            if (!alive) return@execute
+            runOnUiThread {
+                templatesLoading = false
+                if (result == null) {
+                    templateList = emptyList()
+                    showError("Template belum dapat dibuka; buat ulang setelah sesi siap.")
+                } else {
+                    templateList = result
+                    renderTemplateSpinner()
+                }
+            }
+        }
+    }
+
+    private fun renderTemplateSpinner() {
+        val labels = buildList {
+            add(if (templateList.isEmpty()) "Belum ada template tersimpan" else "Pilih template tersimpan")
+            addAll(templateList.map { it.name })
+        }
+        suppressTemplateSelection = true
+        templateSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, labels).also {
+            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        val wanted = restoredTemplateId ?: selectedTemplateId
+        val position = templateList.indexOfFirst { it.id == wanted }.let { if (it < 0) 0 else it + 1 }
+        templateSpinner.setSelection(position, false)
+        suppressTemplateSelection = false
+        if (position > 0) {
+            selectedTemplateId = templateList[position - 1].id
+            if (!restoredDraft) applyTemplate(templateList[position - 1])
+        }
+        restoredTemplateId = null
+        restoredDraft = false
+        updateTemplateButtons()
+    }
+
+    private fun refreshScheduled() {
+        executor.execute {
+            val value = try { AutoSubmitStore(this).scheduled() } catch (_: Exception) { null }
+            if (!alive) return@execute
+            runOnUiThread {
+                scheduled = value
+                updateScheduleButton()
+            }
+        }
+    }
+
+    private fun applyTemplate(template: ReportTemplate) {
+        selectedTemplateId = template.id
+        nameText.setText(template.name)
+        activityText.setText(template.activity)
+        lessonText.setText(template.lesson)
+        obstaclesText.setText(template.obstacles)
+        updateTemplateButtons()
+    }
+
+    private fun restoreDraft(state: Bundle?) {
+        if (state == null) return
+        restoredDraft = true
+        restoredTemplateId = state.getString(KEY_TEMPLATE)
+        selectedTemplateId = restoredTemplateId
+        nameText.setText(state.getString(KEY_NAME, ""))
+        activityText.setText(state.getString(KEY_ACTIVITY, ""))
+        lessonText.setText(state.getString(KEY_LESSON, ""))
+        obstaclesText.setText(state.getString(KEY_OBSTACLES, ""))
+    }
+
+    private fun updateTemplateButtons() {
+        if (!::editButton.isInitialized) return
+        val selected = selectedTemplateId != null
+        editButton.isEnabled = selected
+        deleteButton.isEnabled = selected
+        editButton.alpha = if (selected) 1f else 0.5f
+        deleteButton.alpha = if (selected) 1f else 0.5f
+    }
+
+    private fun updateScheduleButton() {
+        if (!::scheduleButton.isInitialized) return
+        val current = scheduled
+        scheduleButton.isEnabled = current == null || current.state in setOf("CANCELLED", "FAILED", "SKIPPED", "SENT")
+        scheduleButton.alpha = if (scheduleButton.isEnabled) 1f else 0.52f
+        cancelButton.isEnabled = current?.state == "ARMED"
+        cancelButton.alpha = if (cancelButton.isEnabled) 1f else 0.52f
+        if (current != null && current.state !in setOf("CANCELLED", "FAILED", "SKIPPED", "SENT")) {
+            val zone = clock?.optString("timezone").orEmpty().ifBlank { "waktu server" }
+            statusView.text = "Jadwal ${current.date} · ${current.state} · 23.00 $zone"
+            statusView.setTextColor(if (current.state == "ARMED") NativeUi.BLUE else NativeUi.DANGER)
+        }
+    }
+
+    private fun saveTemplate() {
+        if (!requireSession()) return
+        val errors = templateErrors()
+        if (errors.isNotEmpty()) {
+            showError(errors.joinToString("\n"))
+            return
+        }
+        val value = ReportTemplate(UUID.randomUUID().toString(), nameText.text.toString().trim(), activityText.text.toString().trim(), lessonText.text.toString().trim(), obstaclesText.text.toString().trim())
+        persistTemplate(value, "Template tersimpan.")
+    }
+
+    private fun editTemplate() {
+        if (!requireSession()) return
+        val id = selectedTemplateId
+        if (id == null) {
+            showError("Pilih template tersimpan terlebih dahulu.")
+            return
+        }
+        val errors = templateErrors()
+        if (errors.isNotEmpty()) {
+            showError(errors.joinToString("\n"))
+            return
+        }
+        val value = ReportTemplate(id, nameText.text.toString().trim(), activityText.text.toString().trim(), lessonText.text.toString().trim(), obstaclesText.text.toString().trim())
+        persistTemplate(value, "Template diperbarui.")
+    }
+
+    private fun persistTemplate(value: ReportTemplate, message: String) {
+        setTemplateActionsEnabled(false)
+        executor.execute {
+            val failure = try {
+                AutoSubmitStore(this).save(value)
+                null
+            } catch (_: Exception) {
+                "Template tidak dapat disimpan. Periksa sesi atau isian."
+            }
+            if (!alive) return@execute
+            runOnUiThread {
+                setTemplateActionsEnabled(true)
+                if (failure != null) showError(failure) else {
+                    selectedTemplateId = value.id
+                    showStatus(message, NativeUi.GREEN)
+                    refreshTemplates()
+                }
+            }
+        }
+    }
+
+    private fun confirmDeleteTemplate() {
+        val id = selectedTemplateId ?: run {
+            showError("Pilih template tersimpan terlebih dahulu.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Hapus template?")
+            .setMessage("Template ini dihapus dari penyimpanan terenkripsi perangkat. Jadwal aktif yang memakai template ini ikut dibatalkan.")
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Hapus") { _, _ -> deleteTemplate(id) }
+            .show()
+    }
+
+    private fun deleteTemplate(id: String) {
+        setTemplateActionsEnabled(false)
+        executor.execute {
+            val failure = try {
+                val store = AutoSubmitStore(this)
+                store.delete(id)
+                if (store.scheduled() == null) AutoSubmitScheduler(this).cancel()
+                null
+            } catch (_: Exception) {
+                "Template tidak dapat dihapus. Jadwal yang tidak pasti tidak diubah."
+            }
+            if (!alive) return@execute
+            runOnUiThread {
+                setTemplateActionsEnabled(true)
+                if (failure != null) showError(failure) else {
+                    selectedTemplateId = null
+                    scheduled = null
+                    nameText.setText("")
+                    activityText.setText("")
+                    lessonText.setText("")
+                    obstaclesText.setText("")
+                    showStatus("Template dihapus.", NativeUi.MUTED)
+                    refreshTemplates()
+                    refreshScheduled()
+                }
+            }
+        }
+    }
+
+    private fun beginSchedule() {
+        if (!requireSession()) return
+        if (selectedTemplateId == null) {
+            showError("Pilih atau simpan template sebelum menjadwalkan.")
+            return
+        }
+        val errors = templateErrors()
+        if (errors.isNotEmpty()) {
+            showError(errors.joinToString("\n"))
+            return
+        }
+        if (!AutoSubmitScheduler.backgroundLocationAllowed(this)) {
+            showBackgroundEducation()
+            return
+        }
+        if (scheduled != null && scheduled?.state !in setOf("CANCELLED", "FAILED", "SKIPPED", "SENT")) {
+            showError("Sudah ada jadwal atau hasil yang belum pasti untuk sesi ini.")
+            return
+        }
+        val currentClock = AppState(this).serverClock()
+        val delay = try { AutoSubmitPolicy.delay(currentClock, currentClock?.optString("today").orEmpty()) } catch (_: Exception) { null }
+        if (currentClock == null || delay == null) {
+            showError("Jadwal hanya dapat dibuat sebelum pukul 23.00 menurut waktu server.")
+            return
+        }
+        setScheduleLoading(true)
+        executor.execute {
+            val result = try {
+                val loaded = AttendanceRepository(this).load()
+                val freshClock = AppState(this).serverClock()
+                val reason = armabilityError(loaded, freshClock)
+                if (reason != null) ScheduleAttempt.Failure(reason)
+                else ScheduleAttempt.Ready(loaded, freshClock!!)
+            } catch (_: Exception) {
+                ScheduleAttempt.Failure("Status akun belum dapat diverifikasi; jadwal tidak dibuat.")
+            }
+            if (!alive) return@execute
+            runOnUiThread {
+                setScheduleLoading(false)
+                when (result) {
+                    is ScheduleAttempt.Failure -> showError(result.message)
+                    is ScheduleAttempt.Ready -> showReview(result.snapshot, result.clock)
+                }
+            }
+        }
+    }
+
+    private fun armabilityError(value: AttendanceSnapshot, server: JSONObject?): String? {
+        if (server == null) return "Waktu server belum terverifikasi."
+        val date = server.optString("today")
+        if (date.isBlank() || value.date != date) return "Tanggal laporan tidak sama dengan tanggal server."
+        if (value.profile.optString("id").trim().isBlank()) return "ID akun resmi belum dapat diverifikasi."
+        if (!value.editable) return value.blockReason.ifBlank { "Laporan ini tidak dapat diubah." }
+        if (value.attendance != null || value.log != null) return "Catatan kehadiran atau laporan sudah ada; kirim otomatis ditutup."
+        if (value.surveyBlocked) return "Pengisian dibatasi karena survei akhir program belum selesai."
+        val home = value.home ?: return "Status beranda belum lengkap; jadwal tidak dibuat."
+        if (home.optString("date") != date) return "Status beranda belum cocok dengan tanggal server."
+        if (home.opt("has_attendance") != false || home.opt("is_holiday") != false || home.opt("is_scheduled_off_day") != false) return "Hari ini bukan tanggal baru PRESENT yang dapat dijadwalkan."
+        val before = try { AutoSubmitPolicy.delay(server, date) } catch (_: Exception) { null }
+        if (before == null) return "Jadwal hanya dapat dibuat sebelum pukul 23.00 menurut waktu server."
+        return null
+    }
+
+    private fun showReview(value: AttendanceSnapshot, server: JSONObject) {
+        val zone = server.optString("timezone").ifBlank {
+            showError("Zona waktu server belum terverifikasi.")
+            return
+        }
+        val date = value.date
+        val review = NativeUi.column(this).apply {
+            setPadding(NativeUi.dp(this@AutoSubmitActivity, 4), 0, NativeUi.dp(this@AutoSubmitActivity, 4), 0)
+        }
+        review.addView(NativeUi.text(this, "Tanggal: $date", 15, NativeUi.INK, true))
+        review.addView(NativeUi.text(this, "Waktu server: 23.00 · $zone", 14, NativeUi.MUTED))
+        review.addView(NativeUi.space(this, 12))
+        review.addView(NativeUi.text(this, "Uraian aktivitas", 13, NativeUi.MUTED, true))
+        review.addView(NativeUi.text(this, activityText.text.toString().trim(), 15, NativeUi.INK))
+        review.addView(NativeUi.space(this, 9))
+        review.addView(NativeUi.text(this, "Pembelajaran yang diperoleh", 13, NativeUi.MUTED, true))
+        review.addView(NativeUi.text(this, lessonText.text.toString().trim(), 15, NativeUi.INK))
+        review.addView(NativeUi.space(this, 9))
+        review.addView(NativeUi.text(this, "Kendala yang dialami", 13, NativeUi.MUTED, true))
+        review.addView(NativeUi.text(this, obstaclesText.text.toString().trim(), 15, NativeUi.INK))
+        val consent = CheckBox(this).apply {
+            text = "Saya mengonfirmasi kegiatan ini benar untuk tanggal $date dan mengizinkan kirim otomatis 23.00 $zone"
+            textSize = 15f
+            setTextColor(NativeUi.INK)
+            minHeight = NativeUi.dp(this@AutoSubmitActivity, 60)
+            setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 12), 0, NativeUi.dp(this@AutoSubmitActivity, 6))
+        }
+        review.addView(consent)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Tinjau dan setujui laporan")
+            .setView(review)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Setujui dan jadwalkan", null)
+            .create()
+        dialog.setOnShowListener {
+            val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            positive.isEnabled = false
+            positive.setOnClickListener {
+                if (consent.isChecked) {
+                    dialog.dismiss()
+                    armReport(value, server)
+                }
+            }
+            consent.setOnCheckedChangeListener { _, checked -> positive.isEnabled = checked }
+        }
+        dialog.show()
+    }
+
+    private fun armReport(value: AttendanceSnapshot, server: JSONObject) {
+        val id = selectedTemplateId ?: run {
+            showError("Template tidak tersedia; jadwal tidak dibuat.")
+            return
+        }
+        val report = ScheduledReport(
+            UUID.randomUUID().toString(),
+            value.date,
+            value.profile.optString("id").trim(),
+            value.sessionVersion,
+            id,
+            activityText.text.toString().trim(),
+            lessonText.text.toString().trim(),
+            obstaclesText.text.toString().trim(),
+            "ARMED",
+            ""
+        )
+        setScheduleLoading(true)
+        executor.execute {
+            val failure = try {
+                val store = AutoSubmitStore(this)
+                store.arm(report)
+                try {
+                    AutoSubmitScheduler(this).schedule(report)
+                    null
+                } catch (error: Exception) {
+                    try { store.cancel() } catch (_: Exception) { }
+                    try { AutoSubmitScheduler(this).cancel() } catch (_: Exception) { }
+                    "Jadwal tidak dapat dibuat: ${safeUiMessage(error)}"
+                }
+            } catch (error: Exception) {
+                "Jadwal tidak dapat dibuat: ${safeUiMessage(error)}"
+            }
+            if (!alive) return@execute
+            runOnUiThread {
+                setScheduleLoading(false)
+                if (failure != null) showError(failure) else {
+                    scheduled = report
+                    showStatus("Jadwal aktif untuk ${report.date}; Android dapat menunda pekerjaan latar.", NativeUi.GREEN)
+                    updateScheduleButton()
+                }
+            }
+        }
+    }
+
+    private fun confirmCancelSchedule() {
+        if (scheduled?.state != "ARMED") return
+        AlertDialog.Builder(this)
+            .setTitle("Batalkan jadwal?")
+            .setMessage("Pembatalan menghentikan jadwal sebelum dikirim. Permintaan yang sudah terkirim tidak bisa dibatalkan.")
+            .setNegativeButton("Pertahankan", null)
+            .setPositiveButton("Batalkan") { _, _ -> cancelSchedule() }
+            .show()
+    }
+
+    private fun cancelSchedule() {
+        setScheduleLoading(true)
+        executor.execute {
+            val failure = try {
+                AutoSubmitStore(this).cancel()
+                AutoSubmitScheduler(this).cancel()
+                null
+            } catch (_: Exception) {
+                "Jadwal tidak dapat dibatalkan; periksa status sebelum mencoba lagi."
+            }
+            if (!alive) return@execute
+            runOnUiThread {
+                setScheduleLoading(false)
+                if (failure != null) showError(failure) else {
+                    scheduled = null
+                    showStatus("Jadwal hari ini dibatalkan.", NativeUi.MUTED)
+                    refreshScheduled()
+                }
+            }
+        }
+    }
+
+    private fun requestForegroundLocation() {
+        if (hasForegroundLocation()) {
+            showStatus("Izin lokasi presisi sudah tersedia.", NativeUi.GREEN)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Izinkan lokasi presisi?")
+            .setMessage("Izin lokasi presisi diperlukan untuk memeriksa GPS asli saat jadwal diproses. Penolakan tidak mengubah presensi manual.")
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Lanjut") { _, _ ->
+                requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQUEST_FOREGROUND_LOCATION)
+            }
+            .show()
+    }
+
+    private fun requestBackgroundLocation() {
+        if (!hasForegroundLocation()) {
+            showError("Izinkan lokasi presisi terlebih dahulu.")
+            return
+        }
+        if (Build.VERSION.SDK_INT < 29 || AutoSubmitScheduler.backgroundLocationAllowed(this)) {
+            showStatus("Izin lokasi latar sudah tersedia.", NativeUi.GREEN)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Izinkan lokasi latar?")
+            .setMessage("Untuk jadwal 23.00, pilih izin lokasi sepanjang waktu pada layar Android berikut. Tanpa izin ini, gunakan presensi manual.")
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Buka izin") { _, _ ->
+                if (Build.VERSION.SDK_INT == 29) requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), REQUEST_BACKGROUND_LOCATION)
+                else openAppSettings()
+            }
+            .show()
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        } else {
+            openNotificationSettings()
+        }
+    }
+
+    private fun openExactAlarmSettings() {
+        if (Build.VERSION.SDK_INT < 31) {
+            showStatus("Versi Android ini tidak memerlukan izin alarm khusus.", NativeUi.MUTED)
+            return
+        }
+        openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+    }
+
+    private fun openAppSettings() = openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+
+    private fun openNotificationSettings() = openSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+
+    private fun openSettings(intent: Intent) {
+        try { startActivity(intent) } catch (_: ActivityNotFoundException) { showError("Pengaturan izin tidak tersedia pada perangkat ini.") }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (!alive) return
+        when (requestCode) {
+            REQUEST_FOREGROUND_LOCATION -> if (hasForegroundLocation()) showStatus("Izin lokasi presisi tersedia. Aktifkan Izin lokasi latar berikutnya.", NativeUi.GREEN) else showError("Izin lokasi presisi ditolak. Presensi manual tetap tersedia.")
+            REQUEST_BACKGROUND_LOCATION -> if (AutoSubmitScheduler.backgroundLocationAllowed(this)) showStatus("Izin lokasi latar tersedia.", NativeUi.GREEN) else showError("Izin lokasi latar ditolak. Presensi manual tetap tersedia.")
+            REQUEST_NOTIFICATIONS -> if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) showStatus("Izin notifikasi tersedia.", NativeUi.GREEN) else showError("Notifikasi ditolak; jadwal tetap tidak boleh dianggap tepat waktu.")
+        }
+    }
+
+    private fun updatePermissionCopy() {
+        if (!::foregroundButton.isInitialized) return
+        foregroundButton.text = if (hasForegroundLocation()) "Lokasi presisi diizinkan" else "Izin lokasi presisi"
+        foregroundButton.isEnabled = !hasForegroundLocation()
+        foregroundButton.alpha = if (foregroundButton.isEnabled) 1f else 0.6f
+        val backgroundReady = Build.VERSION.SDK_INT < 29 || AutoSubmitScheduler.backgroundLocationAllowed(this)
+        backgroundButton.text = if (backgroundReady) "Lokasi latar diizinkan" else "Izin lokasi latar"
+        backgroundButton.isEnabled = !backgroundReady
+        backgroundButton.alpha = if (backgroundButton.isEnabled) 1f else 0.6f
+    }
+
+    private fun hasForegroundLocation(): Boolean = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun requireSession(): Boolean {
+        if (SessionVault(this).hasSession()) return true
+        showError("Login resmi diperlukan sebelum menyimpan atau menjadwalkan.")
+        return false
+    }
+
+    private fun templateErrors(): List<String> = try {
+        AutoSubmitPolicy.templateErrors(nameText.text.toString(), activityText.text.toString(), lessonText.text.toString(), obstaclesText.text.toString())
+    } catch (_: Exception) {
+        listOf("Validasi template belum tersedia; data tidak disimpan.")
+    }
+
+    private fun setTemplateActionsEnabled(enabled: Boolean) {
+        if (!::saveButton.isInitialized) return
+        saveButton.isEnabled = enabled
+        editButton.isEnabled = enabled && selectedTemplateId != null
+        deleteButton.isEnabled = enabled && selectedTemplateId != null
+    }
+
+    private fun setScheduleLoading(value: Boolean) {
+        if (!::scheduleButton.isInitialized) return
+        scheduleButton.isEnabled = !value
+        scheduleButton.text = if (value) "Memeriksa akun…" else "Jadwalkan 23.00 Hari Ini"
+        scheduleButton.alpha = if (value) 0.52f else 1f
+        cancelButton.isEnabled = !value && scheduled?.state == "ARMED"
+    }
+
+    private fun showError(message: String) {
+        if (!::errorView.isInitialized) return
+        errorView.text = message.take(512)
+        errorView.visibility = View.VISIBLE
+        statusView.setTextColor(NativeUi.DANGER)
+    }
+
+    private fun showStatus(message: String, color: Int) {
+        errorView.visibility = View.GONE
+        statusView.text = message
+        statusView.setTextColor(color)
+    }
+
+    private fun safeUiMessage(error: Throwable): String = error.message?.trim()?.takeIf { it.isNotEmpty() }?.take(160)
+        ?: "status tidak dapat dipastikan"
+
+    private fun zoneLabel(value: String): String = try {
+        when (ZoneId.of(value).id) {
+            "Asia/Jakarta" -> "WIB"
+            "Asia/Makassar" -> "WITA"
+            "Asia/Jayapura" -> "WIT"
+            else -> value
+        }
+    } catch (_: Exception) { value }
+
+    private sealed class ScheduleAttempt {
+        data class Ready(val snapshot: AttendanceSnapshot, val clock: JSONObject) : ScheduleAttempt()
+        data class Failure(val message: String) : ScheduleAttempt()
+    }
+}

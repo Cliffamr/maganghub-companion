@@ -10,6 +10,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -52,6 +53,8 @@ class AutoSubmitUiInstrumentationTest {
                     assertNotNull("Missing native UI label: $label", findText(root, label))
                 }
                 org.junit.Assert.assertFalse("Auto-submit screen must be native", containsNoWebView(root))
+                UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+                    .executeShellCommand("screencap -p /sdcard/Download/native-auto-submit.png")
             }
         }
     }

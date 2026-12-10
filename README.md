@@ -1,6 +1,6 @@
 # Magang Pengingat
 
-Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak berafiliasi dengan Kemnaker. Backend/data presensi tetap pada layanan resmi; aplikasi ini tidak melakukan presensi otomatis.
+Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak berafiliasi dengan Kemnaker. Backend/data presensi tetap pada layanan resmi; kirim otomatis hanya berjalan untuk laporan bertanggal yang isinya dipilih dan disetujui pengguna hari itu.
 
 ## Perilaku yang dituju
 
@@ -8,6 +8,8 @@ Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak ber
 - Alarm kritis pukul **23.29** (30 menit sebelum 23.59), menurut `datetime` + `timezone` dari `/system/time` pada sesi akun yang login. Bukan jam HP atau zona manual.
 - Pengingat berhenti untuk hari itu setelah API resmi mengonfirmasi sudah presensi atau hari libur/off-day. Pemeriksaan hari berikutnya tetap dijadwalkan.
 - Snooze 10 menit, matikan alarm, buka form presensi native.
+- Template kegiatan sendiri disimpan terenkripsi. Pilih/konfirmasi kegiatan nyata, lalu izinkan kirim otomatis23.00 waktu server untuk tanggal itu saja. Bukan pengisian harian tanpa persetujuan.
+- Kirim otomatis mencoba sekali; harus ada sesi valid, status belum tercatat dan GPS asli terbaru. Diperlukan izin lokasi presisi sepanjang waktu. Gagal/tertunda lewat23.09/uncertain tidak diulang otomatis; gunakan manual.
 - Jaringan/error/sesi berakhir/data lama adalah **status tidak diketahui**, bukan belum presensi.
 - Alarm kritis dapat memberi peringatan aman saat status belum dapat diperiksa; bunyi maksimal 60 detik. Ini bukan klaim peserta belum hadir.
 
@@ -17,7 +19,7 @@ Login dilakukan pengguna pada halaman HTTPS SIAPKerja di dalam WebView resmi. Ca
 
 Setelah login, pengguna memilih apakah sesi resmi boleh disimpan **secara lokal** untuk pemeriksaan status dan tindakan form yang dikonfirmasi sendiri. Token disimpan dengan AES/GCM dan kunci AndroidKeyStore. Cookie refresh belum disalin; saat token kedaluwarsa aplikasi meminta login ulang. Tidak ada backend penyimpan sesi, pengiriman telemetry tambahan, data peserta contoh, maupun credential di source/build CI. Backup aplikasi dimatikan.
 
-API resmi yang dipakai untuk pengingat: `GET https://monev-api.maganghub.kemnaker.go.id/api/v1/users/me/home` dan `GET /system/time` melalui sesi akun yang sama. Waktu server disimpan bersama titik penghitung monotonik dan identitas boot; cache maksimum 24 jam, tidak ditebak dari jam HP. Jika clock belum valid, alarm deadline belum dijadwalkan. Refresh tanpa cookie belum didukung; token kedaluwarsa meminta login ulang. Aplikasi tidak mengakses daftar peserta/admin. Form presensi/laporan dan riwayat dirender native mengikuti web resmi. Pengiriman hanya setelah pengguna meninjau, mengonfirmasi lalu menekan Kirim. Lokasi GPS asli diambil setelah izin eksplisit; tidak ada lokasi palsu. Draft/revisi mengikuti kontrak endpoint resmi. Riwayat dibatasi bulan berjalan; kegagalan atau hasil kirim tidak pasti tidak dianggap sukses dan tidak diulang otomatis.
+API resmi yang dipakai untuk pengingat: `GET https://monev-api.maganghub.kemnaker.go.id/api/v1/users/me/home` dan `GET /system/time` melalui sesi akun yang sama. Waktu server disimpan bersama titik penghitung monotonik dan identitas boot; cache maksimum 24 jam, tidak ditebak dari jam HP. Jika clock belum valid, alarm deadline belum dijadwalkan. Refresh tanpa cookie belum didukung; token kedaluwarsa meminta login ulang. Aplikasi tidak mengakses daftar peserta/admin. Form presensi/laporan dan riwayat dirender native mengikuti web resmi. Pengiriman manual setelah tinjauan dan tombol Kirim; pengiriman terjadwal setelah persetujuan isi/tanggal pada layar Kegiatan & Kirim Otomatis. Lokasi GPS asli diambil setelah izin eksplisit; tidak ada lokasi palsu. Draft/revisi mengikuti kontrak endpoint resmi. Riwayat dibatasi bulan berjalan; kegagalan atau hasil kirim tidak pasti tidak dianggap sukses dan tidak diulang otomatis.
 
 **Login WebView, refresh sesi background dan aturan layanan pihak ketiga harus diverifikasi dengan akun/perangkat pengguna.** Login yang pernah berhasil pada alat audit bukan bukti login aplikasi ini sudah lolos. Provider dapat mengubah atau menolak integrasi; aplikasi harus gagal aman dan meminta login ulang.
 

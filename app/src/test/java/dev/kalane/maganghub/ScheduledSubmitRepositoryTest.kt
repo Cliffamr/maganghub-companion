@@ -8,8 +8,9 @@ class ScheduledSubmitRepositoryTest {
     private class Transport : AttendanceTransport {
         var mutations = 0
         var attendance: JSONObject? = null
+        var timeout = false
         override fun execute(request: AttendanceRequest): AttendanceResponse {
-            if (request.method != "GET") { mutations++; return AttendanceResponse(503, "{}", false) }
+            if (request.method != "GET") { mutations++; if (timeout) throw java.net.SocketTimeoutException("fixture timeout"); return AttendanceResponse(503, "{}", false) }
             val data: Any = when (request.path) {
                 "/users/me" -> profile()
                 "/system/time" -> JSONObject().put("datetime", "2026-12-10T16:00:00Z").put("timezone", "Asia/Jakarta")
@@ -45,6 +46,22 @@ class ScheduledSubmitRepositoryTest {
         assertFalse(result.confirmed)
         assertTrue(result.uncertain)
         assertEquals(1, transport.mutations)
+    }
+
+    @Test fun actualTimeoutExceptionStaysUncertainWithOneMutation() {
+        val transport = Transport().apply { timeout = true }
+        val result = send(transport) { true }
+        assertTrue(result.uncertain)
+        assertFalse(result.confirmed)
+        assertEquals(1, transport.mutations)
+    }
+
+    @Test fun cancellationImmediatelyBeforeDispatchPreventsPost() {
+        val transport = Transport()
+        var consentChecks = 0
+        val result = send(transport) { ++consentChecks < 3 }
+        assertFalse(result.confirmed)
+        assertEquals(0, transport.mutations)
     }
 
     companion object {

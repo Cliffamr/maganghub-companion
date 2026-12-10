@@ -1,0 +1,257 @@
+package dev.kalane.maganghub
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Small encrypted, process-safe store for templates and one dated report. */
+class AutoSubmitStore(context: Context) {
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun templates(): List<ReportTemplate> = synchronized(SessionVault.SESSION_LOCK) {
+        readLocked().templates.map { it.copy() }
+    }
+
+    fun save(template: ReportTemplate) = synchronized(SessionVault.SESSION_LOCK) {
+        require(validTemplate(template)) { "Template tidak valid." }
+        val root = readLocked()
+        val index = root.templates.indexOfFirst { it.id == template.id }
+        if (index < 0) require(root.templates.size < MAX_TEMPLATES) { "Maksimal 20 template." }
+        val updated = root.templates.toMutableList()
+        if (index < 0) updated += template.copy() else updated[index] = template.copy()
+        writeLocked(Root(updated, root.scheduled?.copy()))
+    }
+
+    fun delete(id: String) = synchronized(SessionVault.SESSION_LOCK) {
+        require(AutoSubmitPolicy.validUuid(id)) { "ID template tidak valid." }
+        val root = readLocked()
+        val updated = root.templates.filterNot { it.id == id }
+        var plan = root.scheduled?.copy()
+        if (plan?.templateId == id && plan.state == "ARMED") {
+            plan = plan.copy(state = "CANCELLED", message = "Jadwal dibatalkan karena template dihapus.")
+        }
+        if (updated.size != root.templates.size || plan != root.scheduled) writeLocked(Root(updated, plan))
+    }
+
+    fun scheduled(): ScheduledReport? = synchronized(SessionVault.SESSION_LOCK) {
+        readLocked().scheduled?.copy()
+    }
+
+    fun arm(report: ScheduledReport) = synchronized(SessionVault.SESSION_LOCK) {
+        require(report.state == "ARMED") { "Laporan belum diaktifkan." }
+        require(validReport(report)) { "Laporan terjadwal tidak valid." }
+        require(SessionVault(app).hasSession()) { "Login resmi diperlukan." }
+        require(AppState(app).sessionVersion == report.sessionVersion) { "Sesi laporan sudah berubah." }
+        require(AutoSubmitPolicy.delay(AppState(app).serverClock(), report.date) != null) {
+            "Jadwal harus dibuat sebelum 23.00 menurut waktu server hari ini."
+        }
+        val root = readLocked()
+        require(root.templates.any { it.id == report.templateId }) { "Template tidak ditemukan." }
+        val existing = root.scheduled
+        if (existing != null) {
+            require(existing.state != "CLAIMED") { "Laporan sedang diproses; periksa riwayat." }
+            val sameAccountDate = existing.ownerId == report.ownerId && existing.date == report.date
+            require(!(sameAccountDate && existing.state in TERMINAL_DUPLICATE_STATES)) {
+                "Laporan tanggal ini sudah memiliki hasil." 
+            }
+            require(existing.state != "ARMED") { "Sudah ada jadwal aktif." }
+        }
+        writeLocked(Root(root.templates.map { it.copy() }, report.copy()))
+    }
+
+    fun claim(id: String, version: Long): ScheduledReport? = synchronized(SessionVault.SESSION_LOCK) {
+        if (!AutoSubmitPolicy.validUuid(id) || version < 0L || !SessionVault(app).hasSession()) return@synchronized null
+        if (AppState(app).sessionVersion != version) return@synchronized null
+        val root = readLocked()
+        val plan = root.scheduled ?: return@synchronized null
+        if (plan.id != id || plan.state != "ARMED" || plan.sessionVersion != version) return@synchronized null
+        val claimed = plan.copy(state = "CLAIMED")
+        writeLocked(Root(root.templates.map { it.copy() }, claimed))
+        claimed
+    }
+
+    fun finish(id: String, state: String, message: String) = synchronized(SessionVault.SESSION_LOCK) {
+        require(state in FINISH_STATES) { "Status hasil tidak valid." }
+        require(message.isNotBlank() && message.length <= MAX_MESSAGE) { "Pesan hasil tidak valid." }
+        val root = readLocked()
+        val plan = root.scheduled ?: return@synchronized
+        if (plan.id != id || plan.state != "CLAIMED") return@synchronized
+        require(listOf(plan.activity, plan.lesson, plan.obstacles).none { message.contains(it) }) {
+            "Pesan hasil tidak boleh memuat isi laporan."
+        }
+        writeLocked(Root(root.templates.map { it.copy() }, plan.copy(state = state, message = message)))
+    }
+
+    fun cancel() = synchronized(SessionVault.SESSION_LOCK) {
+        val root = readLocked()
+        val plan = root.scheduled ?: return@synchronized
+        val next = when (plan.state) {
+            "ARMED" -> plan.copy(state = "CANCELLED", message = "Jadwal dibatalkan oleh pengguna.")
+            "CLAIMED" -> plan.copy(state = "UNCERTAIN", message = "Permintaan yang sudah terkirim tidak bisa dibatalkan.")
+            else -> return@synchronized
+        }
+        writeLocked(Root(root.templates.map { it.copy() }, next))
+    }
+
+    fun clear() = synchronized(SessionVault.SESSION_LOCK) {
+        if (!prefs.edit().remove(KEY_CIPHERTEXT).remove(KEY_IV).commit()) {
+            throw IllegalStateException("Tidak dapat menghapus penyimpanan otomatis")
+        }
+    }
+
+    private fun validTemplate(template: ReportTemplate): Boolean =
+        AutoSubmitPolicy.validUuid(template.id) && AutoSubmitPolicy.templateErrors(
+            template.name, template.activity, template.lesson, template.obstacles
+        ).isEmpty()
+
+    private fun validReport(report: ScheduledReport): Boolean =
+        AutoSubmitPolicy.validUuid(report.id) && AutoSubmitPolicy.validDate(report.date) &&
+            AutoSubmitPolicy.validUuid(report.ownerId) && report.sessionVersion >= 0L &&
+            AutoSubmitPolicy.validUuid(report.templateId) &&
+            report.state == "ARMED" &&
+            AutoSubmitPolicy.templateErrors("valid", report.activity, report.lesson, report.obstacles).isEmpty() &&
+            report.message.length <= MAX_MESSAGE
+
+    private fun readLocked(): Root {
+        val encoded = prefs.getString(KEY_CIPHERTEXT, null)
+        val encodedIv = prefs.getString(KEY_IV, null)
+        if (encoded == null && encodedIv == null) return Root(emptyList(), null)
+        if (encoded.isNullOrBlank() || encodedIv.isNullOrBlank() ||
+            encoded.length > MAX_ENCODED || encodedIv.length > MAX_ENCODED
+        ) throw IllegalStateException("Penyimpanan otomatis rusak")
+        return try {
+            val encrypted = Base64.decode(encoded, Base64.DEFAULT)
+            val iv = Base64.decode(encodedIv, Base64.DEFAULT)
+            if (iv.size != GCM_IV_SIZE || encrypted.isEmpty() || encrypted.size > MAX_BLOB) throw IllegalStateException("Penyimpanan otomatis rusak")
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+            cipher.updateAAD(AAD.toByteArray(StandardCharsets.UTF_8))
+            decodeRoot(JSONObject(String(cipher.doFinal(encrypted), StandardCharsets.UTF_8)))
+        } catch (error: IllegalStateException) {
+            throw error
+        } catch (_: Exception) {
+            throw IllegalStateException("Penyimpanan otomatis rusak")
+        }
+    }
+
+    private fun writeLocked(root: Root) {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        cipher.updateAAD(AAD.toByteArray(StandardCharsets.UTF_8))
+        val encrypted = cipher.doFinal(encodeRoot(root).toString().toByteArray(StandardCharsets.UTF_8))
+        require(encrypted.size <= MAX_BLOB) { "Penyimpanan otomatis terlalu besar." }
+        val committed = prefs.edit()
+            .putString(KEY_CIPHERTEXT, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .putString(KEY_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .commit()
+        if (!committed) throw IllegalStateException("Tidak dapat menyimpan jadwal otomatis")
+    }
+
+    private fun encodeRoot(root: Root): JSONObject {
+        val templates = JSONArray()
+        root.templates.forEach { template ->
+            templates.put(JSONObject().put("id", template.id).put("name", template.name)
+                .put("activity", template.activity).put("lesson", template.lesson).put("obstacles", template.obstacles))
+        }
+        val result = JSONObject().put("version", 1).put("templates", templates)
+        root.scheduled?.let { result.put("scheduled", encodeReport(it)) }
+        return result
+    }
+
+    private fun encodeReport(report: ScheduledReport): JSONObject = JSONObject()
+        .put("id", report.id).put("date", report.date).put("owner_id", report.ownerId)
+        .put("session_version", report.sessionVersion).put("template_id", report.templateId)
+        .put("activity", report.activity).put("lesson", report.lesson).put("obstacles", report.obstacles)
+        .put("state", report.state).put("message", report.message)
+
+    private fun decodeRoot(root: JSONObject): Root {
+        require(root.optInt("version", -1) == 1 && root.opt("templates") is JSONArray) { "Penyimpanan otomatis rusak" }
+        val array = root.getJSONArray("templates")
+        if (array.length() > MAX_TEMPLATES) throw IllegalStateException("Penyimpanan otomatis rusak")
+        val templates = ArrayList<ReportTemplate>(array.length())
+        val ids = HashSet<String>()
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: throw IllegalStateException("Penyimpanan otomatis rusak")
+            val template = ReportTemplate(
+                requiredString(item, "id"), requiredString(item, "name"), requiredString(item, "activity"),
+                requiredString(item, "lesson"), requiredString(item, "obstacles")
+            )
+            if (!validTemplate(template) || !ids.add(template.id)) throw IllegalStateException("Penyimpanan otomatis rusak")
+            templates += template
+        }
+        val scheduledValue = root.opt("scheduled")
+        val scheduled = when {
+            scheduledValue == null || scheduledValue == JSONObject.NULL -> null
+            scheduledValue is JSONObject -> decodeReport(scheduledValue)
+            else -> throw IllegalStateException("Penyimpanan otomatis rusak")
+        }
+        return Root(templates, scheduled)
+    }
+
+    private fun decodeReport(item: JSONObject): ScheduledReport {
+        val report = ScheduledReport(
+            requiredString(item, "id"), requiredString(item, "date"), requiredString(item, "owner_id"),
+            requiredLong(item, "session_version"),
+            requiredString(item, "template_id"), requiredString(item, "activity"), requiredString(item, "lesson"),
+            requiredString(item, "obstacles"), requiredString(item, "state"), requiredString(item, "message")
+        )
+        if (!validReportStored(report)) throw IllegalStateException("Penyimpanan otomatis rusak")
+        return report
+    }
+
+    private fun validReportStored(report: ScheduledReport): Boolean =
+        AutoSubmitPolicy.validUuid(report.id) && AutoSubmitPolicy.validDate(report.date) &&
+            AutoSubmitPolicy.validUuid(report.ownerId) && report.sessionVersion >= 0L &&
+            AutoSubmitPolicy.validUuid(report.templateId) && report.state in ALL_STATES &&
+            AutoSubmitPolicy.templateErrors("valid", report.activity, report.lesson, report.obstacles).isEmpty() &&
+            report.message.length <= MAX_MESSAGE
+
+    private fun requiredString(item: JSONObject, key: String): String =
+        if (item.has(key) && item.opt(key) is String) item.optString(key) else throw IllegalStateException("Penyimpanan otomatis rusak")
+
+    private fun requiredLong(item: JSONObject, key: String): Long = when (val value = item.opt(key)) {
+        is Int -> value.toLong()
+        is Long -> value
+        else -> throw IllegalStateException("Penyimpanan otomatis rusak")
+    }
+
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        generator.init(KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setUserAuthenticationRequired(false).build())
+        return generator.generateKey()
+    }
+
+    private data class Root(val templates: List<ReportTemplate>, val scheduled: ScheduledReport?)
+
+    private companion object {
+        const val PREFS = "maganghub_auto_submit"
+        const val KEY_ALIAS = "maganghub_auto_submit_aes"
+        const val KEY_CIPHERTEXT = "ciphertext"
+        const val KEY_IV = "iv"
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        const val AAD = "maganghub.auto_submit.v1"
+        const val GCM_IV_SIZE = 12
+        const val MAX_BLOB = 1_048_576
+        const val MAX_ENCODED = 1_400_000
+        const val MAX_TEMPLATES = 20
+        const val MAX_MESSAGE = 512
+        val FINISH_STATES = setOf("SENT", "FAILED", "UNCERTAIN", "SKIPPED")
+        val ALL_STATES = FINISH_STATES + setOf("ARMED", "CLAIMED", "CANCELLED")
+        val TERMINAL_DUPLICATE_STATES = setOf("UNCERTAIN", "SENT", "CLAIMED")
+    }
+}

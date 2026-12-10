@@ -200,7 +200,7 @@ class AttendanceActivity : Activity() {
         gatedViews += actions
         card.addView(actions)
         setFormVisible(false)
-        card.addView(NativeUi.text(this, "Aplikasi pendamping tidak resmi. Presensi tetap dilakukan manual.", 12, NativeUi.MUTED).apply {
+        card.addView(NativeUi.text(this, "Pendamping tidak resmi. Jadwal otomatis hanya berlaku setelah persetujuan per tanggal.", 12, NativeUi.MUTED).apply {
             setPadding(0, NativeUi.dp(this@AttendanceActivity, 18), 0, 0)
         })
         setContentView(scroll)
@@ -333,6 +333,14 @@ class AttendanceActivity : Activity() {
             activityText.setText(log?.optString("activity_log", "") ?: "")
             lessonText.setText(log?.optString("lesson_learned", "") ?: "")
             obstaclesText.setText(log?.optString("obstacles", "") ?: "")
+            val templateId = intent.getStringExtra("template_id")
+            if (log == null && result.attendance == null && result.editable && templateId != null) {
+                try {
+                    AutoSubmitStore(this).templates().firstOrNull { it.id == templateId }?.let {
+                        activityText.setText(it.activity); lessonText.setText(it.lesson); obstaclesText.setText(it.obstacles)
+                    }
+                } catch (_: Exception) { errorView.text = "Template tidak dapat dibuka; isi laporan secara manual."; errorView.visibility = View.VISIBLE }
+            }
         }
         listOf(activityText, lessonText, obstaclesText, leaveReasonText, confirmation).forEach { it.isEnabled = result.editable && !result.surveyBlocked }
         if (!restored) leaveReasonText.setText(result.attendance?.optString("leave_reason", "") ?: "")

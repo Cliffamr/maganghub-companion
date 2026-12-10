@@ -13,7 +13,11 @@ Magang Pengingat adalah pendamping tidak resmi. Bukan aplikasi Kemnaker, bukan l
 
 Permintaan hanya ke HTTPS layanan resmi MagangHub/SIAPKerja untuk login, membaca akun/riwayat sendiri dan pengiriman laporan yang dikonfirmasi pengguna. Situs resmi dapat memuat resource miliknya. Tidak ada server tambahan penerima password, token, isi laporan, data bank atau lokasi. Tidak ada analytics tambahan.
 
-Form presensi native meminta izin GPS hanya setelah tindakan pengguna. Koordinat asli diperiksa kesegaran dan indikasi mock; pemeriksaan ini bukan jaminan anti-manipulasi perangkat. Laporan, alasan izin dan koordinat hanya dikirim ke API resmi setelah tinjauan dan konfirmasi eksplisit. Tidak ada auto-presensi. Input form sementara berada dalam memori/saved instance state untuk rotasi, bukan database draft. Profil, riwayat dan isi laporan tidak dicatat ke log atau cache profil permanen.
+Form presensi native meminta izin GPS hanya setelah tindakan pengguna. Koordinat asli diperiksa kesegaran dan indikasi mock; pemeriksaan ini bukan jaminan anti-manipulasi perangkat. Laporan, alasan izin dan koordinat hanya dikirim ke API resmi setelah tinjauan dan konfirmasi eksplisit. Kirim otomatis opsional23.00 memerlukan persetujuan laporan per tanggal dan sesi akun yang sama; bukan deklarasi kehadiran berulang otomatis. Input form sementara berada dalam memori/saved instance state untuk rotasi. Template yang sengaja disimpan dan laporan terjadwal disimpan terenkripsi AndroidKeyStore/AES-GCM, tidak masuk backup dan dihapus saat putus tautan. Profil, riwayat dan isi laporan tidak dicatat ke log atau cache profil permanen.
+
+## Izin lokasi latar untuk jadwal23.00
+
+Hanya fitur kirim otomatis yang meminta lokasi presisi sepanjang waktu setelah pengguna membuka fitur itu. Izin foreground diminta dahulu; Android11+ memerlukan pilihan pada Pengaturan. Pengguna boleh menolak dan tetap memakai presensi manual. GPS asli dicoba pada satu pekerjaan terjadwal, maksimal12detik, bukan pelacakan terus-menerus. Tidak tersedia, mock atau terlalu lama berarti tidak dikirim. Android dapat menunda pekerjaan; keberhasilan23.00 tidak dijamin. Batal tidak dapat menarik kembali permintaan yang sudah dikirim; hasil tak pasti harus diperiksa pada riwayat.
 
 ## Persetujuan dan putus tautan
 

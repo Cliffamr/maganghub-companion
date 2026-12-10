@@ -55,10 +55,20 @@ class Notifications(context: Context) {
         notifySafely(ID_STATUS, notification)
     }
 
+    fun showScheduledResult(success: Boolean) {
+        val notification = NotificationCompat.Builder(appContext, CHANNEL_STATUS)
+            .setSmallIcon(R.drawable.ic_notification).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentTitle(if (success) "Laporan terjadwal terverifikasi" else "Periksa laporan terjadwal")
+            .setContentText(if (success) "Laporan terkonfirmasi di server. Buka aplikasi untuk detail." else "Buka aplikasi dan periksa riwayat; jangan mengirim ulang tanpa pemeriksaan.")
+            .setContentIntent(openMainIntent()).setAutoCancel(true).build()
+        notifySafely(2004, notification)
+    }
+
     fun cancelAll() {
         manager.cancel(ID_REMINDER)
         manager.cancel(ID_ALARM)
         manager.cancel(ID_STATUS)
+        manager.cancel(2004)
     }
 
     internal fun cancelReminderAndAlarm() {
