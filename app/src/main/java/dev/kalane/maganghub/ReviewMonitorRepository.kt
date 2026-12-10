@@ -87,7 +87,11 @@ class ReviewMonitorRepository private constructor(
                 "Status laporan tanggal $date diperbarui. Buka riwayat resmi untuk detail.", date)
         }
         for (row in list(session, "/users/announcements")) {
-            val rawId = string(row, "id").also { if (it.isBlank() || it.length > 256) invalid() }
+            val rawId = when (val raw = row.opt("id")) {
+                is String -> raw
+                is Number -> runCatching { raw.toString().toBigDecimal().toBigIntegerExact().toString() }.getOrElse { invalid() }
+                else -> invalid()
+            }.also { if (it.isBlank() || it.length > 256) invalid() }
             val title = string(row, "title")
             val content = string(row, "content")
             val type = string(row, "type")

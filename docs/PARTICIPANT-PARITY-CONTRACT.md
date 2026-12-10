@@ -16,11 +16,11 @@ Permintaan: semua fitur asli yang tersedia untuk **akun peserta** di Monev Magan
 
 1. Kurikulum + fokus pembelajaran tiap periode: role peserta baca; tidak memberi editor mentor.
 2. Evaluasi bulanan dan hasil akhir yang tersedia: periode, status, nilai, feedback; tidak memberi aksi penilaian mentor.
-3. Uang saku: periode, status/rincian, readiness/preview/riwayat dan pengajuan sendiri jika dibuktikan caller peserta.
-4. Survei: daftar/detail/availability/status; respons sesuai tipe/form resmi atau alur eksternal resmi yang terbukti. Tidak menebak schema.
+3. Uang saku: periode, status/rincian, readiness dan riwayat dari caller peserta. Hasil tracing aktual: preview/pengajuan milik mentor; peserta tidak diberi tombol mutasi pengajuan.
+4. Survei: daftar/detail/availability/status; respons mengikuti schema versi resmi. Pengguna memilih **seluruh formulir native, tanpa WebView/browser survei**. Renderer native hanya boleh mengirim schema yang didukung lengkap; tipe, validator atau kondisi tak didukung harus memblokir pengiriman dengan penjelasan. Subset schema bukan klaim paritas seluruh SurveyJS.
 5. Beranda: informasi akun/hari ini, pengumuman resmi, peringatan ketidakhadiran serta detail yang tersedia.
 6. Akun: profil, penempatan, informasi program/mentor/perusahaan dan dokumen/sertifikat bila ada first-party route peserta. Jangan mengarang endpoint atau fitur yang tidak ada.
-7. Pengunduran diri/pembatalan: hanya hak peserta dari caller resmi, status dan lampiran; bukan queue/decision admin.
+7. Pengunduran diri: status, lampiran dan pengajuan eksplisit milik peserta. Pembatalan **hanya baca** pada peserta; mentor meminta dan operator memutuskan. Tidak ada tombol mutasi cancellation/decision peserta.
 8. Presensi/riwayat/revisi/libur: pertahankan alur yang ada, tambah gap resmi bila ditemukan, bukan membuka backdate/approval mentor.
 9. Navigasi Perkembangan/Akun, loading/kosong/error/unauthenticated, aksesibilitas dan footer tidak resmi konsisten.
 
