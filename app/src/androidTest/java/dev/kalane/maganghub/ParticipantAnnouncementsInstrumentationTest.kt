@@ -21,7 +21,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ParticipantAnnouncementsInstrumentationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
-    @Before fun isolateAccount() { SessionVault(context).clear() }
+    @Before fun isolateAccount() { SessionVault(context).clear(); context.getSharedPreferences("participant_view_state", Context.MODE_PRIVATE).edit().clear().commit() }
     @After fun clearAccount() { SessionVault(context).clear() }
 
     private fun activityType(): Class<out Activity> {
@@ -45,6 +45,30 @@ class ParticipantAnnouncementsInstrumentationTest {
                 assertTrue("Isi pengumuman fixture tanpa akun atau permintaan API resmi." in labels)
                 assertFalse(views.any { it is WebView || it is EditText })
                 assertFalse(labels.any { it.contains("Simpan dan Kirim") || it.contains("GPS") })
+            }
+        }
+    }
+
+    @Test fun severityAndUnreadFingerprintAreVisibleAndScopedToAccount() {
+        ActivityScenario.launch(activityType()).use { scenario ->
+            scenario.onActivity { raw ->
+                val activity = raw as ParticipantAnnouncementsActivity
+                fun show(account: String, body: String = "Isi fixture") {
+                    val method = activity.javaClass.declaredMethods.firstOrNull { it.name.substringBefore('$') == "renderAccountAnnouncements" }
+                    assertNotNull("Read state must be scoped to the verified account", method)
+                    method!!.apply { isAccessible = true }.invoke(activity, account,
+                        listOf(ParticipantAnnouncement("fixture-notice", "Judul fixture", body, "ERROR")))
+                }
+                show("fixture-account-a")
+                var labels = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+                assertTrue("Penting" in labels)
+                assertTrue(labels.any { it.contains("1 pengumuman") && it.contains("1 belum dibaca") })
+                show("fixture-account-a")
+                labels = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+                // Rendering alone must not claim that an offscreen item was read.
+                assertTrue(labels.any { it.contains("1 belum dibaca") })
+                show("fixture-account-b")
+                assertTrue(views(activity.window.decorView).filterIsInstance<TextView>().any { it.text.toString().contains("1 belum dibaca") })
             }
         }
     }

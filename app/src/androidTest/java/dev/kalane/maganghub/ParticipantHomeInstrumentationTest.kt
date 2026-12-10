@@ -16,7 +16,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ParticipantHomeInstrumentationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
-    @Before fun reset() { SessionVault(context).clear(); context.getSharedPreferences(APP_STATE_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit() }
+    @Before fun reset() { SessionVault(context).clear(); context.getSharedPreferences(APP_STATE_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit(); context.getSharedPreferences("participant_view_state", Context.MODE_PRIVATE).edit().clear().commit() }
     @After fun cleanup() { reset() }
 
     private fun render(activity: MainActivity, data: ParticipantHome) {
@@ -55,6 +55,25 @@ class ParticipantHomeInstrumentationTest {
                 render(activity, ParticipantHome("fixture-old-account", "2028-01-10", true, true,
                     emptyList(), AppState(context).sessionVersion - 1))
                 assertFalse("Anda sedang dalam pengawasan" in labels(activity))
+            }
+        }
+    }
+
+    @Test fun dismissedWarningStaysHiddenButChangedFingerprintAndOtherAccountReappear() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val warning = ParticipantWarning("fixture-warning", "CONSECUTIVE_ABSENCE", "2028-01-01", "2028-01-31", 3)
+                val data = ParticipantHome("fixture-participant", "2028-01-10", false, true, listOf(warning), AppState(context).sessionVersion)
+                render(activity, data)
+                val dismiss = views(activity.window.decorView).filterIsInstance<TextView>().firstOrNull { it.text.toString() == "Tutup peringatan" }
+                assertNotNull("A warning needs an explicit local dismissal", dismiss)
+                dismiss!!.performClick()
+                render(activity, data)
+                assertFalse(labels(activity).any { it.contains("3 hari berturut-turut") })
+                render(activity, data.copy(warnings = listOf(warning.copy(absentDays = 4))))
+                assertTrue(labels(activity).any { it.contains("4 hari berturut-turut") })
+                render(activity, data.copy(accountId = "fixture-other-participant"))
+                assertTrue(labels(activity).any { it.contains("3 hari berturut-turut") })
             }
         }
     }

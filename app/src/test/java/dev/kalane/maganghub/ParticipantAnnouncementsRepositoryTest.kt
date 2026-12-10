@@ -50,6 +50,18 @@ class ParticipantAnnouncementsRepositoryTest {
         assertTrue(transport.requests.all { it.method == "GET" && it.body == null })
     }
 
+    @Test fun integralNumericAnnouncementIdsMatchTheOfficialClient() {
+        val transport = Transport().apply { firstPage = page(listOf(announcement("temporary").put("id", 17))) }
+        val rows = load(repository(transport))
+        assertEquals("17", value(rows.single(), "Id"))
+    }
+
+    @Test fun nonIntegralOrNonScalarAnnouncementIdsAreRejected() {
+        for (id in listOf(1.5, true, JSONObject(), JSONArray())) {
+            rejected(Transport().apply { firstPage = page(listOf(announcement("temporary").put("id", id))) })
+        }
+    }
+
     @Test fun readsTheEntire101RecordListBeforeRenderingAnyResult() {
         val transport = Transport()
         transport.firstPage = page((1..100).map { announcement("a-$it") }, total = 101)

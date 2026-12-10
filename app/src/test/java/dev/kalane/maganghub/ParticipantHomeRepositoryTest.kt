@@ -13,6 +13,7 @@ class ParticipantHomeRepositoryTest {
             .put("is_scheduled_off_day", false).put("is_holiday", false)
         var warnings = JSONArray()
         var warningStatus = 200
+        var warningMetadata: JSONObject? = null
         override fun execute(request: AttendanceRequest): AttendanceResponse {
             requests += request
             return when (request.path) {
@@ -22,7 +23,7 @@ class ParticipantHomeRepositoryTest {
                     .put("internship_location_province_code", "33")
                     .put("supervision", JSONObject().put("under_supervision", true))).toString())
                 "/users/me/home" -> AttendanceResponse(200, JSONObject().put("data", home).toString())
-                "/participant-absence-warnings/me" -> AttendanceResponse(warningStatus, JSONObject().put("data", warnings).toString())
+                "/participant-absence-warnings/me" -> AttendanceResponse(warningStatus, (warningMetadata ?: JSONObject().put("data", warnings)).toString())
                 else -> AttendanceResponse(404, "{}")
             }
         }
@@ -71,6 +72,17 @@ class ParticipantHomeRepositoryTest {
             val r = repository(t)
             try { load(r); fail("Missing official home field must be rejected: $key") }
             catch (e: InvocationTargetException) { assertTrue(e.cause is AttendanceRepositoryException) }
+        }
+    }
+
+    @Test fun partialWarningMetadataDoesNotBecomeVerifiedEmpty() {
+        for (metadata in listOf(
+            JSONObject().put("data", JSONArray()).put("total", 1).put("has_more", true),
+            JSONObject().put("data", JSONArray()).put("pagination", JSONObject().put("total", 2).put("next_page", 2)),
+            JSONObject().put("data", JSONArray()).put("total", "one")
+        )) {
+            val data = load(repository(Transport().apply { warningMetadata = metadata }))
+            assertFalse("A truncated or malformed warning list is unknown", value(data, "WarningsKnown") as Boolean)
         }
     }
 
