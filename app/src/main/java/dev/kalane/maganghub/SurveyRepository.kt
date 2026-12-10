@@ -12,6 +12,82 @@ class SurveyRepository private constructor(private val context: Context?, privat
     private val api = ParticipantApi(context, transport)
     private var rows = emptyList<JSONObject>()
     private var selected: JSONObject? = null
+    private var selectedListId: Any? = null
+    private val scope: Any = if (context == null) transport else api.sessionVersion
+    private val prefs = context?.getSharedPreferences("maganghub_survey_dispatch", Context.MODE_PRIVATE)
+
+    data class Submission(val status: String, val message: String)
+
+    /** Explicit foreground action only; dispatch uncertainty survives recreation/process death. No answers on disk. */
+    fun submit(data: JSONObject, confirmed: Boolean): Submission {
+        if (!confirmed) return Submission("BLOCKED", "Konfirmasi pengiriman diperlukan.")
+        val listId = selectedListId ?: return Submission("BLOCKED", "Pilih survei dari daftar resmi.")
+        val key = "${api.sessionVersion}:${identity(listId)}"
+        synchronized(flights) {
+            if (active.contains(scope)) return Submission("SENDING", "Pengiriman sedang berlangsung; jangan kirim ulang.")
+            val known = flights[scope]?.get(key) ?: prefs?.getString(key, null)
+            if (known != null) return outcome(known)
+            active.add(scope)
+        }
+        val saved = selected?.let(::copy) ?: run {
+            synchronized(flights) { active.remove(scope) }
+            return Submission("BLOCKED", "Muat ulang formulir resmi.")
+        }
+        var dispatched = false
+        var accepted = false
+        try {
+            val policy = SurveySchemaPolicy(saved.getJSONObject("schema"))
+            val errors = policy.validate(data)
+            if (errors.isNotEmpty()) return Submission("BLOCKED", errors.joinToString("\n"))
+            // Refresh server availability/schema/version; never silently switch versions under an existing draft.
+            load()
+            val fresh = detail(listId)
+            if (identity(fresh.opt("id")) != identity(saved.opt("id")) ||
+                identity(fresh.opt("version_id")) != identity(saved.opt("version_id")) ||
+                fresh.getJSONObject("schema").toString() != saved.getJSONObject("schema").toString()) {
+                selected = null
+                return Submission("BLOCKED", "Versi formulir berubah; muat ulang dan periksa kembali jawaban.")
+            }
+            val body = JSONObject().put("version_id", saved.get("version_id")).put("answers", policy.answers(data))
+            if (body.toString().length > 1_048_576) return Submission("BLOCKED", "Jawaban terlalu besar.")
+            val request = AttendanceRequest("/surveys/${segment(saved.opt("id"))}/response", "PUT", body = body, credentials = credentials)
+            fun dispatch() {
+                api.guard()
+                // Commit before dispatch: crash here may over-block, but never permits an unsafe duplicate PUT.
+                if (prefs != null && !prefs.edit().putString(key, "UNCERTAIN").commit()) throw AttendanceRepositoryException("Status pengiriman tidak dapat diamankan.")
+                synchronized(flights) { flights.getOrPut(scope) { mutableMapOf() }[key] = "UNCERTAIN" }
+                dispatched = true
+                val response = transport.execute(request)
+                api.guard()
+                accepted = response.status in 200..299 && !response.authenticationRequired
+            }
+            if (context == null) dispatch() else synchronized(SessionVault.SESSION_LOCK) { dispatch() }
+        } catch (_: Exception) {
+            if (!dispatched) return Submission("BLOCKED", "Belum dikirim. Muat ulang status/sesi sebelum mencoba kembali.")
+        } finally {
+            if (!dispatched) synchronized(flights) { active.remove(scope) }
+        }
+        try {
+            val after = load()
+            if (after.singleOrNull { identity(it.opt("id")) == identity(listId) }?.opt("state") == "COMPLETED") {
+                synchronized(flights) { flights.getOrPut(scope) { mutableMapOf() }[key] = "COMPLETED" }
+                prefs?.edit()?.putString(key, "COMPLETED")?.commit()
+                return outcome("COMPLETED")
+            }
+        } catch (_: Exception) {
+            // A failed GET cannot turn a possibly committed PUT into a safe retry.
+        } finally { synchronized(flights) { active.remove(scope) } }
+        selected = saved; selectedListId = listId
+        return Submission("UNCERTAIN", if (accepted) "Server menerima pengiriman, tetapi status COMPLETED belum terverifikasi. Muat ulang status; jangan kirim ulang."
+            else "Hasil pengiriman belum pasti. Jawaban tetap di layar; muat ulang status saja, jangan kirim ulang.")
+    }
+
+    private fun outcome(status: String) = if (status == "COMPLETED") Submission(status, "Survei selesai. Jawaban tidak dapat diubah.")
+        else Submission("UNCERTAIN", "Pengiriman sebelumnya belum terverifikasi. Muat ulang status saja; kirim ulang diblokir.")
+
+    private val credentials: SessionVault.Credentials? = synchronized(SessionVault.SESSION_LOCK) {
+        context?.let { SessionVault(it).credentials() }.also { api.guard() }
+    }
 
     fun load(): List<JSONObject> {
         api.profile
@@ -44,6 +120,7 @@ class SurveyRepository private constructor(private val context: Context?, privat
         identity(detail.opt("id")); scalar(detail.opt("version_id"))
         if (detail.opt("schema") !is JSONObject) api.invalid()
         selected = copy(detail)
+        selectedListId = row.get("id")
         return copy(detail)
     }
 
@@ -60,6 +137,9 @@ class SurveyRepository private constructor(private val context: Context?, privat
         return URLEncoder.encode(raw, "UTF-8").replace("+", "%20")
     }
     companion object {
+        // ponytail: one in-process flight per session; persistent status contains no credentials or answers.
+        private val flights = java.util.WeakHashMap<Any, MutableMap<String, String>>()
+        private val active = hashSetOf<Any>()
         fun truthy(value: Any?): Boolean = when (value) {
             null, JSONObject.NULL -> false
             is Boolean -> value
