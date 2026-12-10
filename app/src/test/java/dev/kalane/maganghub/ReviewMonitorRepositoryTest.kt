@@ -19,8 +19,10 @@ class ReviewMonitorRepositoryTest {
             "/users/announcements" to page()
         )
         var unavailablePath: String? = null
+        var extraPage: Pair<String, String>? = null
         override fun execute(request: AttendanceRequest): AttendanceResponse {
             requests += request
+            if (request.path == extraPage?.first && request.query["page"] == "2") return AttendanceResponse(200, extraPage!!.second)
             if (request.path == unavailablePath || request.query["page"]?.let { it != "1" } == true) {
                 return AttendanceResponse(503, "{}")
             }
@@ -118,6 +120,18 @@ class ReviewMonitorRepositoryTest {
         val transport = Transport()
         transport.bodies["/users/announcements"] = page((1..100).map { announcement("official-$it") }, total = 101)
         assertRejected(transport)
+    }
+
+    @Test fun completeSecondPageIsReadBeforeReturningAllAnnouncements() {
+        val transport = Transport()
+        transport.bodies["/users/announcements"] = page((1..100).map { announcement("official-$it") }, total = 101)
+        transport.extraPage = "/users/announcements" to JSONObject(page(listOf(announcement("official-101")), total = 101))
+            .put("page", 2).toString()
+        val result = snapshot(repository(transport))
+        assertEquals(101, states(result).size)
+        assertEquals(101, notices(result).size)
+        assertEquals(listOf("1", "2"), transport.requests.filter { it.path == "/users/announcements" }.map { it.query["page"] })
+        assertTrue(transport.requests.all { it.method == "GET" })
     }
 
     @Test fun failedRequiredReadCannotBeConvertedIntoAnEmptySuccessfulBaseline() {

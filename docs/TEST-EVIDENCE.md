@@ -102,6 +102,13 @@ Run `48492684519`, source `31f7042`:
 - Notification transition policy RED `48536460016`:85JVMtests/30expected missing-implementation failures;10policy +10review repository +10location.
 - Native notification routing/scheduler RED `48536465434`:API35 emulator6tests/6expected failures;4missing review renderer +1missing explicit settings opt-in +1missing independent scheduler. App/test compilation passed; these were assertion failures, not SDK/setup errors.
 
+## Reference revision — partial GREEN
+
+- Source `c3c8075`, focused run `48538697206`: downloaded API35 emulator XML **11tests,0failures,0errors,0skipped**. Seven detail/location-state tests plus four actual system-notification delivery tests passed. This proves static native report content/no GPS/editor controls and correct location permission/provider text; not real GPS acquisition on the user's phone.
+- Integrated monitor source `4f72b33`, runs `48539764168`/`48539769311`: compilation failed because shared official HTTP transport was private to its source file. Changed visibility to internal, without adding a new transport or dependency.
+- Source `1d76bd3`, JVM run `48540520014`: **86tests,1failure** on the deliberately added official ISO review-date regression;85other cases pass, including all10location-policy and review notification tests. Parse validated date-only/ISO values while preserving the calendar prefix; do not convert report dates through device timezone.
+- Source `4d1b220`, JVM GREEN `48541115875`: downloaded XML totals **86tests,0failures,0errors,0skipped**. Includes real permission-state policy, read-only monitor pagination/ownership/privacy/announcement parsing, ISO review dates and transition-policy tests. Android notification delivery remains separately verified; JVM GREEN is not proof of live push or real GPS.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.

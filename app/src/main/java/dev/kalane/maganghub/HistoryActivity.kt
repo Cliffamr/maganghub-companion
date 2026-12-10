@@ -1,8 +1,12 @@
 package dev.kalane.maganghub
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
-import android.graphics.Typeface
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -10,9 +14,11 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import java.time.DayOfWeek
+import org.json.JSONObject
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.concurrent.Executors
 
 class HistoryActivity : Activity() {
@@ -25,8 +31,14 @@ class HistoryActivity : Activity() {
     }
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val locale = Locale.forLanguageTag("id-ID")
     private var alive = true
     private var loading = false
+    private var requestGeneration = 0
+    private var periodIndex: Int? = null
+    private var selectedDate: String? = null
+    private var displayedVersion: Long? = null
+    private var displayedCredentials: SessionVault.Credentials? = null
     private lateinit var stateView: TextView
     private lateinit var rows: LinearLayout
     private lateinit var calendar: LinearLayout
@@ -41,11 +53,23 @@ class HistoryActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (!loading && SessionVault(this).hasSession() && rows.childCount == 0) loadHistory()
+        val credentials = SessionVault(this).credentials()
+        if (credentials == null) {
+            showLogin()
+        } else if (!loading || (displayedVersion != null &&
+                (displayedVersion != AppState(this).sessionVersion || displayedCredentials != credentials))) {
+            if (displayedVersion != AppState(this).sessionVersion || displayedCredentials != credentials) {
+                periodIndex = null
+                selectedDate = null
+            }
+            loadHistory(periodIndex)
+        }
     }
 
     override fun onDestroy() {
         alive = false
+        requestGeneration++
+        displayedCredentials = null
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -56,192 +80,346 @@ class HistoryActivity : Activity() {
             isFillViewport = true
             fitsSystemWindows = true
         }
-        val body = NativeUi.column(this).apply {
-            setPadding(NativeUi.dp(this@HistoryActivity, 12), NativeUi.dp(this@HistoryActivity, 22), NativeUi.dp(this@HistoryActivity, 12), NativeUi.dp(this@HistoryActivity, 24))
-        }
+        val body = NativeUi.column(this).apply { setPadding(dp(16), dp(24), dp(16), dp(24)) }
         root.addView(body)
-        body.addView(NativeUi.text(this, "Riwayat Kehadiran", 30, NativeUi.INK, true).apply { id = ID_TITLE })
-        body.addView(NativeUi.text(this, "Lihat catatan kehadiran dan laporan harian bulan berjalan.", 16, NativeUi.MUTED).apply { setPadding(0, NativeUi.dp(this@HistoryActivity, 8), 0, NativeUi.dp(this@HistoryActivity, 18)) })
-
-        calendar = NativeUi.card(this).apply {
-            visibility = View.GONE
-            setPadding(NativeUi.dp(this@HistoryActivity, 14), NativeUi.dp(this@HistoryActivity, 14), NativeUi.dp(this@HistoryActivity, 14), NativeUi.dp(this@HistoryActivity, 14))
-        }
-        body.addView(calendar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = NativeUi.dp(this@HistoryActivity, 14) })
-
+        body.addView(NativeUi.text(this, "Riwayat Kehadiran", 28, NativeUi.INK, true).apply { id = ID_TITLE })
+        body.addView(NativeUi.text(this, "Lihat catatan kehadiran dan laporan harian Anda.", 16, NativeUi.MUTED).apply {
+            setPadding(0, dp(8), 0, dp(24))
+        })
+        calendar = NativeUi.column(this).apply { visibility = View.GONE }
+        body.addView(calendar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
         stateView = NativeUi.text(this, "Memuat riwayat…", 14, NativeUi.MUTED).apply { id = ID_STATE }
-        body.addView(stateView, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = NativeUi.dp(this@HistoryActivity, 10) })
-        loginButton = NativeUi.button(this, "Login resmi", false) { startActivity(Intent(this, LoginActivity::class.java)) }.apply { id = ID_LOGIN; visibility = View.GONE }
+        body.addView(stateView, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        loginButton = NativeUi.button(this, "Login resmi", false) {
+            startActivity(Intent(this, LoginActivity::class.java))
+        }.apply { id = ID_LOGIN; visibility = View.GONE }
         body.addView(loginButton)
-        retryButton = NativeUi.button(this, "Coba lagi", false) { loadHistory() }.apply { id = ID_RETRY; visibility = View.GONE }
+        retryButton = NativeUi.button(this, "Coba lagi", false) { loadHistory(periodIndex) }.apply {
+            id = ID_RETRY
+            visibility = View.GONE
+        }
         body.addView(retryButton)
-
         rows = NativeUi.column(this).apply { id = ID_ROWS }
         body.addView(rows)
         setContentView(root)
     }
 
-    private fun loadHistory() {
-        if (!alive || loading) return
-        if (!SessionVault(this).hasSession()) {
-            loading = false
-            rows.removeAllViews()
-            stateView.text = "Login resmi diperlukan; riwayat belum dapat dimuat."
-            stateView.setTextColor(NativeUi.MUTED)
-            loginButton.visibility = View.VISIBLE
-            retryButton.visibility = View.GONE
-            return
-        }
+    private fun loadHistory(index: Int? = null) {
+        if (!alive) return
+        val credentials = SessionVault(this).credentials() ?: return showLogin()
+        val version = AppState(this).sessionVersion
+        val generation = ++requestGeneration
         loading = true
-        rows.removeAllViews()
-        calendar.visibility = View.GONE
+        clearContent()
         stateView.text = "Memuat riwayat dari akun resmi…"
         stateView.setTextColor(NativeUi.MUTED)
         loginButton.visibility = View.GONE
         retryButton.visibility = View.GONE
         executor.execute {
             try {
-                val result = AttendanceRepository(this).history()
-                if (!alive) return@execute
-                runOnUiThread { showHistory(result) }
-            } catch (_: Exception) {
-                if (!alive) return@execute
+                val snapshot = AttendanceRepository(this).historySnapshot(index)
                 runOnUiThread {
-                    loading = false
-                    stateView.text = "Tidak dapat memuat riwayat. Periksa koneksi atau login resmi."
-                    stateView.setTextColor(NativeUi.DANGER)
-                    retryButton.visibility = View.VISIBLE
+                    if (!alive || generation != requestGeneration) return@runOnUiThread
+                    if (version != AppState(this).sessionVersion ||
+                        SessionVault(this).credentials() != credentials || snapshot.sessionVersion != version) {
+                        showLogin()
+                        return@runOnUiThread
+                    }
+                    renderHistorySnapshot(snapshot)
+                    displayedCredentials = credentials
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (!alive || generation != requestGeneration) return@runOnUiThread
+                    if (version != AppState(this).sessionVersion || SessionVault(this).credentials() != credentials) {
+                        showLogin()
+                    } else {
+                        showUnavailable("Tidak dapat memuat riwayat. Data belum dapat diverifikasi; periksa koneksi atau login resmi.")
+                    }
                 }
             }
         }
     }
 
-    internal fun renderHistory(items: List<AttendanceDay>) = showHistory(items)
-
-    private fun showHistory(items: List<AttendanceDay>) {
-        if (!alive) return
-        loading = false
+    private fun clearContent() {
         rows.removeAllViews()
         calendar.removeAllViews()
-        if (items.isEmpty()) {
-            stateView.text = "Belum ada catatan pada bulan berjalan."
-            stateView.setTextColor(NativeUi.MUTED)
-            calendar.visibility = View.GONE
+        calendar.visibility = View.GONE
+        stateView.visibility = View.VISIBLE
+    }
+
+    private fun showLogin() {
+        requestGeneration++
+        loading = false
+        displayedVersion = null
+        displayedCredentials = null
+        periodIndex = null
+        selectedDate = null
+        clearContent()
+        stateView.text = "Login resmi diperlukan; riwayat belum dapat dimuat."
+        stateView.setTextColor(NativeUi.MUTED)
+        loginButton.visibility = View.VISIBLE
+        retryButton.visibility = View.GONE
+    }
+
+    private fun showUnavailable(message: String) {
+        loading = false
+        clearContent()
+        stateView.text = message
+        stateView.setTextColor(NativeUi.DANGER)
+        loginButton.visibility = View.GONE
+        retryButton.visibility = View.VISIBLE
+    }
+
+    internal fun renderHistorySnapshot(snapshot: AttendanceHistorySnapshot) {
+        if (!alive) return
+        requestGeneration++
+        loading = false
+        if (snapshot.sessionVersion != AppState(this).sessionVersion) {
+            showLogin()
             return
         }
-        stateView.text = "${items.size} catatan dari akun resmi kamu"
-        stateView.setTextColor(NativeUi.MUTED)
-        renderCalendar(items)
-        items.forEach { day -> rows.addView(dayRow(day)) }
-    }
-
-    private fun renderCalendar(items: List<AttendanceDay>) {
-        val dated = items.mapNotNull { item ->
-            try { LocalDate.parse(item.date) to item } catch (_: Exception) { null }
+        val expected = AttendanceHistoryPolicy.periods(
+            snapshot.profile.optString("internship_start_date"), snapshot.profile.optString("internship_end_date")
+        )
+        val period = snapshot.periods.getOrNull(snapshot.periodIndex)
+        val start = period?.start?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val end = period?.end?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val today = runCatching { LocalDate.parse(snapshot.today) }.getOrNull()
+        if (period == null || expected.isEmpty() || snapshot.periods != expected || start == null || end == null || today == null) {
+            showUnavailable("Periode magang belum dapat diverifikasi dari profil resmi.")
+            return
         }
-        val first = dated.minByOrNull { it.first }?.first ?: return
-        val month = YearMonth.from(first)
-        val byDate = dated.associate { it.first to it.second }
+        clearContent()
+        periodIndex = snapshot.periodIndex
+        displayedVersion = snapshot.sessionVersion
+        displayedCredentials = SessionVault(this).credentials()
+        selectedDate = selectedDate?.takeIf { it >= period.start && it <= period.end }
+            ?: if (today in start..end) snapshot.today else period.start
+        stateView.text = ""
+        stateView.visibility = View.GONE
+        loginButton.visibility = View.GONE
+        retryButton.visibility = View.GONE
         calendar.visibility = View.VISIBLE
-        calendar.addView(NativeUi.text(this, month.atDay(1).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.forLanguageTag("id-ID"))), 18, NativeUi.INK, true).apply { gravity = Gravity.CENTER })
-        calendar.addView(NativeUi.text(this, "Catatan kehadiran dari akun resmi kamu", 14, NativeUi.MUTED).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, NativeUi.dp(this@HistoryActivity, 4), 0, NativeUi.dp(this@HistoryActivity, 12))
-        })
-        val weekdays = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
-        val header = LinearLayout(this)
-        weekdays.forEach { day ->
-            header.addView(NativeUi.text(this, day, 13, NativeUi.MUTED, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, NativeUi.dp(this@HistoryActivity, 36), 1f))
+        calendar.addView(periodSwitcher(snapshot, start, end))
+        val panel = NativeUi.card(this).apply { setPadding(dp(10), dp(10), dp(10), dp(16)) }
+        calendar.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        val byDate = snapshot.days.associateBy { it.date }
+        val offDays = snapshot.profile.optJSONArray("off_days")
+        val offDayNames = if (offDays == null) emptySet() else (0 until offDays.length())
+            .mapNotNull { offDays.opt(it) as? String }.map { it.trim().uppercase(Locale.ROOT) }.toSet()
+        fun status(date: LocalDate): ReportStatus {
+            if (date.dayOfWeek.name in offDayNames || date.toString() in snapshot.holidays) return AttendancePresentation.holiday
+            val day = byDate[date.toString()]
+            return AttendancePresentation.status(day?.status.orEmpty(), day?.approvalStatus.orEmpty(), day?.logState.orEmpty())
         }
-        calendar.addView(header)
-        val offset = month.atDay(1).dayOfWeek.value - DayOfWeek.MONDAY.value
-        val cells = offset + month.lengthOfMonth()
-        val weekCount = (cells + 6) / 7
-        for (week in 0 until weekCount) {
+        val grid = NativeUi.column(this).apply {
+            background = NativeUi.background(NativeUi.SURFACE, 10, this@HistoryActivity, NativeUi.BORDER)
+            clipToOutline = true
+            setPadding(dp(1), dp(1), dp(1), dp(1))
+        }
+        panel.addView(grid)
+        val header = LinearLayout(this)
+        listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min").forEach { label ->
+            header.addView(NativeUi.text(this, label, 13, NativeUi.MUTED, true).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(0, dp(46), 1f))
+        }
+        grid.addView(header)
+        val offset = start.dayOfWeek.value - 1
+        var date = start
+        var firstWeek = true
+        while (date <= end) {
+            grid.addView(View(this).apply { setBackgroundColor(NativeUi.BORDER) }, LinearLayout.LayoutParams(-1, dp(1)))
             val row = LinearLayout(this)
             for (column in 0..6) {
-                val dayNumber = week * 7 + column - offset + 1
-                val cell = NativeUi.column(this).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
-                if (dayNumber in 1..month.lengthOfMonth()) {
-                    val date = month.atDay(dayNumber)
-                    val record = byDate[date]
-                    val number = NativeUi.text(this, dayNumber.toString(), 14, if (record == null) NativeUi.MUTED else statusColor(record.status), true).apply {
-                        gravity = Gravity.CENTER
-                        setPadding(0, NativeUi.dp(this@HistoryActivity, 5), 0, 0)
-                    }
-                    cell.addView(number, LinearLayout.LayoutParams(-1, NativeUi.dp(this@HistoryActivity, 27)))
-                    val marker = View(this).apply {
-                        background = NativeUi.background(record?.let { statusColor(it.status) } ?: NativeUi.BORDER, 6, this@HistoryActivity)
-                    }
-                    cell.addView(marker, LinearLayout.LayoutParams(NativeUi.dp(this@HistoryActivity, 8), NativeUi.dp(this@HistoryActivity, 8)).apply { topMargin = NativeUi.dp(this@HistoryActivity, 5) })
-                    cell.setOnClickListener {
-                        startActivity(Intent(this, AttendanceActivity::class.java).putExtra(AttendanceActivity.EXTRA_DATE, date.toString()))
+                val cell = if ((firstWeek && column < offset) || date > end) {
+                    View(this).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+                } else {
+                    val day = date
+                    date = date.plusDays(1)
+                    calendarCell(day, today, status(day), snapshot.sessionVersion)
+                }
+                row.addView(cell, LinearLayout.LayoutParams(0, dp(54), 1f))
+            }
+            grid.addView(row)
+            firstWeek = false
+        }
+        addLegend(panel)
+        val selected = LocalDate.parse(selectedDate)
+        rows.addView(dayRow(selected, status(selected), snapshot.sessionVersion))
+    }
+
+    private fun periodSwitcher(snapshot: AttendanceHistorySnapshot, start: LocalDate, end: LocalDate): View {
+        val switcher = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = NativeUi.background(NativeUi.SURFACE, 12, this@HistoryActivity, NativeUi.BORDER)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+        fun arrow(previous: Boolean): View {
+            val target = snapshot.periodIndex + if (previous) -1 else 1
+            return android.widget.FrameLayout(this).apply {
+                isEnabled = target in snapshot.periods.indices
+                isClickable = isEnabled
+                isFocusable = isEnabled
+                alpha = if (isEnabled) 1f else 0.35f
+                contentDescription = if (previous) "Periode sebelumnya" else "Periode berikutnya"
+                addView(NativeUi.icon(this@HistoryActivity, "chevron", NativeUi.INK, 20).apply {
+                    if (previous) rotation = 180f
+                }, android.widget.FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                setOnClickListener {
+                    if (target in snapshot.periods.indices && currentSession(snapshot.sessionVersion)) {
+                        selectedDate = null
+                        periodIndex = target
+                        loadHistory(target)
                     }
                 }
-                row.addView(cell, LinearLayout.LayoutParams(0, NativeUi.dp(this@HistoryActivity, 54), 1f))
             }
-            row.setBackgroundColor(NativeUi.PAGE)
-            calendar.addView(row)
         }
+        switcher.addView(arrow(true), LinearLayout.LayoutParams(dp(48), dp(48)))
+        val label = NativeUi.column(this)
+        label.addView(NativeUi.text(this, "Periode ${snapshot.periodIndex + 1}", 16, NativeUi.INK, true).apply { gravity = Gravity.CENTER })
+        val formatter = DateTimeFormatter.ofPattern("d MMM yyyy", locale)
+        label.addView(NativeUi.text(this, "${start.format(formatter)} - ${end.format(formatter)}", 13, NativeUi.MUTED).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, 0)
+        })
+        switcher.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+        switcher.addView(arrow(false), LinearLayout.LayoutParams(dp(48), dp(48)))
+        return switcher
     }
 
-    private fun openDay(day: AttendanceDay) {
-        startActivity(Intent(this, AttendanceActivity::class.java).putExtra(AttendanceActivity.EXTRA_DATE, day.date))
-    }
-
-    private fun statusColor(status: String): Int = when (status.uppercase()) {
-        "PRESENT", "HADIR", "APPROVED", "DISETUJUI" -> NativeUi.GREEN
-        "ON_LEAVE", "IZIN", "LEAVE" -> NativeUi.BLUE
-        "ABSENT", "TIDAK_HADIR", "REJECTED", "DITOLAK" -> NativeUi.DANGER
-        else -> NativeUi.MUTED
-    }
-
-    private fun dayRow(day: AttendanceDay): View {
-        val card = NativeUi.card(this).apply {
+    private fun calendarCell(date: LocalDate, today: LocalDate, status: ReportStatus, version: Long): View {
+        val chosen = date.toString() == selectedDate
+        val isToday = date == today
+        val holiday = status.key == "holiday"
+        return NativeUi.column(this).apply {
+            gravity = Gravity.CENTER
             isClickable = true
             isFocusable = true
-            setOnClickListener { openDay(day) }
-            contentDescription = "${day.date}, ${statusLabel(day.status)}. Buka detail laporan."
-        }
-        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val date = NativeUi.text(this, day.date, 18, NativeUi.INK, true)
-        header.addView(date, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(statusBadge(day.status))
-        card.addView(header)
-        val state = day.logState.trim().ifBlank { "Status laporan belum tersedia" }
-        card.addView(NativeUi.text(this, state, 14, NativeUi.MUTED).apply { setPadding(0, NativeUi.dp(this@HistoryActivity, 8), 0, 0) })
-        val note = day.note.trim()
-        if (note.isNotEmpty()) {
-            card.addView(NativeUi.text(this, note, 14, NativeUi.INK).apply { setPadding(0, NativeUi.dp(this@HistoryActivity, 5), 0, 0) })
-        }
-        card.addView(NativeUi.text(this, "Buka detail", 14, NativeUi.BLUE, true).apply { setPadding(0, NativeUi.dp(this@HistoryActivity, 10), 0, 0) })
-        card.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = NativeUi.dp(this@HistoryActivity, 10) }
-        return card
-    }
-
-    private fun statusBadge(status: String): TextView {
-        val text = statusLabel(status)
-        val color = when (status.uppercase()) {
-            "PRESENT", "HADIR", "APPROVED", "DISETUJUI" -> NativeUi.GREEN
-            "ON_LEAVE", "IZIN", "LEAVE" -> NativeUi.BLUE
-            "ABSENT", "TIDAK_HADIR", "REJECTED", "DITOLAK" -> NativeUi.DANGER
-            else -> NativeUi.MUTED
-        }
-        return NativeUi.text(this, text, 14, color, true).apply {
-            setPadding(NativeUi.dp(this@HistoryActivity, 10), NativeUi.dp(this@HistoryActivity, 7), NativeUi.dp(this@HistoryActivity, 10), NativeUi.dp(this@HistoryActivity, 7))
-            background = NativeUi.background(NativeUi.SURFACE, 10, this@HistoryActivity, color)
-            minHeight = NativeUi.dp(this@HistoryActivity, 38)
-            gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            isSelected = chosen
+            background = NativeUi.background(
+                if (chosen) NativeUi.BLUE_TINT else if (holiday) NativeUi.PAGE else NativeUi.SURFACE,
+                0, this@HistoryActivity, if (chosen) NativeUi.BLUE else null
+            )
+            val label = date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale))
+            contentDescription = "${date}, $label, ${status.label}${if (chosen) ", dipilih" else ""}${if (isToday) ", hari ini" else ""}. Buka detail laporan."
+            addView(NativeUi.text(this@HistoryActivity, date.dayOfMonth.toString(), 14,
+                if (isToday) Color.WHITE else if (date > today && !holiday) NativeUi.MUTED else NativeUi.INK, true).apply {
+                gravity = Gravity.CENTER
+                if (isToday) background = NativeUi.background(NativeUi.BLUE, 24, this@HistoryActivity)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(26), dp(26)))
+            addView(StatusMark(this@HistoryActivity, status), LinearLayout.LayoutParams(dp(14), dp(14)).apply { topMargin = dp(3) })
+            setOnClickListener {
+                if (currentSession(version)) {
+                    selectedDate = date.toString()
+                    openDate(date.toString())
+                }
+            }
         }
     }
 
-    private fun statusLabel(value: String): String = when (value.uppercase()) {
-        "PRESENT", "HADIR" -> "Hadir"
-        "ON_LEAVE", "IZIN", "LEAVE" -> "Izin"
-        "ABSENT", "TIDAK_HADIR" -> "Tidak hadir"
-        "APPROVED", "DISETUJUI" -> "Disetujui"
-        "REJECTED", "DITOLAK" -> "Ditolak"
-        else -> value.ifBlank { "Belum diisi" }
+    private fun addLegend(panel: LinearLayout) {
+        val action = AttendancePresentation.revision.copy(label = "Perlu Tindakan Anda")
+        val waiting = AttendancePresentation.pending.copy(label = "Menunggu Tindakan Mentor")
+        val groups = listOf(
+            listOf(AttendancePresentation.approved, AttendancePresentation.approvedLeave, AttendancePresentation.absent),
+            listOf(AttendancePresentation.rejected, action),
+            listOf(waiting, AttendancePresentation.empty),
+            listOf(AttendancePresentation.holiday)
+        )
+        groups.forEach { group ->
+            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            group.forEachIndexed { index, status ->
+                val item = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+                item.addView(StatusMark(this, status), LinearLayout.LayoutParams(dp(10), dp(12)).apply { rightMargin = dp(5) })
+                item.addView(NativeUi.text(this, status.label, 12, NativeUi.INK, true), LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(item, LinearLayout.LayoutParams(0, -2, status.label.length.toFloat()).apply {
+                    if (index < group.lastIndex) rightMargin = dp(10)
+                })
+            }
+            panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        }
+    }
+
+    private fun dayRow(date: LocalDate, status: ReportStatus, version: Long): View = NativeUi.card(this).apply {
+        isClickable = true
+        isFocusable = true
+        contentDescription = "$date, ${status.label}. Buka detail laporan."
+        setOnClickListener { if (currentSession(version)) openDate(date.toString()) }
+        addView(NativeUi.text(this@HistoryActivity, date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale)), 18, NativeUi.INK, true))
+        addView(NativeUi.text(this@HistoryActivity, status.label, 13, status.color, true).apply {
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = NativeUi.background(NativeUi.SURFACE, 8, this@HistoryActivity, status.color)
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
+        addView(NativeUi.text(this@HistoryActivity, "Buka detail", 14, NativeUi.BLUE, true).apply { setPadding(0, dp(12), 0, 0) })
+    }
+
+    private fun currentSession(version: Long): Boolean {
+        if (version == AppState(this).sessionVersion && SessionVault(this).credentials() == displayedCredentials) return true
+        showLogin()
+        return false
+    }
+
+    private fun openDate(date: String) {
+        // Opening an empty cell never grants write permission; the repository rechecks the exact date.
+        startActivity(Intent(this, AttendanceActivity::class.java).putExtra(AttendanceActivity.EXTRA_DATE, date))
+    }
+
+    /** Compatibility hook for offline instrumentation fixtures only; production always loads real periods. */
+    internal fun renderHistory(items: List<AttendanceDay>) {
+        val first = items.mapNotNull { runCatching { LocalDate.parse(it.date) }.getOrNull() }.minOrNull()
+        if (first == null) {
+            requestGeneration++
+            loading = false
+            clearContent()
+            stateView.text = "Belum ada catatan pada data pengujian."
+            return
+        }
+        val month = YearMonth.from(first)
+        val period = AttendancePeriod(month.atDay(1).toString(), month.atEndOfMonth().toString())
+        val profile = JSONObject().put("internship_start_date", period.start).put("internship_end_date", period.end)
+        selectedDate = first.toString()
+        renderHistorySnapshot(AttendanceHistorySnapshot(listOf(period), 0, profile, first.toString(), items, emptySet(), AppState(this).sessionVersion))
+    }
+
+    private fun dp(value: Int) = NativeUi.dp(this, value)
+
+    private class StatusMark(context: Context, private val status: ReportStatus) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = status.color
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 2f
+        }
+        init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            canvas.save()
+            canvas.scale(width / 16f, height / 16f)
+            paint.style = Paint.Style.FILL
+            fun shape(vararg points: Float) {
+                val path = Path().apply {
+                    moveTo(points[0], points[1])
+                    for (index in 2 until points.size step 2) lineTo(points[index], points[index + 1])
+                }
+                canvas.drawPath(path, paint)
+            }
+            when (status.marker) {
+                "check" -> { paint.style = Paint.Style.STROKE; shape(3f, 8f, 6f, 11f, 13f, 4f) }
+                "minus" -> canvas.drawRoundRect(3f, 7f, 13f, 9f, 1f, 1f, paint)
+                "circle" -> canvas.drawCircle(8f, 8f, 5f, paint)
+                "cross" -> {
+                    paint.style = Paint.Style.STROKE
+                    canvas.drawLine(4f, 4f, 12f, 12f, paint)
+                    canvas.drawLine(12f, 4f, 4f, 12f, paint)
+                }
+                "triangle" -> shape(8f, 2f, 14f, 13f, 2f, 13f, 8f, 2f)
+                "diamond" -> shape(8f, 2f, 14f, 8f, 8f, 14f, 2f, 8f, 8f, 2f)
+                "square" -> canvas.drawRoundRect(3f, 3f, 13f, 13f, 1.5f, 1.5f, paint)
+                else -> { paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f; canvas.drawCircle(8f, 8f, 4f, paint) }
+            }
+            canvas.restore()
+        }
     }
 }
