@@ -147,13 +147,33 @@ class NativeAttendanceInstrumentationTest {
                         assertEquals(View.VISIBLE, field.visibility)
                         assertTrue("Field $id must be enabled with $participantStatus participant_status and no GPS", field.isEnabled)
                         assertTrue(field.isFocusableInTouchMode)
+                        // Exercise hardware key input without a concurrently composing software IME.
+                        field.showSoftInputOnFocus = false
+                        activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                            .hideSoftInputFromWindow(field.windowToken, 0)
                         assertTrue(field.requestFocus())
                     }
                     instrumentation.waitForIdleSync()
-                    // Keep real key injection; drain each key before the next instead of batching IME events.
-                    for (character in text) {
+                    // Require each real key to settle with its caret before injecting the next.
+                    for ((index, character) in text.withIndex()) {
                         instrumentation.sendStringSync(character.toString())
-                        instrumentation.waitForIdleSync()
+                        var settled = false
+                        val deadline = android.os.SystemClock.uptimeMillis() + 2_000
+                        while (!settled && android.os.SystemClock.uptimeMillis() < deadline) {
+                            instrumentation.waitForIdleSync()
+                            scenario.onActivity { activity ->
+                                val field = activity.findViewById<EditText>(id)
+                                settled = field.text.toString() == text.take(index + 1) &&
+                                    field.selectionStart == index + 1 && field.selectionEnd == index + 1
+                            }
+                            if (!settled) android.os.SystemClock.sleep(20)
+                        }
+                        scenario.onActivity { activity ->
+                            val field = activity.findViewById<EditText>(id)
+                            assertEquals("Injected key $index, cursor ${field.selectionStart}/${field.selectionEnd}",
+                                text.take(index + 1), field.text.toString())
+                            assertTrue("Injected key $index did not settle at the end", settled)
+                        }
                     }
                     instrumentation.waitForIdleSync()
                     scenario.onActivity { activity ->
