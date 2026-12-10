@@ -198,6 +198,12 @@ Run `48492684519`, source `31f7042`:
 - Full gate `48615036862` at `65f7266` predates the test corrections; do not conflate it with final source `350332c`.
 - Bounded independent fix review `deleg_72647ba2` accepted the retained-operation correction: no new security/logic finding in scope, worker captures application context/operation only, recreation does not dispatch again, SSO consent and generation/cleanup guards remain. Parent GREEN is the downloaded 7-test report above, not the static review itself.
 
+## Combined source 350332c — one remaining input regression
+
+- Parent downloaded full run `48615963793`, exact `350332c`: **185JVMtests/0failures/0errors/0skipped**, **147native tests/1failure/0errors/0skipped**. Both corrected MainActivitySmokeTest cases pass; scoped logout rotation/navigation also pass. Remaining failure is `officialIsoProfileWithOptionalParticipantStatusAllowsTypingBeforeGps`: key order `fxture`-prefix comparison, actual `fxiture` vs expected `fixture`. No release/signature gate passed in this run.
+- Earlier full `48615036862` at `65f7266`: **185JVM/0failures**, **147native/2failures**, both old Home fixtures; editor test happened to pass before its first harness correction. Input behavior is intermittent, not a proven production typing defect or proven fix.
+- `04bdfe4` changes only instrumentation input: suppress the concurrent software IME for hardware-key injection, require exact text/caret progress after each injected key with a bounded diagnostic wait. Full text/no-GPS-submit assertions remain; no production field behavior or setText bypass changed. Focused actual emulator run pending; no success inferred.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
