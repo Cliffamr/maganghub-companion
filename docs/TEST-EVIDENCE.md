@@ -134,6 +134,15 @@ Run `48492684519`, source `31f7042`:
 - Published private prerelease `v0.4.0-test`: https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.4.0-test . Fresh readback: `isDraft=false`, `isPrerelease=true`, tag ref exactly `ba1dd82977572b7f4f6a2b8d23fc193619b68613`.
 - All four assets downloaded again and byte-compared against local deliverables: APK, SHA256SUMS, STATUS-UJI.txt and RELEASE-NOTES.md match. Published APK4271164bytes/SHA256 `fff6b2e18b7c63a53785868e22c42864ba680f4b93e4772020515ff62cda1884`. Installation/data-loss warning is included in both published status and release notes. Previous0.1/0.2/0.3 prereleases remain listed.
 
+## Scheduled-holiday reference — source revision after 0.4
+
+- New user reference: selected13December2026 displays `Hari Libur`, `Hari libur: Jadwal libur posisi (Minggu)`, `Sumber: Jadwal libur posisi`, `Pengisian: Kehadiran dan laporan harian tidak perlu diisi.` Inline detail has no editor, GPS or submit action. First-party `DMQt-WWd.js` independently confirms scheduled-weekday wording and separation from official holidays.
+- RED `48568526876`, source `c881ec5`: downloaded API35 emulator XML **5tests,3expected failures,0errors,0skipped**, each missing holiday reference fields. Tests for unscheduled Sundays and stale sessions already pass. No account/API/GPS/submission used.
+- Minimal source fix `832e09d` selects holiday cells inline, refreshes selected state, renders scheduled weekday/source/pengisian, removes report CTA for holidays. Ordinary empty-day navigation remains unchanged. Official holiday dates use generic verified-source wording because current snapshot stores dates, not holiday names/scope/justification; no national-holiday label invented.
+- GREEN `48569841154`, source `832e09d`: emulator **7tests,0failures,0errors,0skipped** (five holiday cases plus official-period and empty-day navigation). Python10 safety tests pass. Initial screenshot captured before scrolling settled; not used as proof of the full detail card.
+- Final screenshot/test capture `48571124395`, source `5383a5f`: downloaded emulator XML **7tests,0failures,0errors,0skipped**. Actual `scheduled-holiday-reference.png` inspected: complete selected13December detail, weekday/source/pengisian all visible without clipping. Fixture only, not live-account evidence. Pixel identity not claimed.
+- Changes pushed to main. No new APK release built/published; `v0.4.0-test` remains the prior exact tested artifact and does not contain this change. Full product CI is required before a new release.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
