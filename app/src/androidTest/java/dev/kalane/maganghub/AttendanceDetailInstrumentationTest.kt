@@ -15,6 +15,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
+import java.io.File
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -57,17 +59,18 @@ class AttendanceDetailInstrumentationTest {
         sessionVersion = 1L
     )
 
-    private fun withSnapshot(snapshot: AttendanceSnapshot, assertion: (AttendanceActivity) -> Unit) {
+    private fun withSnapshot(snapshot: AttendanceSnapshot, screenshot: String? = null, assertion: (AttendanceActivity) -> Unit) {
         ActivityScenario.launch(AttendanceActivity::class.java).use { scenario ->
             instrumentation.waitForIdleSync()
             scenario.onActivity { it.renderSnapshot(snapshot) }
             instrumentation.waitForIdleSync()
             scenario.onActivity { assertion(it) }
+            if (screenshot != null) saveScreenshot(screenshot)
         }
     }
 
     @Test fun submittedHeaderMatchesReferenceDateWithoutAddReportWording() {
-        withSnapshot(submitted()) { activity ->
+        withSnapshot(submitted(), "native-attendance-detail.png") { activity ->
             assertEquals("10 Desember 2026", activity.findViewById<TextView>(AttendanceActivity.ID_TITLE).text.toString())
         }
     }
@@ -139,7 +142,7 @@ class AttendanceDetailInstrumentationTest {
     @Test fun editableHeadingReflectsRealPermissionAndProviderWithoutRequestingGps() {
         // Observe permissions only. Revoking a runtime grant can kill the instrumentation process.
         val editable = AttendanceSnapshot("2026-12-10", JSONObject().put("user_type", "peserta"), null, null, null, false, true, "", 1L)
-        withSnapshot(editable) { activity ->
+        withSnapshot(editable, "editable-location-state.png") { activity ->
             val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
             val providerEnabled = context.getSystemService(LocationManager::class.java).isProviderEnabled(LocationManager.GPS_PROVIDER)
@@ -155,6 +158,25 @@ class AttendanceDetailInstrumentationTest {
             assertFalse(activity.findViewById<View>(AttendanceActivity.ID_SUBMIT).isEnabled)
             assertFalse(SessionVault(context).hasSession())
         }
+    }
+
+    private fun saveScreenshot(name: String) {
+        instrumentation.waitForIdleSync()
+        val file = File(context.getExternalFilesDir(null), name)
+        file.parentFile?.mkdirs()
+        assertTrue("Native screenshot capture failed: $name", UiDevice.getInstance(instrumentation).takeScreenshot(file))
+        assertTrue(file.isFile && file.length() > 0L)
+        // CI collects Download, including on devices that restrict app-specific storage access.
+        instrumentation.uiAutomation.executeShellCommand("mkdir -p /sdcard/Download").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
+        instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/Download/$name").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
+        val size = instrumentation.uiAutomation.executeShellCommand("stat -c %s /sdcard/Download/$name").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes().toString(Charsets.UTF_8).trim().toLongOrNull()
+        }
+        assertTrue("CI screenshot is missing: $name", size != null && size > 0L)
     }
 
     private fun renderedViews(root: View): List<View> {

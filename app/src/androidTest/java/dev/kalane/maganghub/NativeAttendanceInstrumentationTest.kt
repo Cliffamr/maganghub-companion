@@ -162,7 +162,13 @@ class NativeAttendanceInstrumentationTest {
                     assertTrue(confirmation.isEnabled)
                     confirmation.isChecked = true
                     assertEquals(0, activity.findViewById<Spinner>(AttendanceActivity.ID_STATUS).selectedItemPosition)
-                    assertNotNull(findText(activity.window.decorView, "Akses lokasi belum diizinkan"))
+                    val expectedLocation = AttendanceLocationPolicy.heading(
+                        context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED,
+                        context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED,
+                        false, context.getSystemService(android.location.LocationManager::class.java).isProviderEnabled(android.location.LocationManager.GPS_PROVIDER),
+                        false, null, android.os.SystemClock.elapsedRealtime()
+                    )
+                    assertNotNull("Location label must reflect actual permission/provider state", findText(activity.window.decorView, expectedLocation))
                     val input = AttendanceInput(
                         status = "PRESENT",
                         activity = activity.findViewById<EditText>(AttendanceActivity.ID_ACTIVITY).text.toString(),

@@ -3,16 +3,21 @@ package dev.kalane.maganghub
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
@@ -60,6 +65,9 @@ class AttendanceActivity : Activity() {
     private lateinit var stateView: TextView
     private lateinit var errorView: TextView
     private lateinit var locationView: TextView
+    private lateinit var locationHeading: TextView
+    private lateinit var detailContent: LinearLayout
+    private lateinit var detailBadge: TextView
     private lateinit var status: Spinner
     private lateinit var activityText: EditText
     private lateinit var lessonText: EditText
@@ -74,6 +82,13 @@ class AttendanceActivity : Activity() {
     private var locationRequest = 0
     private var locationTimeout: Runnable? = null
     private var locationCancellation: android.os.CancellationSignal? = null
+    private var locationRequesting = false
+    private var locationExpiry: Runnable? = null
+    private var locationMessage: String? = null
+    private var permissionRequested = false
+    private val providerChanges = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) = refreshLocationState()
+    }
     private var uncertainSubmission = false
     private var loading = false
     private var submitting = false
@@ -88,6 +103,7 @@ class AttendanceActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         locationManager = getSystemService(LocationManager::class.java)
+        permissionRequested = getPreferences(MODE_PRIVATE).getBoolean("location.requested", false)
         buildUi()
         restoreInput(savedInstanceState)
         loadSnapshot()
@@ -95,7 +111,18 @@ class AttendanceActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        val filter = IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION)
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(providerChanges, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(providerChanges, filter)
+        refreshLocationState()
         if (!loading && snapshot == null && SessionVault(this).hasSession()) loadSnapshot()
+    }
+
+    override fun onPause() {
+        unregisterReceiver(providerChanges)
+        cancelLocation()
+        refreshLocationState()
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -112,6 +139,7 @@ class AttendanceActivity : Activity() {
     override fun onDestroy() {
         alive = false
         cancelLocation()
+        clearLocationFix()
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -130,8 +158,19 @@ class AttendanceActivity : Activity() {
         body.addView(card, LinearLayout.LayoutParams(-1, -2))
 
         title = NativeUi.text(this, "Tambah laporan · Memuat…", 20, NativeUi.INK, true).apply { id = ID_TITLE }
-        card.addView(title)
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        detailBadge = NativeUi.text(this, "", 11, NativeUi.BLUE, true).apply {
+            visibility = View.GONE
+            maxWidth = NativeUi.dp(this@AttendanceActivity, 160)
+            gravity = Gravity.CENTER
+            setPadding(NativeUi.dp(this@AttendanceActivity, 9), NativeUi.dp(this@AttendanceActivity, 6), NativeUi.dp(this@AttendanceActivity, 9), NativeUi.dp(this@AttendanceActivity, 6))
+        }
+        header.addView(detailBadge, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = NativeUi.dp(this@AttendanceActivity, 8) })
+        card.addView(header)
         card.addView(View(this).apply { setBackgroundColor(NativeUi.BORDER) }, LinearLayout.LayoutParams(-1, NativeUi.dp(this@AttendanceActivity, 1)).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 14); bottomMargin = NativeUi.dp(this@AttendanceActivity, 14) })
+        detailContent = NativeUi.column(this).apply { visibility = View.GONE }
+        card.addView(detailContent, LinearLayout.LayoutParams(-1, -2))
 
         stateView = NativeUi.text(this, "Memuat data akun…", 14, NativeUi.MUTED).apply { id = ID_STATE }
         card.addView(stateView)
@@ -200,9 +239,11 @@ class AttendanceActivity : Activity() {
         gatedViews += actions
         card.addView(actions)
         setFormVisible(false)
-        card.addView(NativeUi.text(this, "Pendamping tidak resmi. Jadwal otomatis hanya berlaku setelah persetujuan per tanggal.", 12, NativeUi.MUTED).apply {
+        val footer = NativeUi.text(this, "Pendamping tidak resmi. Jadwal otomatis hanya berlaku setelah persetujuan per tanggal.", 12, NativeUi.MUTED).apply {
             setPadding(0, NativeUi.dp(this@AttendanceActivity, 18), 0, 0)
-        })
+        }
+        gatedViews += footer
+        card.addView(footer)
         setContentView(scroll)
     }
 
@@ -215,7 +256,8 @@ class AttendanceActivity : Activity() {
         gatedViews += notice
         val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         heading.addView(NativeUi.icon(this, "location", Color.rgb(180, 75, 11), 22))
-        heading.addView(NativeUi.text(this, "Akses lokasi belum diizinkan", 16, Color.rgb(180, 75, 11), true).apply { setPadding(NativeUi.dp(this@AttendanceActivity, 10), 0, 0, 0) })
+        locationHeading = NativeUi.text(this, "", 16, Color.rgb(180, 75, 11), true).apply { setPadding(NativeUi.dp(this@AttendanceActivity, 10), 0, 0, 0) }
+        heading.addView(locationHeading)
         notice.addView(heading)
         locationView = NativeUi.text(this, "GPS diperlukan untuk kehadiran. Lokasi hanya dipakai untuk pengiriman laporan manual.", 14, NativeUi.INK).apply { setPadding(NativeUi.dp(this@AttendanceActivity, 32), NativeUi.dp(this@AttendanceActivity, 4), 0, 0) }
         notice.addView(locationView)
@@ -312,6 +354,13 @@ class AttendanceActivity : Activity() {
         loading = false
         snapshot = result
         loadedSessionVersion = result.sessionVersion
+        if (!result.editable && !isRevision(result) && (result.attendance != null || result.log != null)) {
+            showDetail(result)
+            return
+        }
+        detailContent.visibility = View.GONE
+        detailBadge.visibility = View.GONE
+        title.textSize = 20f
         title.text = "Tambah laporan · ${displayDate(result.date)}"
         findViewById<View>(ID_LOGIN).visibility = View.GONE
         setFormVisible(true)
@@ -347,6 +396,53 @@ class AttendanceActivity : Activity() {
         locationButton.isEnabled = result.editable && !result.surveyBlocked && !statusLocked
         locationButton.alpha = if (locationButton.isEnabled) 1f else 0.5f
         updateFieldVisibility()
+        refreshLocationState()
+    }
+
+    private fun showDetail(value: AttendanceSnapshot) {
+        cancelLocation()
+        clearLocationFix()
+        setFormVisible(false)
+        stateView.visibility = View.GONE
+        errorView.visibility = View.GONE
+        findViewById<View>(ID_LOGIN).visibility = View.GONE
+        title.text = displayDate(value.date)
+        title.textSize = 18f
+        val reportStatus = AttendancePresentation.status(
+            value.attendance?.optString("status").orEmpty(),
+            value.attendance?.optString("approval_status").orEmpty(),
+            value.log?.optString("state").orEmpty()
+        )
+        detailBadge.text = if (reportStatus.key == "rejected") "Ditolak" else reportStatus.label
+        detailBadge.setTextColor(reportStatus.color)
+        detailBadge.background = NativeUi.background((reportStatus.color and 0x00FFFFFF) or 0x12000000, 30, this)
+        detailBadge.visibility = if (reportStatus.key == "empty") View.GONE else View.VISIBLE
+        detailContent.removeAllViews()
+        val attendance = when (value.attendance?.optString("status")) {
+            "PRESENT" -> "Hadir"
+            "ON_LEAVE" -> "Izin"
+            "ABSENT" -> "Tidak Hadir"
+            "DAYOFF" -> "Hari Libur"
+            else -> "Belum tersedia"
+        }
+        val fields = mutableListOf(
+            "Kehadiran" to attendance,
+            "Uraian Aktivitas" to value.log?.optString("activity_log").orEmpty(),
+            "Pembelajaran yang Diperoleh" to value.log?.optString("lesson_learned").orEmpty(),
+            "Kendala yang Dialami" to value.log?.optString("obstacles").orEmpty()
+        )
+        value.attendance?.optString("leave_reason")?.takeIf { it.isNotBlank() }?.let { fields += "Alasan Izin" to it }
+        fields.forEachIndexed { index, (heading, content) ->
+            if (index > 0) detailContent.addView(View(this).apply { setBackgroundColor(NativeUi.BORDER) }, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 1)).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 16); bottomMargin = NativeUi.dp(this@AttendanceActivity, 16) })
+            detailContent.addView(NativeUi.text(this, heading, 14, NativeUi.MUTED, true), LinearLayout.LayoutParams(-1, -2))
+            detailContent.addView(NativeUi.text(this, content.ifBlank { "—" }, 16).apply {
+                setPadding(0, NativeUi.dp(this@AttendanceActivity, 8), 0, 0)
+                setTextIsSelectable(true)
+                maxLines = Int.MAX_VALUE
+                ellipsize = null
+            }, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        detailContent.visibility = View.VISIBLE
         updateSubmitState()
     }
 
@@ -383,7 +479,7 @@ class AttendanceActivity : Activity() {
     }
 
     private fun updateFieldVisibility() {
-        if (snapshot == null) { fieldGroups.values.flatten().forEach { it.visibility = View.GONE }; return }
+        if (snapshot == null || detailContent.visibility == View.VISIBLE) { fieldGroups.values.flatten().forEach { it.visibility = View.GONE }; return }
         val present = statusCode() == "PRESENT"
         val leave = statusCode() == "ON_LEAVE"
         activityText.visibility = if (present) View.VISIBLE else View.GONE
@@ -425,7 +521,7 @@ class AttendanceActivity : Activity() {
             else -> true
         }
         val locationReady = statusLocked || code != "PRESENT" || validFix(locationFix)
-        val can = current != null && current.editable && !current.surveyBlocked && !loading && !submitting && !uncertainSubmission && textReady && locationReady && confirmation.isChecked
+        val can = current != null && current.editable && detailContent.visibility != View.VISIBLE && !current.surveyBlocked && !loading && !submitting && !uncertainSubmission && textReady && locationReady && confirmation.isChecked
         submitButton.isEnabled = can
         submitButton.alpha = if (can) 1f else 0.52f
     }
@@ -444,6 +540,8 @@ class AttendanceActivity : Activity() {
 
     private fun reviewBeforeSubmit() {
         val current = snapshot ?: return
+        refreshLocationState()
+        if (!statusLocked && statusCode() == "PRESENT" && !validFix(locationFix)) return
         val value = input()
         val errors = try {
             AttendancePolicy.errors(current, value, SystemClock.elapsedRealtime())
@@ -480,6 +578,12 @@ class AttendanceActivity : Activity() {
 
     private fun submit(value: AttendanceInput, current: AttendanceSnapshot) {
         if (submitting || !alive) return
+        refreshLocationState()
+        if (!statusLocked && value.status == "PRESENT" && (!validFix(locationFix) || value.locationElapsedMs != locationFix?.elapsedMs)) {
+            errorView.text = "Lokasi GPS tidak lagi siap. Ambil lokasi baru lalu tinjau kembali laporan."
+            errorView.visibility = View.VISIBLE
+            return
+        }
         submitting = true
         submitButton.isEnabled = false
         submitButton.text = "Mengirim…"
@@ -501,6 +605,7 @@ class AttendanceActivity : Activity() {
         submitButton.text = "Simpan dan Kirim"
         when {
             result.confirmed -> {
+                snapshot = snapshot?.copy(editable = false)
                 stateView.text = result.message.ifBlank { "Laporan berhasil dikirim dan diverifikasi." }
                 stateView.setTextColor(NativeUi.GREEN)
                 setFormEnabled(false)
@@ -532,7 +637,20 @@ class AttendanceActivity : Activity() {
     }
 
     private fun requestLocationWithConsent() {
-        if (!alive) return
+        if (!alive || snapshot?.editable != true || snapshot?.surveyBlocked == true || statusLocked) return
+        refreshLocationState()
+        val settings = when {
+            permanentlyDenied() -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+            preciseGranted() && !gpsEnabled() -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            else -> null
+        }
+        if (settings != null) {
+            try { startActivity(settings) }
+            catch (_: android.content.ActivityNotFoundException) {
+                locationView.text = "Buka Pengaturan perangkat untuk mengaktifkan izin lokasi presisi dan GPS."
+            }
+            return
+        }
         AlertDialog.Builder(this)
             .setTitle("Izinkan lokasi GPS?")
             .setMessage("Lokasi GPS asli diperlukan untuk kehadiran. Companion tidak membuat koordinat dan tidak mengirim laporan tanpa tinjauan serta konfirmasi kamu.")
@@ -542,9 +660,10 @@ class AttendanceActivity : Activity() {
     }
 
     private fun requestLocationPermission() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            startLocationFix()
-        } else {
+        if (preciseGranted()) startLocationFix()
+        else {
+            permissionRequested = true
+            getPreferences(MODE_PRIVATE).edit().putBoolean("location.requested", true).apply()
             requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQUEST_LOCATION)
         }
     }
@@ -552,100 +671,144 @@ class AttendanceActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_LOCATION || !alive) return
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startLocationFix()
+        permissionRequested = true
+        if (AttendanceLocationPolicy.precisePermissionGranted(permissions, grantResults) && preciseGranted()) startLocationFix()
         else {
-            locationView.text = "Akses lokasi belum diizinkan. Aktifkan izin lokasi untuk mengambil GPS asli."
-            locationView.setTextColor(NativeUi.DANGER)
+            cancelLocation()
+            clearLocationFix()
+            refreshLocationState()
         }
     }
 
-    private fun startLocationFix() {
-        if (!alive) return
-        cancelLocation()
-        locationFix = null
-        if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-            locationView.text = "GPS perangkat belum aktif. Aktifkan GPS lalu coba lagi."
-            locationView.setTextColor(NativeUi.DANGER)
-            return
+    private fun preciseGranted(): Boolean = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun gpsEnabled(): Boolean = try { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }
+        catch (_: RuntimeException) { false }
+
+    private fun permanentlyDenied(): Boolean = !preciseGranted() && permissionRequested &&
+        !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    private fun refreshLocationState() {
+        if (!alive || !::locationHeading.isInitialized) return
+        val fine = preciseGranted()
+        val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val provider = gpsEnabled()
+        if (!fine || !provider) {
+            cancelLocation()
+            clearLocationFix()
+            locationMessage = null
         }
+        val heading = AttendanceLocationPolicy.heading(fine, coarse, permissionRequested, provider,
+            locationRequesting, locationFix?.elapsedMs, SystemClock.elapsedRealtime())
+        locationHeading.text = heading
+        val ready = validFix(locationFix)
+        locationHeading.setTextColor(if (ready) NativeUi.GREEN else NativeUi.MUTED)
+        locationView.text = when {
+            !fine && coarse -> "Izin perkiraan belum cukup. Aktifkan lokasi presisi untuk pengiriman kehadiran."
+            !fine && permanentlyDenied() -> "Izin lokasi ditolak. Buka Pengaturan aplikasi untuk mengaktifkan lokasi presisi."
+            !fine -> "Lokasi presisi diperlukan hanya untuk pengiriman laporan manual."
+            !provider -> "Aktifkan GPS di Pengaturan lokasi perangkat lalu ambil lokasi baru."
+            locationRequesting -> locationMessage ?: "Menunggu GPS perangkat; laporan tidak dikirim otomatis."
+            ready -> "Lokasi GPS asli tersedia dan masih segar."
+            heading == "Lokasi GPS kedaluwarsa" -> "Lokasi lebih dari 60 detik. Ambil lokasi baru sebelum mengirim."
+            else -> locationMessage ?: "Belum ada lokasi GPS segar. Tambahkan lokasi saat siap mengirim."
+        }
+        locationView.setTextColor(if (ready) NativeUi.GREEN else NativeUi.INK)
+        locationButton.text = when {
+            permanentlyDenied() -> "Buka Pengaturan aplikasi"
+            fine && !provider -> "Buka Pengaturan lokasi"
+            else -> "Tambahkan lokasi"
+        }
+        locationButton.isEnabled = snapshot?.editable == true && snapshot?.surveyBlocked != true && !statusLocked && !submitting && !locationRequesting
+        locationButton.alpha = if (locationButton.isEnabled) 1f else 0.5f
+        updateSubmitState()
+    }
+
+    private fun startLocationFix() {
+        if (!alive || snapshot?.editable != true || snapshot?.surveyBlocked == true || statusLocked) return
+        cancelLocation()
+        clearLocationFix()
+        locationMessage = null
+        if (!preciseGranted() || !gpsEnabled()) { refreshLocationState(); return }
         val requestId = ++locationRequest
-        locationView.text = "Mencari lokasi GPS asli…"
-        locationView.setTextColor(NativeUi.MUTED)
-        locationButton.isEnabled = false
+        locationRequesting = true
+        refreshLocationState()
         val accept = java.util.function.Consumer<Location?> { location ->
             if (location != null) acceptLocation(location, requestId)
+            else if (alive && requestId == locationRequest) {
+                cancelLocation()
+                locationMessage = "GPS belum memberikan lokasi. Coba lagi di tempat terbuka."
+                refreshLocationState()
+            }
         }
         try {
+            val timeout = Runnable {
+                if (alive && requestId == locationRequest) {
+                    cancelLocation()
+                    locationMessage = "Pencarian GPS melewati batas waktu. Coba lagi di tempat terbuka."
+                    refreshLocationState()
+                }
+            }
+            locationTimeout = timeout
+            main.postDelayed(timeout, LOCATION_TIMEOUT_MS)
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 locationCancellation = android.os.CancellationSignal()
-                locationManager.getCurrentLocation(
-                    LocationManager.GPS_PROVIDER,
-                    locationCancellation,
-                    Executor { runnable -> main.post(runnable) },
-                    accept
-                )
+                locationManager.getCurrentLocation(LocationManager.GPS_PROVIDER, locationCancellation,
+                    Executor { runnable -> main.post(runnable) }, accept)
             } else {
                 val listener = object : LocationListener {
-                    override fun onLocationChanged(location: Location) {
-                        acceptLocation(location, requestId)
-                    }
-                    override fun onProviderEnabled(provider: String) = Unit
-                    override fun onProviderDisabled(provider: String) = Unit
+                    override fun onLocationChanged(location: Location) { acceptLocation(location, requestId) }
+                    override fun onProviderEnabled(provider: String) { refreshLocationState() }
+                    override fun onProviderDisabled(provider: String) { refreshLocationState() }
                     @Deprecated("Legacy API callback")
                     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
                 }
                 locationListener = listener
                 locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, listener, Looper.getMainLooper())
             }
-            val timeout = Runnable {
-                if (requestId == locationRequest && locationFix == null) {
-                    cancelLocation()
-                    locationView.text = "Lokasi GPS belum tersedia. Coba lagi di tempat terbuka."
-                    locationView.setTextColor(NativeUi.DANGER)
-                    locationButton.isEnabled = true
-                }
-            }
-            locationTimeout = timeout
-            main.postDelayed(timeout, LOCATION_TIMEOUT_MS)
         } catch (_: SecurityException) {
             cancelLocation()
-            locationView.text = "Akses lokasi belum diizinkan."
-            locationView.setTextColor(NativeUi.DANGER)
-            locationButton.isEnabled = true
+            locationMessage = "Izin lokasi berubah. Periksa izin lokasi presisi lalu coba lagi."
+            refreshLocationState()
         } catch (_: RuntimeException) {
             cancelLocation()
-            locationView.text = "GPS tidak dapat digunakan pada perangkat ini."
-            locationView.setTextColor(NativeUi.DANGER)
-            locationButton.isEnabled = true
+            locationMessage = "Permintaan GPS tidak dapat diselesaikan. Periksa Pengaturan lokasi lalu coba lagi."
+            refreshLocationState()
         }
     }
 
     private fun acceptLocation(location: Location, requestId: Int) {
         if (!alive || requestId != locationRequest) return
+        if (!preciseGranted() || !gpsEnabled()) { refreshLocationState(); return }
         val now = SystemClock.elapsedRealtime()
         val locationElapsed = TimeUnit.NANOSECONDS.toMillis(location.elapsedRealtimeNanos)
-        val age = now - locationElapsed
         val mock = location.isFromMockProvider || (android.os.Build.VERSION.SDK_INT >= 31 && location.isMock)
-        if (mock || !location.hasAccuracy() || !location.latitude.isFinite() || !location.longitude.isFinite() || location.latitude !in -90.0..90.0 || location.longitude !in -180.0..180.0 || locationElapsed <= 0L || age !in 0L..60_000L) {
-            locationView.text = "Lokasi GPS tidak memenuhi syarat kesegaran atau keaslian."
-            locationView.setTextColor(NativeUi.DANGER)
+        if (!AttendanceLocationPolicy.validFix(location.latitude, location.longitude, location.hasAccuracy(), mock, locationElapsed, now)) {
+            locationMessage = "Lokasi GPS tidak memenuhi syarat kesegaran atau keaslian. Menunggu lokasi baru."
+            refreshLocationState()
             return
         }
         locationFix = GpsFix(location.latitude, location.longitude, locationElapsed)
         cancelLocation()
-        locationView.text = "Lokasi GPS asli tersedia dan masih segar."
-        locationView.setTextColor(NativeUi.GREEN)
-        locationButton.isEnabled = true
-        updateSubmitState()
+        locationMessage = null
+        val expiry = Runnable { refreshLocationState() }
+        locationExpiry = expiry
+        main.postDelayed(expiry, 60_001L - (now - locationElapsed))
+        refreshLocationState()
     }
 
-    private fun validFix(fix: GpsFix?): Boolean {
-        if (fix == null) return false
-        val age = SystemClock.elapsedRealtime() - fix.elapsedMs
-        return age in 0L..60_000L && fix.latitude.isFinite() && fix.longitude.isFinite()
+    private fun validFix(fix: GpsFix?): Boolean = fix != null && preciseGranted() && gpsEnabled() &&
+        AttendanceLocationPolicy.validFix(fix.latitude, fix.longitude, true, false, fix.elapsedMs, SystemClock.elapsedRealtime())
+
+    private fun clearLocationFix() {
+        locationExpiry?.let { main.removeCallbacks(it) }
+        locationExpiry = null
+        locationFix = null
     }
 
     private fun cancelLocation() {
+        locationRequest++
+        locationRequesting = false
         locationTimeout?.let { main.removeCallbacks(it) }
         locationTimeout = null
         locationCancellation?.cancel()
@@ -654,7 +817,6 @@ class AttendanceActivity : Activity() {
             try { locationManager.removeUpdates(it) } catch (_: Exception) { }
         }
         locationListener = null
-        locationRequest++
     }
 
     private fun restoreInput(state: Bundle?) {
