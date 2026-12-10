@@ -32,7 +32,7 @@ Output JSON:
 - `reason`: machine text (schema/date/auth/network/stale/confirmed).
 - `remind`: boolean true only enabled+pending+within window+not snoozed and fresh (maximum age 45min).
 - `alarm`: boolean true only enabled+alarm_enabled+pending+minute 1409..1438+not snoozed and fresh. Deadline 23:59 no new overdue attendance alarm.
-- `cancel_today`: true only current valid complete/off_day; can stop today's notifications/alarm, but periodic worker must remain to reset next day.
+- `cancel_today`: true only current valid complete/off_day; can stop today's notifications/alarm, but periodic worker must remain to reset next day. A successful same-day complete/off_day is terminal for reminder purposes even after45min or a later network failure. The45min freshness limit applies to pending claims; terminal sample must still match date and have nonfuture checked_at. Preserve last successful terminal snapshot until logout/account switch/date changes. Unknown critical safety warning is a distinct Kotlin dispatch path, never Rust `alarm=true`/pending.
 - `alarm_minute`: 1409.
 - `interval_minutes`: 30.
 Invalid trust input returns unknown with no remind/alarm, never panic; Rust CLI stdin/stdout for tests must contain no credentials.

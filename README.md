@@ -1,0 +1,46 @@
+# Magang Pengingat
+
+Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak berafiliasi dengan Kemnaker. Backend/data presensi tetap pada layanan resmi; aplikasi ini tidak melakukan presensi otomatis.
+
+## Perilaku yang dituju
+
+- Notifikasi pengecekan presensi tiap 30 menit dalam rentang jam pilihan.
+- Alarm kritis pukul **23.29** (30 menit sebelum 23.59), menurut zona waktu penempatan yang dipilih pengguna.
+- Pengingat berhenti untuk hari itu setelah API resmi mengonfirmasi sudah presensi atau hari libur/off-day. Pemeriksaan hari berikutnya tetap dijadwalkan.
+- Snooze 10 menit, matikan alarm, buka halaman presensi resmi.
+- Jaringan/error/sesi berakhir/data lama adalah **status tidak diketahui**, bukan belum presensi.
+- Alarm kritis dapat memberi peringatan aman saat status belum dapat diperiksa; bunyi maksimal 60 detik. Ini bukan klaim peserta belum hadir.
+
+## Login dan privasi
+
+Login dilakukan pengguna pada halaman HTTPS SIAPKerja di dalam WebView resmi. Callback SSO tidak diganti. Aplikasi tidak membaca kolom password, memasang JavaScript-native bridge, atau mengirim password ke server.
+
+Setelah login, pengguna memilih apakah sesi resmi boleh disimpan **secara lokal** untuk pemeriksaan read-only. Token/cookie disimpan dengan AES/GCM dan kunci AndroidKeyStore. Tidak ada backend penyimpan sesi, pengiriman telemetry tambahan, data peserta contoh, maupun credential di source/build CI. Backup aplikasi dimatikan.
+
+API resmi yang dipakai untuk pengingat: `GET https://monev-api.maganghub.kemnaker.go.id/api/v1/users/me/home`, ditambah refresh sesi resmi dan profil sendiri bila diperlukan. Aplikasi tidak mengakses daftar peserta/admin. Aksi presensi tetap manual pada situs resmi. Izin lokasi hanya untuk permintaan yang benar-benar dilakukan halaman resmi; tidak ada lokasi palsu.
+
+**Login WebView, refresh sesi background dan aturan layanan pihak ketiga harus diverifikasi dengan akun/perangkat pengguna.** Login yang pernah berhasil pada alat audit bukan bukti login aplikasi ini sudah lolos. Provider dapat mengubah atau menolak integrasi; aplikasi harus gagal aman dan meminta login ulang.
+
+## Izin Android
+
+- **Notifikasi:** diperlukan pada Android 13+.
+- **Alarm & pengingat tepat waktu:** special access untuk jadwal 23.29. Jika ditolak, aplikasi menggunakan fallback dan menjelaskan ketidakpresisiannya.
+- **Lokasi:** hanya bila pengguna membuka tindakan presensi resmi yang meminta lokasi.
+- Tidak meminta akses kontak, SMS, seluruh penyimpanan, overlay atau bypass Jangan Ganggu.
+
+WorkManager dapat ditunda Doze/penghemat baterai; interval 30 menit bukan jaminan tepat detik. Alarm/suara bergantung izin dan pengaturan perangkat. Perangkat mati, force stop, jaringan putus, sesi dicabut dan kebijakan baterai produsen bisa mencegah pengingat. Buka aplikasi kembali sesudah force stop; periksa izin dan zona waktu sebelum mengandalkan alarm.
+
+## Build
+
+- JDK 17, Gradle 8.11.1, Android SDK 35/build tools35.0.0.
+- NDK `27.2.12479018`, Rust stable, targets `aarch64-linux-android` dan `x86_64-linux-android`.
+- `cargo test --manifest-path rust-core/Cargo.toml --locked`.
+- Build native `.so` menggunakan linker NDK API26 dengan 16KB page alignment, letakkan di `app/src/main/jniLibs/{arm64-v8a,x86_64}`.
+- `gradle testDebugUnitTest lintDebug assembleDebug connectedDebugAndroidTest`.
+- Workflow `.github/workflows/android.yml` melakukan host Rust checks, build dua ABI, Android test/lint, emulator smoke, APK signature dan alignment check. Selalu baca hasil run sebenarnya, bukan README ini.
+
+`ACCEPTANCE.md` berisi batas dan matriks bukti. File ini menyatakan sasaran/kontrak, **bukan laporan bahwa semua sudah teruji**.
+
+## Distribusi
+
+APK debug untuk sideload/pengujian, bukan release Play Store. Jangan mengunggah ke Play sebelum aturan provider, penandatanganan release, kebijakan exact alarm/foreground service, privasi dan acceptance perangkat terpenuhi. Repo privat tidak boleh berisi password/token atau screenshot data akun.

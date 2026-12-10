@@ -1,0 +1,15 @@
+[package]
+name = "maganghub_core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "maganghub-core"
+path = "src/bin/maganghub_core.rs"
+
+[dependencies]
+jni = "0.21.1"
+serde_json = "1.0.128"

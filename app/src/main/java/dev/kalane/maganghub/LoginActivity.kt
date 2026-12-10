@@ -1,0 +1,256 @@
+package dev.kalane.maganghub
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Bundle
+import android.view.View
+import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.json.JSONTokener
+
+internal object AuthTokenCodec {
+    fun decodeEvaluateJavascriptResult(raw: String?): String? {
+        if (raw == null || raw.length > 32_768) return null
+        return try { JSONTokener(raw).nextValue() as? String } catch (_: Exception) { null }
+    }
+}
+
+class LoginActivity : Activity() {
+    private lateinit var webView: WebView
+    private var geoCallback: GeolocationPermissions.Callback? = null
+    private var geoOrigin: String? = null
+    private var targetPath: String = "/dashboard"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WebView.setWebContentsDebuggingEnabled(false)
+        targetPath = safeTarget(intent.getStringExtra(EXTRA_TARGET))
+        webView = WebView(this)
+        configureWebView(webView)
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 16, 24, 8)
+        }
+        header.addView(TextView(this).apply {
+            text = "Situs resmi SIAPKerja"
+        })
+        header.addView(Button(this).apply {
+            text = "Simpan sesi resmi di perangkat"
+            setOnClickListener { promptSessionConsent() }
+        })
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(header, LinearLayout.LayoutParams(-1, -2))
+            addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        setContentView(layout)
+        webView.loadUrl(if (SessionVault(this).hasSession()) OFFICIAL_SITE + targetPath else OFFICIAL_SITE)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "DEPRECATION")
+    private fun configureWebView(view: WebView) {
+        view.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            saveFormData = false
+            savePassword = false
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) safeBrowsingEnabled = true
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        view.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                handleNavigation(request.url.toString())
+
+            @Suppress("DEPRECATION")
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = handleNavigation(url)
+
+            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                handler.cancel()
+            }
+        }
+        view.webChromeClient = object : WebChromeClient() {
+            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                val current = webView.url
+                if (!isExactOfficialOrigin(origin, current) || !isOfficialAttendancePage(current)) {
+                    callback.invoke(origin, false, false)
+                    return
+                }
+                geoCallback?.invoke(geoOrigin.orEmpty(), false, false)
+                geoOrigin = origin
+                geoCallback = callback
+                AlertDialog.Builder(this@LoginActivity)
+                    .setTitle("Izin lokasi resmi")
+                    .setMessage("Situs resmi meminta lokasi untuk proses manual. Companion tidak mengirim absensi otomatis.")
+                    .setNegativeButton("Tolak") { _, _ -> finishGeo(false) }
+                    .setPositiveButton("Izinkan") { _, _ -> requestGeoPermissions() }
+                    .setOnCancelListener { finishGeo(false) }
+                    .show()
+            }
+        }
+    }
+
+    private fun handleNavigation(url: String): Boolean {
+        if (OfficialNavigationPolicy.isAllowed(url)) return false
+        OfficialNavigationPolicy.upgradeOfficialHttp(url)?.let {
+            webView.loadUrl(it)
+            return true
+        }
+        if (OfficialNavigationPolicy.isExternalTelephoneOrMail(url)) {
+            AlertDialog.Builder(this)
+                .setTitle("Buka aplikasi eksternal?")
+                .setMessage("Tautan resmi meminta aplikasi telepon atau email.")
+                .setNegativeButton("Batal", null)
+                .setPositiveButton("Buka") { _, _ ->
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) { }
+                }
+                .show()
+        }
+        return true
+    }
+
+    private fun isOfficialAttendancePage(url: String?): Boolean {
+        val uri = try { Uri.parse(url ?: return false) } catch (_: Exception) { return false }
+        return OfficialNavigationPolicy.isAllowed(url) &&
+            uri.host?.lowercase() == OFFICIAL_HOST &&
+            uri.path == "/dashboard/riwayat"
+    }
+
+    private fun isSessionPage(url: String?): Boolean = isDashboard(url) || isOfficialAttendancePage(url)
+
+    private fun promptSessionConsent() {
+        val current = webView.url
+        if (!isSessionPage(current)) {
+            Notifications(this).showStatus("Buka dashboard resmi sebelum menyimpan sesi.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Simpan sesi resmi di perangkat?")
+            .setMessage("Simpan token sesi resmi terenkripsi di perangkat untuk pemeriksaan latar. Password dan cookie tidak dibaca atau disimpan. Token-only memerlukan login ulang saat kedaluwarsa.")
+            .setNegativeButton("Jangan simpan", null)
+            .setPositiveButton("Simpan sesi") { _, _ -> captureSession(current) }
+            .setOnCancelListener { }
+            .show()
+    }
+
+    private fun captureSession(consentedUrl: String) {
+        val consentedOrigin = officialOrigin(consentedUrl) ?: return
+        if (!isSessionPage(consentedUrl)) return
+        // Return the storage value directly; evaluateJavascript already JSON-encodes its callback once.
+        webView.evaluateJavascript("sessionStorage.getItem('monev_access_token')") { raw ->
+            val callbackUrl = webView.url
+            if (!isSessionPage(callbackUrl) || officialOrigin(callbackUrl) != consentedOrigin ||
+                !OfficialNavigationPolicy.isAllowed(callbackUrl)
+            ) {
+                Notifications(this).showStatus("Halaman resmi berubah; sesi tidak disimpan.")
+                return@evaluateJavascript
+            }
+            val token = AuthTokenCodec.decodeEvaluateJavascriptResult(raw)
+            if (!CredentialPolicy.validToken(token)) {
+                Notifications(this).showStatus("Sesi resmi tidak ditemukan; login tetap berada di WebView.")
+                return@evaluateJavascript
+            }
+            try {
+                synchronized(SessionVault.SESSION_LOCK) {
+                    SessionVault(this).save(token!!, "")
+                    val state = AppState(this)
+                    state.bumpSessionVersion()
+                    state.clearStatus()
+                    state.lastMessage = "Sesi resmi tersimpan di perangkat. Token-only memerlukan login ulang saat kedaluwarsa."
+                }
+                ReminderScheduler(this).checkNow()
+                if (targetPath != "/dashboard") webView.loadUrl(OFFICIAL_SITE + targetPath)
+                setResult(RESULT_OK)
+                if (targetPath == "/dashboard") finish()
+            } catch (_: Exception) {
+                Notifications(this).showStatus("Sesi resmi tidak dapat disimpan secara aman.")
+            }
+        }
+    }
+
+    private fun isDashboard(url: String?): Boolean = OfficialNavigationPolicy.isDashboardUrl(url)
+
+    private fun officialOrigin(url: String?): String? {
+        val uri = try { Uri.parse(url ?: return null) } catch (_: Exception) { return null }
+        if (!OfficialNavigationPolicy.isAllowed(url) || uri.host?.lowercase() != OFFICIAL_HOST) return null
+        return "${uri.scheme?.lowercase()}://${uri.host?.lowercase()}:${uri.port}"
+    }
+
+    private fun isExactOfficialOrigin(first: String?, second: String?): Boolean =
+        officialOrigin(first) != null && officialOrigin(first) == officialOrigin(second)
+
+    private fun requestGeoPermissions() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        ) {
+            finishGeo(true)
+        } else {
+            requestPermissions(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                REQUEST_GEO
+            )
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_GEO) finishGeo(grantResults.any { it == PackageManager.PERMISSION_GRANTED })
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()
+    }
+
+    private fun finishGeo(allowed: Boolean) {
+        geoCallback?.invoke(geoOrigin.orEmpty(), allowed, allowed)
+        geoCallback = null
+        geoOrigin = null
+    }
+
+    override fun onDestroy() {
+        geoCallback?.invoke(geoOrigin.orEmpty(), false, false)
+        geoCallback = null
+        if (::webView.isInitialized) {
+            webView.stopLoading()
+            webView.destroy()
+        }
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val OFFICIAL_SITE = "https://monev.maganghub.kemnaker.go.id"
+        private const val OFFICIAL_HOST = "monev.maganghub.kemnaker.go.id"
+        private const val REQUEST_GEO = 4101
+        const val EXTRA_TARGET = "target"
+    }
+
+    private fun safeTarget(value: String?): String {
+        val candidate = value ?: return "/dashboard"
+        if (!candidate.matches(Regex("/dashboard/[A-Za-z0-9/_-]+")) || candidate.contains("..")) return "/dashboard"
+        return candidate.takeIf { it.length <= 256 } ?: "/dashboard"
+    }
+}

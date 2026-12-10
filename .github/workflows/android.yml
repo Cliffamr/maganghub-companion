@@ -19,7 +19,9 @@ jobs:
       NDK_VERSION: 27.2.12479018
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Source safety checks
+        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -34,7 +36,8 @@ jobs:
         if: inputs.red_ui
         run: |
           mkdir -p /tmp/red-src/main/java/dev/kalane/maganghub /tmp/red-src/androidTest/java/dev/kalane/maganghub
-          cp app/src/main/java/dev/kalane/maganghub/MainActivity.kt /tmp/red-src/main/java/dev/kalane/maganghub/
+          git fetch --depth=1 origin 889de06a0104fcca1364d74116650a61404070f8
+          git show 889de06a0104fcca1364d74116650a61404070f8:app/src/main/java/dev/kalane/maganghub/MainActivity.kt > /tmp/red-src/main/java/dev/kalane/maganghub/MainActivity.kt
           cp app/src/androidTest/java/dev/kalane/maganghub/MainActivitySmokeTest.kt /tmp/red-src/androidTest/java/dev/kalane/maganghub/
           cp -r app/src/main/res /tmp/red-src/main/
           python3 -c 'from pathlib import Path; Path("/tmp/red-src/main/AndroidManifest.xml").write_text("<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"><application android:theme=\"@style/AppTheme\" android:label=\"@string/app_name\"><activity android:name=\".MainActivity\" android:exported=\"true\"><intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter></activity></application></manifest>")'
@@ -81,7 +84,8 @@ jobs:
           profile: pixel_2
           disable-animations: true
           script: |
-            gradle --no-daemon connectedDebugAndroidTest
+            mkdir -p artifacts
+            gradle --no-daemon connectedDebugAndroidTest; result=$?; timeout 10s adb pull /sdcard/Android/data/dev.kalane.maganghub/files/native-home.png artifacts/native-home.png || true; timeout 10s adb logcat -d -s AndroidRuntime > artifacts/android-runtime.log || true; exit $result
       - name: Collect screenshot
         if: always()
         timeout-minutes: 1
