@@ -62,7 +62,10 @@ Run `48492684519`, source `31f7042`:
 - Integrated auto-submit JVM GREEN `48508454040`, source `a67627c`: downloaded XML **43tests,0failures,0errors,0skipped**.
 - Auto-submit full GREEN `48509451106`, source `35dc680`: downloaded emulator XML **30tests,0failures,0errors,0skipped**, build/lint/signature/16KB alignment passed. Screenshot `native-auto-submit.png` retained. This run predates placement-timezone change.
 - Placement timezone RED `48511549063`, source `abda8e9`:46tests,3expected failures for missing PlacementTimePolicy,43prior tests passed. Placement conversion preserves server instant, zone derives only from own internship province/regency; final integration/runtime verification pending.
-- Old read-only review's missing `showBackgroundEducation()` was resolved in `a67627c` by the existing permission flow. Pre-dispatch cancellation uncertainty classification remains under regression correction; do not imply transport began if guard prevented dispatch.
+- Old read-only review's missing `showBackgroundEducation()` was resolved in `a67627c` by the existing permission flow.
+- Native editor contract RED `48515423085`, source `1a86dcb`: two expected failures reproduce ISO internship dates and absent optional participant status locking an otherwise current valid report. First-party `BRLUDiND.js` uses validated date prefixes and optional participant status. This is a confirmed source mismatch, not an authenticated diagnosis of the user's account.
+- Integration run `48517081802`, source `c0a4dae`: **49 tests, 2 failures**; the editor and placement tests pass, new existing-ABSENT and pre-dispatch cancellation uncertainty assertions fail as expected.
+- JVM GREEN `48519057090`, source `49fd9d0`: downloaded nine XML suites total **49 tests, 0 failures, 0 errors, 0 skipped**. Distinct pre-dispatch cancellation is definitely unsent; transport/post-dispatch ambiguity still requires readback. Existing attendance cannot become a duplicate new report. Placement cache invalidation and receipt-time anchors corrected; native runtime verification still pending.
 
 ## Pending evidence
 

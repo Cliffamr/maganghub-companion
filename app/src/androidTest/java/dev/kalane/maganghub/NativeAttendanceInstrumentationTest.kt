@@ -17,6 +17,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -104,6 +105,94 @@ class NativeAttendanceInstrumentationTest {
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("screencap -p /sdcard/Download/native-attendance-bottom.png").use {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+            }
+        }
+    }
+
+    @Test
+    fun officialIsoProfileWithOptionalParticipantStatusAllowsTypingBeforeGps() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val date = "2026-12-10"
+        val fixtureText = mapOf(
+            AttendanceActivity.ID_ACTIVITY to "fixture emulator: menguji form laporan native dengan mengetik uraian aktivitas secara langsung tanpa login, akses api, atau pengiriman presensi.",
+            AttendanceActivity.ID_LESSON to "fixture emulator: mempelajari bahwa periode magang berformat iso tetap mengizinkan pengetikan laporan ketika status peserta tidak tersedia.",
+            AttendanceActivity.ID_OBSTACLES to "fixture emulator: lokasi gps belum tersedia, tetapi ketiga kolom laporan harus tetap dapat diisi tanpa membuka akses pengiriman presensi."
+        )
+        for (participantStatus in listOf("missing", "null")) {
+            // Official-shape fixture only; no authenticated account or provider request.
+            val profile = JSONObject()
+                .put("user_type", "peserta")
+                .put("internship_start_date", "2026-12-01T00:00:00.000Z")
+                .put("internship_end_date", "2026-12-31T00:00:00.000Z")
+                .apply { if (participantStatus == "null") put("participant_status", JSONObject.NULL) }
+            val snapshot = AttendanceSnapshot(
+                date = date,
+                profile = profile,
+                attendance = null,
+                log = null,
+                home = null,
+                surveyBlocked = false,
+                editable = AttendancePolicy.isEditable(profile, date, date, null, null, false, false),
+                blockReason = "",
+                sessionVersion = 1L
+            )
+            assertTrue("ISO period with $participantStatus participant_status must allow editing", snapshot.editable)
+            ActivityScenario.launch(AttendanceActivity::class.java).use { scenario ->
+                instrumentation.waitForIdleSync()
+                scenario.onActivity { activity -> activity.renderSnapshot(snapshot) }
+                for ((id, text) in fixtureText) {
+                    assertTrue("Fixture must satisfy the minimum report length", text.length >= 100)
+                    scenario.onActivity { activity ->
+                        val field = activity.findViewById<EditText>(id)
+                        assertEquals(View.VISIBLE, field.visibility)
+                        assertTrue("Field $id must be enabled with $participantStatus participant_status and no GPS", field.isEnabled)
+                        assertTrue(field.isFocusableInTouchMode)
+                        assertTrue(field.requestFocus())
+                    }
+                    instrumentation.waitForIdleSync()
+                    instrumentation.sendStringSync(text)
+                    instrumentation.waitForIdleSync()
+                    scenario.onActivity { activity ->
+                        assertEquals(text, activity.findViewById<EditText>(id).text.toString())
+                        assertFalse(activity.findViewById<Button>(AttendanceActivity.ID_SUBMIT).isEnabled)
+                    }
+                }
+                scenario.onActivity { activity ->
+                    val confirmation = activity.findViewById<CheckBox>(AttendanceActivity.ID_CONFIRM)
+                    assertTrue(confirmation.isEnabled)
+                    confirmation.isChecked = true
+                    assertEquals(0, activity.findViewById<Spinner>(AttendanceActivity.ID_STATUS).selectedItemPosition)
+                    assertNotNull(findText(activity.window.decorView, "Akses lokasi belum diizinkan"))
+                    val input = AttendanceInput(
+                        status = "PRESENT",
+                        activity = activity.findViewById<EditText>(AttendanceActivity.ID_ACTIVITY).text.toString(),
+                        lesson = activity.findViewById<EditText>(AttendanceActivity.ID_LESSON).text.toString(),
+                        obstacles = activity.findViewById<EditText>(AttendanceActivity.ID_OBSTACLES).text.toString(),
+                        leaveReason = "",
+                        confirmed = confirmation.isChecked
+                    )
+                    assertEquals(
+                        listOf("Lokasi perangkat yang valid dan masih baru diperlukan."),
+                        AttendancePolicy.errors(snapshot, input, 0L)
+                    )
+                    assertFalse("Complete, confirmed text without GPS must not enable submission", activity.findViewById<Button>(AttendanceActivity.ID_SUBMIT).isEnabled)
+                    assertNoWebView(activity.window.decorView)
+                    val content = activity.findViewById<ViewGroup>(android.R.id.content)
+                    (content.getChildAt(0) as android.widget.ScrollView).fullScroll(View.FOCUS_DOWN)
+                }
+                if (participantStatus == "null") {
+                    instrumentation.waitForIdleSync()
+                    val screenshot = "/sdcard/Download/native-attendance-iso-input.png"
+                    for (command in listOf("mkdir -p /sdcard/Download", "rm -f $screenshot", "screencap -p $screenshot")) {
+                        instrumentation.uiAutomation.executeShellCommand(command).use {
+                            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+                        }
+                    }
+                    val size = instrumentation.uiAutomation.executeShellCommand("stat -c %s $screenshot").use {
+                        android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes().toString(Charsets.UTF_8).trim().toLongOrNull()
+                    }
+                    assertTrue("Native input screenshot must be available for CI", size != null && size > 0L)
+                }
             }
         }
     }

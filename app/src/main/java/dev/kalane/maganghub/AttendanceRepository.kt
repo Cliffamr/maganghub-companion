@@ -168,6 +168,10 @@ class AttendanceRepository private constructor(
             val reason = when {
                 surveyBlocked -> "Pengisian dibatasi karena survei akhir program belum selesai."
                 !homeMatches || !consistent -> "Data akun belum dapat diverifikasi dengan waktu server."
+                !editable && log != null && log.optString("state") in setOf("SUBMITTED", "COMPLETED", "REVISION_SUBMITTED", "APPROVED", "REJECTED") ->
+                    "Laporan tanggal ini sudah dikirim. Isi ditampilkan sebagai baca-saja; perubahan hanya tersedia jika diminta revisi."
+                !editable && attendance != null && log == null ->
+                    "Kehadiran tanggal ini sudah tercatat, tetapi laporan belum tersedia. Periksa riwayat resmi sebelum membuat laporan baru."
                 !editable -> "Laporan ini tidak dapat diubah untuk akun atau tanggal tersebut."
                 else -> ""
             }

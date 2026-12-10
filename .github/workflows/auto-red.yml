@@ -1,5 +1,11 @@
 name: Auto-submit missing-feature RED
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      test_classes:
+        description: Fully qualified instrumentation classes, comma-separated
+        type: string
+        default: dev.kalane.maganghub.AutoSubmitUiInstrumentationTest,dev.kalane.maganghub.AutoSubmitRuntimeInstrumentationTest,dev.kalane.maganghub.AutoSubmitStoreInstrumentationTest
 permissions:
   contents: read
 jobs:
@@ -23,6 +29,8 @@ jobs:
       - run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 10
+        env:
+          TEST_CLASSES: ${{ inputs.test_classes }}
         with:
           api-level: 35
           arch: x86_64
@@ -32,7 +40,7 @@ jobs:
           emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.kalane.maganghub.AutoSubmitUiInstrumentationTest,dev.kalane.maganghub.AutoSubmitRuntimeInstrumentationTest,dev.kalane.maganghub.AutoSubmitStoreInstrumentationTest
+          script: gradle --no-daemon connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$TEST_CLASSES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -5,7 +5,7 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
 
-/** No device wall clock or inferred placement timezone enters this calculation. */
+/** Trusted server instant plus a verified supplied zone; never the device wall clock. */
 object ServerClockPolicy {
     fun resolve(raw: String, sampledElapsed: Long, elapsed: Long, sameBoot: Boolean): JSONObject? {
         if (!sameBoot || sampledElapsed < 0 || elapsed < sampledElapsed || elapsed - sampledElapsed > 86_400_000L || raw.length > 4096) return null
