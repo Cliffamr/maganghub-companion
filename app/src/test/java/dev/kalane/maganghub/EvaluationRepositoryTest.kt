@@ -72,7 +72,7 @@ class EvaluationRepositoryTest {
     }
     @Test fun readsAll101ReportsBeforeMatchingAndRejectsIncompleteHistory() {
         val t = Transport().apply {
-            monthly = JSONObject().put("data", JSONArray((1..100).map { JSONObject().put("year_month", "2027-01") })).put("page", 1).put("page_size", 100).put("total", 101).toString()
+            monthly = JSONObject().put("data", JSONArray((1..100).map { JSONObject().put("id", "synthetic-report-$it").put("year_month", "2027-01") })).put("page", 1).put("page_size", 100).put("total", 101).toString()
             second = JSONObject().put("data", JSONArray().put(row())).put("page", 2).put("page_size", 100).put("total", 101).toString()
         }
         assertNotNull(report(load(repository(t)))); assertEquals(listOf("1", "2"), t.requests.filter { it.path == "/monthly-reports" }.map { it.query["page"] })

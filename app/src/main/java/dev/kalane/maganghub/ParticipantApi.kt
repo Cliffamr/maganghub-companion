@@ -19,10 +19,10 @@ internal class ParticipantApi(private val context: Context?, private val transpo
     val profile: JSONObject by lazy {
         val data = read("/users/me").opt("data") as? JSONObject ?: invalid()
         if (data.opt("user_type") != "peserta") throw AttendanceRepositoryException("Fitur ini hanya untuk akun peserta.")
-        string(data, "id").also { if (it.isBlank() || it.length > 256) invalid() }
+        identifier(data.opt("id"))
         data
     }
-    val participantId: String get() = string(profile, "id")
+    val participantId: String get() = identifier(profile.opt("id"))
 
     fun guard() {
         synchronized(SessionVault.SESSION_LOCK) {
@@ -47,6 +47,8 @@ internal class ParticipantApi(private val context: Context?, private val transpo
     /** Read every page or fail closed. Never show a partial result as an empty/complete list. */
     fun list(path: String, query: Map<String, String> = emptyMap()): List<JSONObject> {
         val result = mutableListOf<JSONObject>()
+        val identities = hashSetOf<String>()
+        val records = hashSetOf<String>()
         var totalExpected: Long? = null
         // ponytail: 2,000 records per screen; require a real cursor if the official API exceeds this.
         for (page in 1..20) {
@@ -74,16 +76,41 @@ internal class ParticipantApi(private val context: Context?, private val transpo
             val last = number("last_page") ?: number("total_pages")
             if (last != null && last < page && !(page == 1 && last == 0L && data.length() == 0)) invalid()
             val more = flag("has_more") == true || flag("hasNext") == true || (next ?: 0) > 0 || (last ?: page.toLong()) > page
-            for (index in 0 until data.length()) result += data.opt(index) as? JSONObject ?: invalid()
+            val terminal = ((root.has("next_page") || meta?.has("next_page") == true) && (next == null || next == 0L)) ||
+                flag("has_more") == false || flag("hasNext") == false || last == page.toLong()
+            if (terminal && more) invalid()
+            for (index in 0 until data.length()) {
+                val row = data.opt(index) as? JSONObject ?: invalid()
+                if (row.has("id") && !identities.add(identifier(row.opt("id")))) invalid()
+                if (!records.add(canonical(row))) invalid()
+                result += row
+            }
+            if (terminal && total != null && result.size.toLong() != total) invalid()
             if (total != null) {
                 if (result.size > total || (result.size.toLong() == total && more)) invalid()
                 if (result.size.toLong() == total) return result
-            } else if (!more && (data.length() < size || flag("has_more") == false || flag("hasNext") == false || last == page.toLong())) return result
+            } else if (!more && (data.length() < size || terminal)) return result
             if (data.length() == 0) invalid()
         }
         invalid()
     }
 
+    private fun canonical(value: Any?): String = when (value) {
+        is JSONObject -> value.keys().asSequence().toList().sorted().joinToString(prefix = "{", postfix = "}") { JSONObject.quote(it) + ":" + canonical(value.opt(it)) }
+        is JSONArray -> (0 until value.length()).joinToString(prefix = "[", postfix = "]") { canonical(value.opt(it)) }
+        else -> JSONObject.valueToString(value)
+    }
+    fun identifier(value: Any?): String {
+        val id = when (value) {
+            is String -> value
+            is Number -> runCatching { value.toString().toBigDecimal().toBigIntegerExact().toString() }.getOrElse { invalid() }
+            else -> invalid()
+        }
+        return id.takeIf { it.isNotBlank() && it.length <= 256 && it.none(Char::isISOControl) } ?: invalid()
+    }
+    fun requireOwner(row: JSONObject, key: String, expected: String) {
+        if (row.has(key) && identifier(row.opt(key)) != expected) invalid()
+    }
     fun string(row: JSONObject, key: String): String = row.opt(key) as? String ?: invalid()
     fun invalid(): Nothing = throw AttendanceRepositoryException("Data resmi belum dapat diverifikasi lengkap. Coba muat ulang.")
 }

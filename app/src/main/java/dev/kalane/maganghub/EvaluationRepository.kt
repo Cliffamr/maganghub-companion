@@ -65,7 +65,11 @@ internal class EvaluationRepository private constructor(private val context: Con
             try {
                 val data = api.read("/final-assessments", mapOf("program_participant_id" to enrollment)).opt("data") as? JSONArray ?: api.invalid()
                 // Validate every entry's shape but preserve first-record caller semantics, not latest.
-                for (i in 0 until data.length()) if (data.opt(i) !is JSONObject) api.invalid()
+                for (i in 0 until data.length()) {
+                    val row = data.opt(i) as? JSONObject ?: api.invalid()
+                    api.requireOwner(row, "program_participant_id", enrollment)
+                    api.requireOwner(row, "participant_id", api.participantId)
+                }
                 finalValue = if (data.length() == 0) null else data.getJSONObject(0).let {
                     EvaluationFinal(EvaluationText.grade(CurriculumPeriods.text(it, "grade")), EvaluationText.timestamp(CurriculumPeriods.text(it, "recorded_at")), CurriculumPeriods.text(it, "mentor_name").trim().ifBlank { mentor })
                 }
@@ -88,6 +92,8 @@ internal class EvaluationRepository private constructor(private val context: Con
     fun retryFinal(snapshot: EvaluationSnapshot): EvaluationSnapshot { finalLoaded = false; return select(snapshot, snapshot.selectedIndex) }
 
     private fun parseReport(row: JSONObject): EvaluationReport {
+        api.requireOwner(row, "participant_id", api.participantId)
+        if (row.has("program_participant_id")) api.requireOwner(row, "program_participant_id", enrollment)
         val raw = if (row.isNull("curriculum_assessments")) JSONArray() else row.opt("curriculum_assessments") as? JSONArray ?: api.invalid()
         val curriculum = (0 until raw.length()).map { i ->
             val item = raw.opt(i) as? JSONObject ?: api.invalid()

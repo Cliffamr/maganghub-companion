@@ -34,7 +34,9 @@ internal class CurriculumRepository private constructor(private val context: Con
         val own = CurriculumPeriods.pathId(api.participantId)
         if (periods.isEmpty()) { api.guard(); return snapshot(emptyList(), "", "NO_PERIOD") }
         val data = api.read("/participants/$own/periods/${periods[index].start}/curriculum").opt("data") as? JSONObject ?: api.invalid()
+        api.requireOwner(data, "participant_id", api.participantId)
         val curriculum = data.opt("curriculum") as? JSONObject ?: api.invalid()
+        api.requireOwner(curriculum, "participant_id", api.participantId)
         val raw = curriculum.opt("materials") as? JSONArray ?: api.invalid()
         val materials = (0 until raw.length()).map { i ->
             val row = raw.opt(i) as? JSONObject ?: api.invalid()
@@ -56,6 +58,7 @@ internal class CurriculumRepository private constructor(private val context: Con
         }
         val focus = if (data.isNull("learning_focus")) "" else {
             val obj = data.opt("learning_focus") as? JSONObject ?: api.invalid()
+            api.requireOwner(obj, "participant_id", api.participantId)
             CurriculumPeriods.text(obj, "content")
         }
         api.guard()
