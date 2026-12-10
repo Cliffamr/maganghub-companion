@@ -81,7 +81,16 @@ class ParticipantAnnouncementsInstrumentationTest {
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync()
                 Thread.sleep(50)
             }
-            assertTrue("Only an actually visible notice may become read", state.announcementRead("fixture-account-a", first))
+            var diagnostic = ""
+            scenario.onActivity { activity ->
+                val labels = views(activity.window.decorView).filterIsInstance<TextView>()
+                diagnostic = "focus=${activity.hasWindowFocus()}, labels=${labels.map { it.text.toString() }}, bodyRect=" +
+                    labels.firstOrNull { it.text.toString() == first.body }?.let { view ->
+                        val rect = android.graphics.Rect(); val visible = view.getGlobalVisibleRect(rect)
+                        "visible=$visible, shown=${view.isShown}, rect=$rect, size=${view.width}x${view.height}"
+                    }
+            }
+            assertTrue("Only an actually visible notice may become read: $diagnostic", state.announcementRead("fixture-account-a", first))
             assertFalse(state.announcementRead("fixture-account-a", first.copy(body = "Isi berubah")))
             assertFalse(state.announcementRead("fixture-account-b", first))
         }
