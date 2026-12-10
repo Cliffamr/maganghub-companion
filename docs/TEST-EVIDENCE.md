@@ -165,6 +165,13 @@ Run `48492684519`, source `31f7042`:
 - Data-boundary review found supplied foreign evaluation/curriculum ownership ignored, own profile numeric IDs rejected, explicit null next_page misread and duplicated pagination counted. Genuine RED `48602420644`, source `4aecb07`:176JVMtests/6expected failures. Minimal fixes `1725e01`; compile attempt `48603528184` failed because Android JSONObject lacks public `valueToString`, not a domain failure. Android-compatible scalar serialization `3eb5068`; downloaded GREEN `48604683335`:**177tests/0failures/0errors/0skipped**.
 - Visibility test `48600814560` source `6c36f58`:12native tests/1failure, visible item never became read. Diagnostic `48602716461` source `e55f4fd`:5tests/1same failure with actual `focus=true`, complete labels/body visible. Layout/post could run before focus with no later layout; `8958908` adds focus-gained visibility recheck. Follow-up at `8958908` failed compilation on the already-known JSONObject API; combined Android-compatible source `3eb5068` focused run `48604689690` pending. No visibility assertion weakened.
 
+## Survey review regressions verified
+
+- Separate fix worker changed only survey files/tests at `c8ce827` + `51d4103`: uncertainty persisted by hashed verified account/survey independent of session generation, generation still authorizes dispatch; typed JSON selection restoration; result memory per survey; retained repository/draft/result reset after credential/generation change. No user answers or credentials persisted.
+- Parent downloaded `48604901358`, exact source `51d4103`: **11native tests/0failures/0errors/0skipped**, actual SurveyReviewInstrumentationTest classes present. Includes timeout then same-account re-login with in-memory flight cache cleared (persisted guard alone blocks duplicate), different-account isolation, numeric-vs-string radio/dropdown/checkbox after rotation, per-batch completed/uncertain state, retained repository invalidation. Separate JVM run `48604893027`: **177tests/0failures/0errors/0skipped**.
+- Parent verified visibility/focus corrections at source `3eb5068`, `48604689690`: **12native tests/0failures/0errors/0skipped**, includes real visible-notice read mark, content-change/account isolation, warnings and navigation. No longer pending.
+- Full parity run `48606224940` at `b997c69` dispatched after those corrections. Additional original Home/Akun criteria and explicit official logout are being implemented before the final release gate, not silently marked done.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
