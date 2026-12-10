@@ -33,6 +33,35 @@ class AutoSubmitRuntimeInstrumentationTest {
         } finally { store.clear(); SessionVault(context).clear(); pool.shutdownNow(); Notifications(context).cancelAll() }
     }
 
+    @Test fun datedScheduleEnqueuesOneDelayedJobThenCancelsWithoutDispatch() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val state = AppState(context)
+        context.getSharedPreferences(APP_STATE_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
+        val store = AutoSubmitStore(context)
+        store.clear()
+        val scheduler = AutoSubmitScheduler(context)
+        val ui = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+        ui.grantRuntimePermission(context.packageName, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        ui.grantRuntimePermission(context.packageName, android.Manifest.permission.ACCESS_FINE_LOCATION)
+        if (android.os.Build.VERSION.SDK_INT >= 29) ui.grantRuntimePermission(context.packageName, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        try {
+            SessionVault(context).save("fixture-auto-token", "")
+            val elapsed = android.os.SystemClock.elapsedRealtime()
+            assertTrue(state.recordServerClock("{\"data\":{\"datetime\":\"2026-12-10T15:00:00Z\",\"timezone\":\"Asia/Jakarta\"}}", elapsed, elapsed))
+            val template = ReportTemplate("22222222-2222-4222-8222-222222222222", "Fixture", "a".repeat(100), "b".repeat(100), "c".repeat(100))
+            store.save(template)
+            val report = ScheduledReport("33333333-3333-4333-8333-333333333333", state.today(), "11111111-1111-4111-8111-111111111111", state.sessionVersion, template.id, template.activity, template.lesson, template.obstacles, "ARMED", "")
+            store.arm(report)
+            scheduler.schedule(report)
+            val jobs = androidx.work.WorkManager.getInstance(context).getWorkInfosForUniqueWork(AutoSubmitScheduler.FALLBACK_WORK).get(5, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals(1, jobs.count { !it.state.isFinished })
+            assertEquals("ARMED", store.scheduled()?.state)
+            scheduler.cancel()
+            store.cancel()
+            assertEquals("CANCELLED", store.scheduled()?.state)
+        } finally { scheduler.cancel(); store.clear(); SessionVault(context).clear() }
+    }
+
     @Test fun schedulerIsOptInAndCannotExecuteWithoutSession() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         SessionVault(context).clear()
