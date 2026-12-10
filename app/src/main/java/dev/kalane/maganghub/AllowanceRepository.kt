@@ -78,10 +78,15 @@ class AllowanceRepository private constructor(private val context: Context?, pri
         val ready = flag(data, "ready")
         val survey = obj(data, "final_survey")
         val pending = survey != null && flag(survey, "required") == true && flag(survey, "participant_configured") == true && flag(survey, "participant_answered") == false
-        return snapshot(periods, selected, when (ready) {
-            true -> "Persyaratan menurut data resmi siap. Mentor harus mengajukan uang saku; halaman ini hanya baca-saja."
-            false -> "Belum siap menurut data resmi. Mentor harus mengajukan uang saku setelah persyaratan terpenuhi."
-            null -> "Kesiapan belum dapat dipastikan. Pengajuan dilakukan Mentor; halaman ini hanya baca-saja."
+        val blockers = array(data, "blockers")
+        val inconsistent = blockers == null || blockers.length() > 0 || (survey != null && (
+            (flag(survey, "required") == true && (flag(survey, "participant_configured") != true || flag(survey, "participant_answered") != true)) ||
+            (flag(survey, "mentor_required") == true && (flag(survey, "mentor_configured") != true || flag(survey, "mentor_answered") != true))))
+        return snapshot(periods, selected, when {
+            ready == true && inconsistent -> "Kesiapan belum dapat dipastikan: status dan persyaratan belum sinkron. Mentor harus mengajukan uang saku; halaman ini hanya baca-saja."
+            ready == true -> "Persyaratan menurut data resmi siap. Mentor harus mengajukan uang saku; halaman ini hanya baca-saja."
+            ready == false -> "Belum siap menurut data resmi. Mentor harus mengajukan uang saku setelah persyaratan terpenuhi."
+            else -> "Kesiapan belum dapat dipastikan. Pengajuan dilakukan Mentor; halaman ini hanya baca-saja."
         }, rows, pending)
     }
 
