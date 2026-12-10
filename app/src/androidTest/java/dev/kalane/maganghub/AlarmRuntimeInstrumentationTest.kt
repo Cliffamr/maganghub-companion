@@ -36,7 +36,8 @@ class AlarmRuntimeInstrumentationTest {
         context.stopService(Intent(context, AlarmService::class.java))
         ReminderScheduler(context).cancel()
         state.clearStatus()
-        if (Build.VERSION.SDK_INT >= 31) shell("appops set ${context.packageName} SCHEDULE_EXACT_ALARM default")
+        // Revoking exact-alarm access kills this instrumented process on Android 12+.
+        // Keep the test grant until runner uninstall; schedules/service are already canceled above.
     }
 
     @Test fun foregroundUserTestStartsRealAlarmAndStopActionDoesNotMarkAttendance() {
