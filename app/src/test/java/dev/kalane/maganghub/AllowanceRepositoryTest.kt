@@ -56,6 +56,107 @@ class AllowanceRepositoryTest {
         assertTrue(text(s).contains("Mentor"))
     }
 
+    @Test fun originalMonthAnchorClampsAndDefaultPeriodUsesDeclaredJakartaCalendar() {
+        val s = load(Transport(), null)
+        val periods = get(s, "Periods") as List<*>
+        assertEquals(listOf("2030-01-31/2030-02-27", "2030-02-28/2030-03-30", "2030-03-31/2030-04-02"),
+            periods.map { get(it!!, "Start").toString() + "/" + get(it, "End") })
+        assertEquals(1, get(s, "SelectedIndex"))
+        assertEquals(0, get(load(Transport(), null, "2029-01-01"), "SelectedIndex"))
+        assertEquals(2, get(load(Transport(), null, "2031-01-01"), "SelectedIndex"))
+        val bad = Transport(); rejects(bad, "2030-02-01")
+        assertEquals(listOf("/users/me"), bad.requests.map { it.path })
+    }
+
+    @Test fun missingPeriodDoesNotCallPaymentAndBadCalendarNeverBecomesAnInventedPeriod() {
+        val t = Transport().apply { profile.remove("internship_start_date") }
+        assertTrue((get(load(t, null), "Periods") as List<*>).isEmpty())
+        assertEquals(listOf("/users/me"), t.requests.map { it.path })
+        rejects(Transport().apply { profile.put("internship_start_date", "2030-02-30") })
+        rejects(Transport().apply { profile.put("internship_end_date", "2029-01-01") })
+    }
+
+    @Test fun listPaginationCompletesBeforeFirstClaimDetailWithoutReadinessOrParticipantFilters() {
+        val t = Transport().apply {
+            pages = mutableListOf(JSONObject().put("data", JSONArray().put(JSONObject().put("id", "claim-fixture")))
+                .put("total", 2).put("page", 1).put("page_size", 1),
+                JSONObject().put("data", JSONArray().put(JSONObject().put("id", "second-claim")))
+                .put("total", 2).put("page", 2).put("page_size", 1))
+        }
+        val s = load(t)
+        assertEquals(listOf("/users/me", "/payment/claims", "/payment/claims", "/payment/claims/claim-fixture"), t.requests.map { it.path })
+        assertEquals(mapOf("period_start" to "2030-01-31", "page" to "2", "limit" to "1"), t.requests[2].query)
+        assertTrue(t.requests.last().query.isEmpty())
+        assertTrue(text(s).contains("Pembayaran uang saku telah diajukan"))
+        assertFalse(text(s).contains("uang diterima", true))
+        rejects(Transport().apply { pages[0].put("total", 2).put("has_more", true) })
+    }
+
+    @Test fun ownOwnershipBindingsAndListDerivedClaimIdRejectCrossAccountOrPeriodAndMalformedWire() {
+        for (key in listOf("participant_id", "schedule_id", "period_start")) {
+            rejects(Transport().apply { pages[0] = JSONObject().put("data", JSONArray().put(JSONObject().put("id", "claim-fixture").put(key, "foreign-fixture"))).put("total", 1) })
+            rejects(Transport().apply {
+                pages[0] = JSONObject().put("data", JSONArray().put(JSONObject().put("id", "claim-fixture"))).put("total", 1)
+                detail.getJSONObject("data").put(key, "foreign-fixture")
+            })
+        }
+        for (id in listOf("../preview", "readiness", "", JSONObject())) rejects(Transport().apply {
+            pages[0] = JSONObject().put("data", JSONArray().put(JSONObject().put("id", id))).put("total", 1)
+        })
+        rejects(Transport().apply { profile.put("user_type", "mentor") })
+        for (code in listOf(401,403,429,500)) rejects(Transport().apply { status = code })
+        rejects(Transport().apply { readiness = JSONObject().put("data", JSONArray()) })
+        rejects(Transport().apply { readiness.getJSONObject("data").put("ready", "true") })
+    }
+
+    @Test fun missingScheduleSkipsReadinessAndNeverFallsBackToIntentOrInventedIdentity() {
+        val t = Transport().apply { profile.remove("internship_batch_id"); profile.remove("schedule_id") }
+        assertTrue(text(load(t)).contains("belum dapat dipastikan", true))
+        assertEquals(listOf("/users/me", "/payment/claims"), t.requests.map { it.path })
+        val fallback = Transport().apply { profile.remove("internship_batch_id") }
+        load(fallback)
+        assertEquals("ignored-schedule", fallback.requests.last().query["schedule_id"])
+    }
+
+    @Test fun detailShowsDayBreakdownDatesMaskedSnapshotNeverAmountOrTransfer() {
+        val t = Transport().apply {
+            pages[0] = JSONObject().put("data", JSONArray().put(JSONObject().put("id", "claim-fixture"))).put("total", 1)
+            detail = JSONObject("""{"data":{"id":"claim-fixture","submitted_at":"2030-02-27T09:00:00+07:00","total_working_days":2,"payable_days":1,"present_days":1,"missing_days":1,"amount":999999,"status":"PAID","paid_at":"2030-03-01","bank_account_snapshot":{"bank_name":"BANK-FIXTURE","account_number":"000012345678","account_holder_name":"PENERIMA SINTETIS"},"bank_account":{"account_number":"FALLBACK-SECRET"},"calculation_snapshot":{"attendance":{"missing_dates":["2030-02-27"]},"working_day_calendar":{"applied_holidays":[{"date":"2030-02-01","name":"Libur fixture"}]}}}}""")
+        }
+        val rendered = text(load(t))
+        for (expected in listOf("Hari dibayar", "Hari tidak dibayar", "2030-02-27", "Libur fixture", "BANK-FIXTURE", "5678", "WIB")) assertTrue(expected, rendered.contains(expected))
+        for (secret in listOf("999999", "000012345678", "FALLBACK-SECRET", "PAID", "uang diterima")) assertFalse(secret, rendered.contains(secret))
+        t.detail.getJSONObject("data").put("payable_days", -1); rejects(t)
+    }
+
+    @Test fun readinessCoversMentorParticipantManagerUnknownAndUnpaidWarningWithoutPermissionToSubmit() {
+        val t = Transport().apply { readiness = JSONObject("""{"data":{"ready":false,"blockers":[{"code":"ATTENDANCE_PENDING_APPROVAL"},{"code":"MONTHLY_REPORT_INCOMPLETE"},{"code":"BANK_ACCOUNT_INCOMPLETE"},{"code":"INTERNSHIP_AGREEMENT_INCOMPLETE"},{"code":"FINAL_SURVEY_NOT_CONFIGURED"},{"code":"MENTOR_FINAL_SURVEY_NOT_CONFIGURED"},{"code":"FIXTURE_UNKNOWN","message":"Fixture perlu ditinjau"}],"requirements":{"bank_account":true,"internship_agreement":true},"final_survey":{"required":true,"participant_configured":true,"participant_answered":false,"mentor_required":true,"mentor_configured":true,"mentor_answered":false},"period_end_attendance":{"requires_unpaid_acknowledgement":true,"date":"2030-02-27"},"submission_window":{"is_open":false}}}""") }
+        val rendered = text(load(t))
+        for (expected in listOf("Mentor", "Survei peserta", "Survei Mentor", "Rekening", "Perjanjian", "Pengelola", "Fixture perlu ditinjau", "2030-02-27", "tidak dibayar", "belum dapat dipastikan")) assertTrue(expected, rendered.contains(expected))
+    }
+
+    @Test fun ineligibleShortCircuitsWindowAndOtherBlockersAndPreservesJustification() {
+        for (code in listOf("PARTICIPANT_PAYMENT_INELIGIBLE", "PARTICIPANT_NOT_ELIGIBLE")) {
+            val t = Transport().apply { readiness = JSONObject().put("data", JSONObject().put("ready", false)
+                .put("blockers", JSONArray().put(JSONObject().put("code", code).put("justification", "KEPUTUSAN-SINTETIS"))
+                    .put(JSONObject().put("code", "ATTENDANCE_PENDING_APPROVAL")))
+                .put("submission_window", JSONObject().put("is_open", true))) }
+            val s = load(t)
+            assertEquals(1, (get(s, "Rows") as List<*>).size)
+            assertFalse(text(s).contains("Jendela"))
+            if (code == "PARTICIPANT_PAYMENT_INELIGIBLE") assertTrue(text(s).contains("KEPUTUSAN-SINTETIS"))
+        }
+    }
+
+    @Test fun windowUsesKnownZonesAndInvalidTimesAreUncertainNotClosedOrPaid() {
+        for (zone in listOf("WIB", "Asia/Jakarta", "WITA", "Asia/Makassar", "WIT", "Asia/Jayapura")) {
+            val t = Transport().apply { readiness = JSONObject("""{"data":{"ready":true,"blockers":[],"submission_window":{"is_open":true,"opens_at":"2030-01-01T00:00:00Z","closes_at":"2030-05-01T00:00:00Z","time_zone":"$zone"}}}""") }
+            assertTrue(text(load(t)).contains("terbuka"))
+            t.readiness.getJSONObject("data").getJSONObject("submission_window").put("time_zone", "Mars/Unknown")
+            assertTrue(text(load(t)).contains("belum dapat dipastikan"))
+        }
+    }
+
     companion object {
         private fun profile() = JSONObject().put("id", "participant-fixture").put("user_type", "peserta")
             .put("internship_batch_id", "schedule-fixture").put("schedule_id", "ignored-schedule")
