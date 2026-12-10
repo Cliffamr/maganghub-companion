@@ -38,9 +38,9 @@ class ResignationRepository private constructor(
             val raw = api.read("/system/time")
             received = elapsed()
             val converted = PlacementTimePolicy.convert(raw.toString(), profile) ?: api.invalid()
+            val home = api.read("/users/me/home").opt("data") as? JSONObject ?: api.invalid()
             val clock = ServerClockPolicy.resolve(converted, received, elapsed(), true) ?: api.invalid()
             val today = clock.getString("today")
-            val home = api.read("/users/me/home").opt("data") as? JSONObject ?: api.invalid()
             result.put("today", today).put("home", home).put("minimum_date", ResignationPolicy.minimumDate(home, today))
         } catch (_: Exception) {
             result.put("block_reason", "Waktu server atau kehadiran belum dapat diverifikasi. Status tetap baca-saja; muat ulang sebelum mengajukan.")
@@ -95,6 +95,15 @@ class ResignationRepository private constructor(
             require(fileId.isNotBlank() && fileId.length <= 256)
             body.put("letter_file_id", fileId)
             marker!!.put("file_id", fileId)
+            // Upload can cross midnight or another attendance write. Re-read before the irreversible create.
+            val afterUpload = load().apply { remove("uncertain") }
+            api.guard()
+            require(afterUpload.getJSONObject("profile").optString("id") == owner && afterUpload.optLong("session_version", -1) == api.sessionVersion)
+            val changed = ResignationPolicy.errors(afterUpload, input, confirmed)
+            if (changed.isNotEmpty()) {
+                clearPending(owner)
+                return@synchronized outcome(false, false, "Surat terunggah, pengajuan belum dibuat. ${changed.joinToString("\n")}", afterUpload)
+            }
             val response = synchronized(SessionVault.SESSION_LOCK) {
                 api.guard()
                 check(savePending(owner, marker!!))

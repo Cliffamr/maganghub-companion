@@ -29,6 +29,8 @@ class ResignationActivity : ParticipantScreenActivity() {
     private var loadedDraft = false
     private var snapshot: JSONObject? = null
     private var draft = JSONObject()
+    private var draftOwner = ""
+    private var draftSession = -1L
     private var document: Uri? = null
     private var letterName = ""
     private var letterMime = ""
@@ -43,6 +45,8 @@ class ResignationActivity : ParticipantScreenActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.let {
+            draftOwner = it.getString("draft_owner").orEmpty()
+            draftSession = it.getLong("draft_session", -1)
             attempted = it.getBoolean("attempted")
             formOpen = it.getBoolean("form_open")
             loadedDraft = it.getBoolean("loaded_draft")
@@ -55,6 +59,8 @@ class ResignationActivity : ParticipantScreenActivity() {
     }
     override fun onSaveInstanceState(outState: Bundle) {
         captureDraft()
+        outState.putString("draft_owner", draftOwner)
+        outState.putLong("draft_session", draftSession)
         outState.putBoolean("attempted", attempted)
         outState.putBoolean("form_open", formOpen)
         outState.putBoolean("loaded_draft", loadedDraft)
@@ -101,6 +107,7 @@ class ResignationActivity : ParticipantScreenActivity() {
         }
     }
     private fun showError(text: String) {
+        resetForm()
         snapshot = null
         heading(); message(text)
         body.addView(NativeUi.button(this, "Coba lagi", false) { reload() })
@@ -110,6 +117,15 @@ class ResignationActivity : ParticipantScreenActivity() {
     /** Internal rendering seam accepts no fixtures from production intents or app preferences. */
     @JvmName("renderResignation")
     internal fun renderResignation(data: JSONObject) {
+        val owner = data.optJSONObject("profile")?.optString("id").orEmpty()
+        val session = data.optLong("session_version", -1)
+        if (draftOwner.isNotEmpty() && (draftOwner != owner || draftSession != session)) {
+            resetForm()
+            attempted = false
+            confirmation?.dismiss()
+        }
+        draftOwner = owner
+        draftSession = session
         snapshot = data
         heading()
         reason = null; effective = null; category = null; errorLabel = null; fileLabel = null
@@ -131,6 +147,7 @@ class ResignationActivity : ParticipantScreenActivity() {
             body.addView(NativeUi.button(this, "Lihat Surat Pengunduran Diri", false) { viewLetter(data) })
         } else message("Belum ada pengajuan pengunduran diri.")
         data.optString("block_reason").takeIf { it.isNotBlank() }?.let { message(it) }
+        if (current != null && !data.optBoolean("uncertain")) attempted = false
         if (data.optBoolean("uncertain") || attempted) {
             formOpen = false
             message("Pengiriman sebelumnya belum terverifikasi. Jangan kirim ulang. Muat ulang status; hubungi dukungan bila status tetap kosong.")
