@@ -57,7 +57,7 @@ class ResignationInstrumentationTest {
     @Test fun formUsesNativeEditorsAndSystemDocumentPickerWithoutStoragePermission() {
         SessionVault(ApplicationProvider.getApplicationContext()).clear()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val monitor = instrumentation.addMonitor(android.content.IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply { addDataType("*/*") }, null, true)
+        val monitor = instrumentation.addMonitor(android.content.IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply { addDataType("*/*"); addCategory(Intent.CATEGORY_OPENABLE) }, null, true)
         try {
             launch().use { scenario ->
                 instrumentation.waitForIdleSync()
@@ -88,6 +88,49 @@ class ResignationInstrumentationTest {
                 assertFalse(views(a.window.decorView).any { it is EditText })
                 labels(a).first { it.text == "Ajukan Pengunduran Diri" }.performClick()
                 assertFalse(views(a.window.decorView).filterIsInstance<EditText>().any { it.text.toString().contains("ALASAN_AKUN_SEBELUMNYA") })
+            }
+        }
+    }
+    @Test fun explicitHighStakesDialogRequiresFinalButtonAndCancelDoesNotDispatch() {
+        SessionVault(ApplicationProvider.getApplicationContext()).clear()
+        launch().use { scenario ->
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { a ->
+                render(a, snapshot())
+                labels(a).first { it.text == "Ajukan Pengunduran Diri" }.performClick()
+                val edits = views(a.window.decorView).filterIsInstance<EditText>()
+                edits[0].setText("Alasan pengunduran diri fixture untuk dialog.")
+                edits[1].setText("2026-12-12")
+                views(a.window.decorView).filterIsInstance<android.widget.Spinner>().single().setSelection(7)
+                fun field(name: String, value: Any) { a.javaClass.getDeclaredField(name).apply { isAccessible = true }.set(a, value) }
+                field("document", android.net.Uri.parse("content://fixture.invalid/letter.pdf"))
+                field("letterMime", "application/pdf"); field("letterName", "fixture-letter.pdf"); field("letterSize", 12L)
+                labels(a).first { it.text == "Kirim Pengajuan" }.performClick()
+                val dialog = a.javaClass.getDeclaredField("confirmation").apply { isAccessible = true }.get(a) as AlertDialog
+                assertTrue(dialog.isShowing)
+                val text = views(dialog.window!!.decorView).filterIsInstance<TextView>().joinToString("\n") { it.text }
+                assertTrue(text.contains("Yakin ingin mengundurkan diri?"))
+                assertTrue(text.contains("mengikuti batch berikutnya"))
+                assertEquals("Ya, Kirim Pengajuan", dialog.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
+                assertFalse(a.javaClass.getDeclaredField("attempted").apply { isAccessible = true }.getBoolean(a))
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+                assertFalse(a.javaClass.getDeclaredField("attempted").apply { isAccessible = true }.getBoolean(a))
+            }
+        }
+    }
+    @Test fun recreationKeepsUncertainAttemptLockedWithoutSendingOrAuth() {
+        SessionVault(ApplicationProvider.getApplicationContext()).clear()
+        launch().use { scenario ->
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { a -> a.javaClass.getDeclaredField("attempted").apply { isAccessible = true }.setBoolean(a, true) }
+            repeat(2) {
+                scenario.recreate()
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                scenario.onActivity { a ->
+                    assertTrue(a.javaClass.getDeclaredField("attempted").apply { isAccessible = true }.getBoolean(a))
+                    render(a, snapshot())
+                    assertFalse(labels(a).any { it.text == "Ajukan Pengunduran Diri" || it.text == "Kirim Pengajuan" })
+                }
             }
         }
     }
