@@ -72,10 +72,18 @@ Run `48492684519`, source `31f7042`:
 - Empty calendar navigation RED `48521149307`, source `b5d8c9a`: real API35 emulator **1 test, 1 expected failure**, `Empty calendar day 2026-12-11 must launch AttendanceActivity`. Added click navigation for all in-month days; repository still enforces account/date/new-versus-revision guards. No late-report permission inferred from a hollow calendar marker.
 - Empty-versus-submitted JVM GREEN `48520890639`, source `d34f139`: downloaded XML **51 tests, 0 failures, 0 errors, 0 skipped**.
 
-## Pending evidence
+## Full revision 0.3 — verified artifact
 
-- Final source `5a97886`, run `48495055649`: full build success; downloaded XML21/0/0/0 and JVM report32/0; four actual screenshots inspected (form top+bottom, connected fixture, disconnected). Signature/16KB alignment passed. Lint0errors/0fatal/107warnings.
+- Source `3d608fbfd2e47c8977309400be2f8b076131f17b`, full run `48522531697`, job `149068719508`: success. Python10, Rust8 plus fmt/clippy, JVM51, emulator40, APK assembly, signature and ZIP16KB native alignment all passed.
+- Downloaded emulator XML: **40 tests, 0 failures, 0 errors, 0 skipped**. Includes actual keyboard entry in three native fields for ISO period/absent-or-null optional participant status, submit denied without GPS, empty calendar navigation, placement instant/date rollover/cache invalidation/cancel old consent, scheduled-job enqueue/cancel without dispatch.
+- Full-run JVM HTML reports51tests/0failures/0ignored; separate exact-production-code run `48520890639` downloaded XML51/0/0/0. Lint XML:0errors/0fatal/122warnings. This is not a claim of no bugs.
+- Focused run `48520896110` had12tests/1failure: input and all6placement cases passed, login Activity monitor timed out. Full run subsequently passes all40 including that login test; the isolated failure is retained, not hidden or counted as full GREEN.
+- Actual screenshot `native-attendance-iso-input.png` shows typed fixture text, checked confirmation and disabled submit; keyboard leaves only the lower field visible. All-three-field input/no-GPS assertions are backed by instrumentation, not inferred from screenshot. `native-auto-submit.png` shows native unauthenticated template UI. These are not live-account evidence.
+- APK `magang-pengingat-0.3.0-test.apk`:4238396bytes, SHA256 `96d299ae2b57551a4afb0e46807513214dbf424c61e2ae252f90025c11fd8400`.
+- APK Signature Scheme v2 certificate SHA256:0.2=`876487e5e371376cac35bad2ac6384d28e6a57133b23a5eb4375676ed68f34c6`;0.3=`eb62900fb49fc07022467f2272cbedb3ac2bd80591b88a43087fbf0413578b39`. Certificates differ. Uninstall/reinstall loses local session/preferences/templates, not official server records; stable production signing remains needed.
+
+## Pending device/provider evidence
+
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
-- The test APK certificate differs from baseline0.1; updating directly will fail signature compatibility. Uninstall/reinstall loses only local session/preferences, not official server data. Stable production signing remains needed.
 - Real-account user-driven SSO/local credential consent, process restart and background refresh.
 - Real-device battery policy, Doze, reboot, sound/DND/exact permission revoke and date/time transitions.
