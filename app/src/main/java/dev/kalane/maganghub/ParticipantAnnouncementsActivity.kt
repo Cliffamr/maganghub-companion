@@ -21,6 +21,10 @@ class ParticipantAnnouncementsActivity : ParticipantScreenActivity() {
         body.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
         body.viewTreeObserver.addOnScrollChangedListener(scrollListener)
     }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) body.post { markVisible() }
+    }
     override fun onDestroy() {
         body.viewTreeObserver.takeIf { it.isAlive }?.let {
             it.removeOnGlobalLayoutListener(layoutListener)
