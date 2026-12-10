@@ -70,6 +70,9 @@ class OfficialApi(context: Context) {
             vault.clear()
             state.bumpSessionVersion()
             state.enabled = false
+            appContext.getSharedPreferences("maganghub_review_monitor", Context.MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+            ReviewNotificationStore(appContext).clear()
+            ReviewNotifications(appContext).cancelAll()
             try { AutoSubmitStore(appContext).clear() } catch (_: Exception) { /* Revoked session generation still invalidates any remaining encrypted plan. */ }
             state.clearStatus()
             state.lastMessage = "Sesi lokal terputus; pembersihan WebView sedang berlangsung."
@@ -77,6 +80,7 @@ class OfficialApi(context: Context) {
         }
         ReminderScheduler(appContext).cancel()
         AutoSubmitScheduler(appContext).cancel()
+        ReviewMonitorScheduler(appContext).cancel()
         val cleanup = Runnable {
             try {
                 val cookies = CookieManager.getInstance()

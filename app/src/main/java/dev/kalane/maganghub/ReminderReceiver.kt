@@ -15,6 +15,7 @@ class ReminderReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_BOOT, ACTION_TIMEZONE, ACTION_TIME_SET, ACTION_PACKAGE_REPLACED, ACTION_EXACT_PERMISSION -> {
                 if (AppState(app).enabled) ReminderScheduler(app).reschedule()
+                ReviewMonitorScheduler(app).schedule()
             }
             ACTION_SNOOZE -> {
                 AppState(app).snooze()

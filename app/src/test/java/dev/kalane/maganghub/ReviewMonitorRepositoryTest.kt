@@ -206,6 +206,16 @@ class ReviewMonitorRepositoryTest {
         assertNotEquals(fingerprint, states(snapshot(repository(transport))).getValue("announcement:official-1"))
     }
 
+    @Test fun officialIsoRecordDatesKeepTheirCalendarDateWithoutDeviceZoneConversion() {
+        val transport = Transport()
+        transport.bodies["/attendances"] = page(listOf(attendance("2026-12-10T00:00:00.000Z", "APPROVED")))
+        transport.bodies["/daily-logs"] = page(listOf(log("2026-12-10T00:00:00+07:00", "COMPLETED")))
+        val result = snapshot(repository(transport))
+        val notice = notices(result).getValue("report:2026-12-10")
+        assertEquals("2026-12-10", value(notice, "Date"))
+        assertEquals("approved", states(result).getValue("report:2026-12-10"))
+    }
+
     @Test fun announcementsRequireActualStringFieldsAndBooleanEnabled() {
         for (field in listOf("id", "title", "content", "type", "enabled")) {
             for (bad in listOf(JSONObject.NULL, 1, if (field == "enabled") "true" else false)) {

@@ -95,6 +95,12 @@ Run `48492684519`, source `31f7042`:
 - Detail native RED `48532428936`, same source: API35 emulator7tests/6expected failures for wrong title, missing actual pending/rejected badge, editor/GPS leakage, missing full static labels and hardcoded denied heading. Unknown approval test passed. No live credentials, locations or attendance mutations.
 - Official cross-month calendar UI RED `48534175561`, source `4b93283`: dispatched; inspect actual outcome before implementing HistoryActivity.
 - First-party notification audit finds Web Push browser/VAPID subscription only, not a native FCM token API/universal inbox. `/users/announcements` and own review GETs permit explicit read-only polling, not a claim of all backend events or instantaneous delivery.
+- Official period UI RED `48534175561`: API35 emulator1test/1expected failure, missing `HistoryActivity.renderHistorySnapshot` hook. No UI implementation inferred from the period repository.
+- Scheduled-result visibility RED `48534550842`: emulator4tests/2expected failures, actual posted2004 used `connection_status` importance2 instead of required4. Existing reminder/alarm fallback delivery passed. Source moves result to a new HIGH channel rather than trying to upgrade immutable old channel settings.
+- Review store/opt-in RED `48535187691`: emulator12tests/12expected failures,11missing store +1missing opt-in UI. No production store implemented before this observation.
+- Review repository RED `48536107024`:75JVMtests/20failures;10known missing location policy +10missing read-only review monitor. Existing55 pass, including new period-backed history.
+- Notification transition policy RED `48536460016`:85JVMtests/30expected missing-implementation failures;10policy +10review repository +10location.
+- Native notification routing/scheduler RED `48536465434`:API35 emulator6tests/6expected failures;4missing review renderer +1missing explicit settings opt-in +1missing independent scheduler. App/test compilation passed; these were assertion failures, not SDK/setup errors.
 
 ## Pending device/provider evidence
 

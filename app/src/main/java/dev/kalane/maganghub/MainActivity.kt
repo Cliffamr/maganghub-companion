@@ -105,7 +105,11 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         super.onResume()
         getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(this)
         handler.post(tick)
-        if (SessionVault(this).hasSession()) loadAccount()
+        if (SessionVault(this).hasSession()) {
+            loadAccount()
+            ReviewMonitorScheduler(this).schedule()
+            ReviewMonitorScheduler(this).checkNow()
+        }
     }
     override fun onPause() {
         handler.removeCallbacks(tick)
@@ -236,6 +240,40 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         card.addView(NativeUi.button(this, "Mulai ${clock(state.startMinute)}", false) { chooseTime(true) })
         card.addView(NativeUi.button(this, "Sampai ${clock(state.endMinute)}", false) { chooseTime(false) })
         content.addView(card); content.addView(NativeUi.space(this, 16))
+        val updates = NativeUi.card(this)
+        val monitorPrefs = getSharedPreferences("maganghub_review_monitor", MODE_PRIVATE)
+        updates.addView(Switch(this).apply {
+            text = "Notifikasi laporan & pengumuman"; textSize = 16f; minHeight = dp(52)
+            isChecked = monitorPrefs.getBoolean("enabled", false)
+            setOnCheckedChangeListener { _, enabled ->
+                if (!rebuilding) {
+                    ReviewMonitorScheduler(this@MainActivity).enabled = enabled
+                    if (enabled) {
+                        notificationPermission(false)
+                        ReviewMonitorScheduler(this@MainActivity).schedule()
+                        ReviewMonitorScheduler(this@MainActivity).checkNow()
+                        toast("Pemeriksaan awal membentuk riwayat; perubahan berikutnya akan diberi notifikasi.")
+                    } else ReviewMonitorScheduler(this@MainActivity).cancel()
+                }
+            }
+        })
+        updates.addView(NativeUi.text(this, "Persetujuan, revisi, penolakan dan pengumuman resmi diperiksa setiap 30 menit; bukan push real-time. Pemeriksaan awal tidak mengirim seluruh riwayat lama. Tetap berjalan saat pengingat presensi dimatikan. Android, sesi kedaluwarsa, izin dan jaringan dapat menunda atau mencegah notifikasi.", 14, NativeUi.MUTED))
+        updates.addView(NativeUi.button(this, "Periksa notifikasi sekarang", false) {
+            if (!SessionVault(this).hasSession()) toast("Login resmi diperlukan.")
+            else { ReviewMonitorScheduler(this).checkNow(); toast("Pemeriksaan notifikasi dijadwalkan.") }
+        })
+        updates.addView(NativeUi.button(this, "Tes notifikasi perangkat", false) {
+            notificationPermission(false)
+            if (!ReviewNotifications(this).show("device-delivery-test", "Tes notifikasi Magang Pengingat", "Notifikasi perangkat, bukan persetujuan laporan dari server.", null)) {
+                toast("Notifikasi belum diizinkan atau kanal diblokir. Periksa pengaturan notifikasi.")
+            }
+        })
+        updates.addView(NativeUi.button(this, "Atur kanal notifikasi laporan", false) {
+            ReviewNotifications(this)
+            openSettings(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, "review_updates"))
+        })
+        content.addView(updates); content.addView(NativeUi.space(this, 16))
         val alarm = NativeUi.card(this)
         alarm.addView(Switch(this).apply {
             text = "Alarm 23.29"; textSize = 18f; minHeight = dp(52); isChecked = state.alarmEnabled

@@ -27,7 +27,9 @@ Backup aplikasi dan pemindahan data credential ke perangkat lain dinonaktifkan p
 
 ## Notifikasi
 
-Konten layar kunci dibuat generik. Menonaktifkan notifikasi atau channel alarm dapat mencegah pemberitahuan. Snooze/matikan alarm tidak pernah mencatat presensi.
+Notifikasi memakai visibility privat. Isi laporan pribadi dan identitas akun tidak dimasukkan ke pesan notifikasi; pengumuman resmi ditampilkan sebagai teks aman. Menonaktifkan notifikasi/channel, DND dan pengaturan banner dapat mencegah pemberitahuan muncul/berbunyi. Snooze/matikan alarm tidak pernah mencatat presensi.
+
+Fitur Notifikasi laporan & pengumuman bersifat opt-in terpisah. Pemeriksaan GET berkala membandingkan status review akun sendiri dan pengumuman resmi aktif; bukan push real-time, bukan semua event backend yang sudah terbukti lengkap. Baseline pertama senyap. State deduplikasi menyimpan namespace akun dan ID yang di-hash beserta status minimum/fingerprint, tanpa isi laporan atau credential. Pergantian akun/sesi memulai baseline baru; putus tautan menghapus state dan notifikasi review. Notifikasi yang gagal diizinkan tidak dianggap sudah terkirim. Tidak ada data peserta dikirim ke server tambahan.
 
 Kegagalan jaringan/sesi, data beda tanggal, respons tidak valid atau data pending yang terlalu lama ditampilkan sebagai **status belum dapat diperiksa**, bukan dianggap tidak hadir. Peringatan kritis dapat berbunyi sebagai pengingat untuk memeriksa sendiri; itu bukan laporan absensi.
 
