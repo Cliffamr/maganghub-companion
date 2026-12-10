@@ -42,6 +42,9 @@
 - Android run `48486123183`: Kotlin failed missing `openSettings` and shadowed calendar click parameter. Not emulator/SSO failure.
 - Android run `48486733251`: production APK assembled, instrumentation compilation failed missing `java.io.File` import. Fixed in `4f8e077`; next run `48487339107` must be inspected.
 - No live attendance submitted, no test credentials, no fixture identities bundled in the APK. Fixture screenshots exist only in instrumentation and must be labeled as fixture evidence.
+- Hardening RED: `48488758129`, 32 JVM tests, 5 failed for malformed schemas, cross-account/partial page, holiday, concurrent write, missing draft ID. No live APIs.
+- Hardening GREEN: `48489346534`, revision `c0e31c6`, downloaded JUnit XML totals **32 tests, 0 failures, 0 errors, 0 skipped**. Strict own-record IDs/holiday/survey schema, bounded complete pagination, process-wide manual-write guard, session/write serialization.
+- Full run `48489442378`: build/lint passed; emulator API35 booted after deleting disposable runner NDK. Actual `realExactAlarmDispatchesFromBackgroundAndSnoozeStopsSound` passed. Next test process was SIGKILLed after cleanup revoked exact-alarm access; no UI screenshots produced. Removed in-process permission revocation in `ec55fad`, run `48490996242` pending. Do not call that complete emulator GREEN.
 
 ## Pending evidence
 

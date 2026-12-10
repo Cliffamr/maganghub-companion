@@ -94,6 +94,9 @@ class NativeAttendanceInstrumentationTest {
             file.parentFile?.mkdirs()
             assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).takeScreenshot(file))
             assertTrue(file.isFile && file.length() > 0L)
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("screencap -p /sdcard/Download/native-attendance.png").use {
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+            }
         }
     }
 

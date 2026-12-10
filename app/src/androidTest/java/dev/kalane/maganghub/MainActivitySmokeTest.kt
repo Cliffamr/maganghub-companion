@@ -50,6 +50,7 @@ class MainActivitySmokeTest {
             val screenshot = File(context.getExternalFilesDir(null), "native-home-fixture.png")
             screenshot.parentFile?.mkdirs()
             assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).takeScreenshot(screenshot))
+            saveEvidence("native-home-fixture.png")
         }
         context.getSharedPreferences(APP_STATE_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
     }
@@ -66,6 +67,13 @@ class MainActivitySmokeTest {
             }
             val output = java.io.File(context.getExternalFilesDir(null), "native-home.png")
             assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).takeScreenshot(output))
+            saveEvidence("native-home.png")
+        }
+    }
+
+    private fun saveEvidence(name: String) {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("screencap -p /sdcard/Download/$name").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
         }
     }
 

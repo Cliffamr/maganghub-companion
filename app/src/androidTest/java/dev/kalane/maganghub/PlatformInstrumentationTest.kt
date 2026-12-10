@@ -74,25 +74,26 @@ class PlatformInstrumentationTest {
         state.enabled = true
         syncFixtureClock(state)
         Notifications(context).showReminder()
-        assertTrue(activeIds().contains(2001))
+        await("Reminder notification not posted") { activeIds().contains(2001) }
         state.lastHomeJson = home(state.today(), true)
         state.lastHttpStatus = 200
         state.lastCheckedAt = state.serverNow()!!
         val worker = TestWorkerBuilder<ReminderWorker>(context, executor, Data.EMPTY).build()
         worker.doWork()
-        assertFalse(activeIds().contains(2001))
+        await("Reminder notification not canceled") { !activeIds().contains(2001) }
         assertFalse(activeIds().contains(2002))
     }
 
     @Test fun ordinaryReminderPostsNotificationWithoutSensitiveFields() {
         Notifications(context).showReminder()
+        await("Reminder notification not posted") { activeIds().contains(2001) }
         val notification = context.getSystemService(NotificationManager::class.java).activeNotifications.single { it.id == 2001 }.notification
         assertEquals("attendance_reminder", notification.channelId)
         assertEquals(android.app.Notification.VISIBILITY_PRIVATE, notification.visibility)
         assertFalse(notification.extras.toString().contains("isolated-test-token"))
         assertNotNull(notification.contentIntent)
         Notifications(context).cancelAll()
-        assertFalse(activeIds().contains(2001))
+        await("Reminder notification not canceled") { !activeIds().contains(2001) }
     }
 
     @Test fun reschedulingKeepsOnePeriodicTaskAndTomorrowRemainsAfterCompletion() {
@@ -125,6 +126,11 @@ class PlatformInstrumentationTest {
     private fun syncFixtureClock(state: AppState) {
         val elapsed = android.os.SystemClock.elapsedRealtime()
         assertTrue(state.recordServerClock("""{"data":{"datetime":"2026-12-10T15:00:00Z","timezone":"Asia/Jakarta"}}""", elapsed, elapsed))
+    }
+    private fun await(message: String, check: () -> Boolean) {
+        val deadline = android.os.SystemClock.elapsedRealtime() + 5000
+        while (!check() && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(50)
+        assertTrue(message, check())
     }
     private fun activeIds(): Set<Int> = context.getSystemService(NotificationManager::class.java).activeNotifications.map { it.id }.toSet()
     private fun home(date: String, attended: Boolean) = """{"data":{"date":"$date","has_attendance":$attended,"is_scheduled_off_day":false,"is_holiday":false}}"""

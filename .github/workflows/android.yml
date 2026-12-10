@@ -96,7 +96,7 @@ jobs:
           disable-animations: true
           script: |
             mkdir -p artifacts
-            gradle --no-daemon connectedDebugAndroidTest; result=$?; timeout 15s adb pull /sdcard/Android/data/dev.kalane.maganghub/files/ artifacts/screenshots || true; timeout 10s adb logcat -d -s AndroidRuntime > artifacts/android-runtime.log || true; exit $result
+            gradle --no-daemon connectedDebugAndroidTest; result=$?; timeout 15s adb pull /sdcard/Download/ artifacts/screenshots || true; timeout 10s adb logcat -d -s AndroidRuntime > artifacts/android-runtime.log || true; exit $result
       - name: Collect screenshot
         if: always()
         timeout-minutes: 1
