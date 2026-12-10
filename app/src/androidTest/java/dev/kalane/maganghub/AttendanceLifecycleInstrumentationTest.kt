@@ -161,6 +161,34 @@ class AttendanceLifecycleInstrumentationTest {
         }
     }
 
+    @Test fun restoredInputSurvivesAnotherRotationWhileServerReloadIsPending() {
+        ActivityScenario.launch(AttendanceActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                invoke(activity, "restoreInput", savedInput(loaded = true, text = typedText))
+                set(activity, "snapshot", null)
+                set(activity, "loading", true)
+                val again = Bundle()
+                invoke(activity, "onSaveInstanceState", again)
+                assertTrue("Already-restored input must remain loaded during a subsequent reload", again.getBoolean("attendance.loaded"))
+                invoke(activity, "restoreInput", again)
+                activity.renderSnapshot(snapshot(state = "DRAFT"))
+                assertText(activity, typedText)
+            }
+        }
+    }
+
+    @Test fun loginRequiredSnapshotDoesNotPreventReloadWhenReturningFromLogin() {
+        ActivityScenario.launch(AttendanceActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.renderSnapshot(AttendanceSnapshot("", JSONObject(), null, null, null, false, false,
+                    "Login resmi diperlukan", AppState(context).sessionVersion))
+                assertNull("Unloaded account must remain eligible for an async retry on resume", get(activity, "snapshot"))
+            }
+            scenario.moveToState(Lifecycle.State.CREATED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+        }
+    }
+
     @Test fun launchResumesWhileSessionLockIsHeldOffMainThread() {
         val workers = Executors.newFixedThreadPool(2)
         val entered = CountDownLatch(1)
