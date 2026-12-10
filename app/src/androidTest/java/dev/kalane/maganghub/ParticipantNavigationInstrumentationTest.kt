@@ -65,6 +65,22 @@ class ParticipantNavigationInstrumentationTest {
         } finally { instrumentation.removeMonitor(monitor) }
     }
 
+    @Test fun accountOffersOfficialLogoutSeparateFromLocalDisconnect() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = instrumentation.addMonitor(OfficialLogoutActivity::class.java.name, null, true)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    click(activity, "Akun")
+                    assertTrue("Local disconnect must remain distinct", "Putus tautan akun" in labels(activity))
+                    assertEquals("Rendering account must not start logout", 0, monitor.hits)
+                    click(activity, "Keluar akun resmi")
+                    assertEquals("Explicit action opens native logout confirmation, not local disconnect", 1, monitor.hits)
+                }
+            }
+        } finally { instrumentation.removeMonitor(monitor) }
+    }
+
     private fun labels(activity: MainActivity) = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
     private fun click(activity: MainActivity, label: String) {
         val text = views(activity.window.decorView).filterIsInstance<TextView>().firstOrNull { it.text.toString() == label }
