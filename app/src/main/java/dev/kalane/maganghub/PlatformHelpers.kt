@@ -89,15 +89,9 @@ internal object OfficialNavigationPolicy {
     }
 
     fun isDashboardUrl(url: String?): Boolean {
-        val uri = try { Uri.parse(url ?: return false) } catch (_: Exception) { return false }
+        val uri = try { URI(url ?: return false) } catch (_: Exception) { return false }
         return isAllowed(url) && uri.host?.lowercase() == "monev.maganghub.kemnaker.go.id" &&
-            uri.encodedPath == "/dashboard"
-    }
-
-    fun isExactAttendanceUrl(url: String?): Boolean {
-        val uri = try { Uri.parse(url ?: return false) } catch (_: Exception) { return false }
-        return isAllowed(url) && uri.host?.lowercase() == "monev.maganghub.kemnaker.go.id" &&
-            uri.encodedPath == "/dashboard/riwayat"
+            uri.rawPath == "/dashboard"
     }
 
     fun isOfficialHost(urlOrOrigin: String?): Boolean {
