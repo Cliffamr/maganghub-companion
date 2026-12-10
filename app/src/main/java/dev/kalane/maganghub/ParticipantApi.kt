@@ -98,7 +98,7 @@ internal class ParticipantApi(private val context: Context?, private val transpo
     private fun canonical(value: Any?): String = when (value) {
         is JSONObject -> value.keys().asSequence().toList().sorted().joinToString(prefix = "{", postfix = "}") { JSONObject.quote(it) + ":" + canonical(value.opt(it)) }
         is JSONArray -> (0 until value.length()).joinToString(prefix = "[", postfix = "]") { canonical(value.opt(it)) }
-        else -> JSONObject.valueToString(value)
+        else -> JSONArray().put(value).toString().removePrefix("[").removeSuffix("]")
     }
     fun identifier(value: Any?): String {
         val id = when (value) {
