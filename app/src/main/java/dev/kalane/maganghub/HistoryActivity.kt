@@ -237,7 +237,10 @@ class HistoryActivity : Activity() {
                 } else {
                     val day = date
                     date = date.plusDays(1)
-                    calendarCell(day, today, status(day), snapshot.sessionVersion)
+                    calendarCell(day, today, status(day), snapshot.sessionVersion) {
+                        selectedDate = day.toString()
+                        renderHistorySnapshot(snapshot)
+                    }
                 }
                 row.addView(cell, LinearLayout.LayoutParams(0, dp(54), 1f))
             }
@@ -246,7 +249,13 @@ class HistoryActivity : Activity() {
         }
         addLegend(panel)
         val selected = LocalDate.parse(selectedDate)
-        rows.addView(dayRow(selected, status(selected), snapshot.sessionVersion))
+        val selectedStatus = status(selected)
+        val holiday = if (selectedStatus.key != "holiday") null else if (selected.toString() in snapshot.holidays) {
+            "Hari libur resmi" to "Kalender hari libur resmi"
+        } else {
+            "Jadwal libur posisi (${selected.format(DateTimeFormatter.ofPattern("EEEE", locale))})" to "Jadwal libur posisi"
+        }
+        rows.addView(dayRow(selected, selectedStatus, snapshot.sessionVersion, holiday))
     }
 
     private fun periodSwitcher(snapshot: AttendanceHistorySnapshot, start: LocalDate, end: LocalDate): View {
@@ -288,7 +297,7 @@ class HistoryActivity : Activity() {
         return switcher
     }
 
-    private fun calendarCell(date: LocalDate, today: LocalDate, status: ReportStatus, version: Long): View {
+    private fun calendarCell(date: LocalDate, today: LocalDate, status: ReportStatus, version: Long, selectHoliday: () -> Unit): View {
         val chosen = date.toString() == selectedDate
         val isToday = date == today
         val holiday = status.key == "holiday"
@@ -302,7 +311,7 @@ class HistoryActivity : Activity() {
                 0, this@HistoryActivity, if (chosen) NativeUi.BLUE else null
             )
             val label = date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale))
-            contentDescription = "${date}, $label, ${status.label}${if (chosen) ", dipilih" else ""}${if (isToday) ", hari ini" else ""}. Buka detail laporan."
+            contentDescription = "${date}, $label, ${status.label}${if (chosen) ", dipilih" else ""}${if (isToday) ", hari ini" else ""}. ${if (holiday) "Lihat keterangan hari libur." else "Buka detail laporan."}"
             addView(NativeUi.text(this@HistoryActivity, date.dayOfMonth.toString(), 14,
                 if (isToday) Color.WHITE else if (date > today && !holiday) NativeUi.MUTED else NativeUi.INK, true).apply {
                 gravity = Gravity.CENTER
@@ -313,7 +322,7 @@ class HistoryActivity : Activity() {
             setOnClickListener {
                 if (currentSession(version)) {
                     selectedDate = date.toString()
-                    openDate(date.toString())
+                    if (holiday) selectHoliday() else openDate(date.toString())
                 }
             }
         }
@@ -342,17 +351,28 @@ class HistoryActivity : Activity() {
         }
     }
 
-    private fun dayRow(date: LocalDate, status: ReportStatus, version: Long): View = NativeUi.card(this).apply {
-        isClickable = true
-        isFocusable = true
-        contentDescription = "$date, ${status.label}. Buka detail laporan."
-        setOnClickListener { if (currentSession(version)) openDate(date.toString()) }
-        addView(NativeUi.text(this@HistoryActivity, date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale)), 18, NativeUi.INK, true))
+    private fun dayRow(date: LocalDate, status: ReportStatus, version: Long, holiday: Pair<String, String>? = null): View = NativeUi.card(this).apply {
+        if (holiday == null) {
+            isClickable = true
+            isFocusable = true
+            contentDescription = "$date, ${status.label}. Buka detail laporan."
+            setOnClickListener { if (currentSession(version)) openDate(date.toString()) }
+        }
+        val pattern = if (holiday == null) "EEEE, d MMMM yyyy" else "d MMMM yyyy"
+        addView(NativeUi.text(this@HistoryActivity, date.format(DateTimeFormatter.ofPattern(pattern, locale)), 18, NativeUi.INK, true))
         addView(NativeUi.text(this@HistoryActivity, status.label, 13, status.color, true).apply {
             setPadding(dp(10), dp(6), dp(10), dp(6))
             background = NativeUi.background(NativeUi.SURFACE, 8, this@HistoryActivity, status.color)
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
-        addView(NativeUi.text(this@HistoryActivity, "Buka detail", 14, NativeUi.BLUE, true).apply { setPadding(0, dp(12), 0, 0) })
+        if (holiday == null) {
+            addView(NativeUi.text(this@HistoryActivity, "Buka detail", 14, NativeUi.BLUE, true).apply { setPadding(0, dp(12), 0, 0) })
+        } else {
+            for ((label, value) in listOf("Hari libur" to holiday.first, "Sumber" to holiday.second,
+                "Pengisian" to "Kehadiran dan laporan harian tidak perlu diisi.")) {
+                addView(NativeUi.text(this@HistoryActivity, label, 13, NativeUi.MUTED).apply { setPadding(0, dp(18), 0, dp(4)) })
+                addView(NativeUi.text(this@HistoryActivity, value, 15, NativeUi.INK))
+            }
+        }
     }
 
     private fun currentSession(version: Long): Boolean {
