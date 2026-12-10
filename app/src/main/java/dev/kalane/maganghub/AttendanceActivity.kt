@@ -97,6 +97,7 @@ class AttendanceActivity : Activity() {
     private var statusLocked = false
     private var loadedSessionVersion = -1L
     private var restored = false
+    private var requestGeneration = 0
     private val gatedViews = mutableListOf<View>()
     private val fieldGroups = mutableMapOf<Int, List<View>>()
 
@@ -120,7 +121,7 @@ class AttendanceActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(providerChanges, filter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(providerChanges, filter)
         refreshLocationState()
-        if (!loading && snapshot == null && SessionVault(this).hasSession()) loadSnapshot()
+        if (!loading && snapshot == null) loadSnapshot()
     }
 
     override fun onPause() {
@@ -132,6 +133,7 @@ class AttendanceActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("attendance.loaded", snapshot != null && !loading)
         outState.putString("attendance.status", status.selectedItemPosition.toString())
         outState.putString("attendance.activity", activityText.text.toString())
         outState.putString("attendance.lesson", lessonText.text.toString())
@@ -325,14 +327,7 @@ class AttendanceActivity : Activity() {
 
     private fun loadSnapshot() {
         if (!alive || loading) return
-        if (!SessionVault(this).hasSession()) {
-            loading = false
-            stateView.text = "Login resmi diperlukan; kehadiran belum dapat diverifikasi."
-            stateView.setTextColor(NativeUi.MUTED)
-            findViewById<View>(ID_LOGIN).visibility = View.VISIBLE
-            updateSubmitState()
-            return
-        }
+        val generation = ++requestGeneration
         loading = true
         stateView.text = "Memuat data akun…"
         findViewById<View>(ID_LOGIN).visibility = View.GONE
@@ -341,10 +336,13 @@ class AttendanceActivity : Activity() {
             try {
                 val result = AttendanceRepository(this).load(requestedDate)
                 if (!alive) return@execute
-                runOnUiThread { applySnapshot(result) }
+                runOnUiThread {
+                    if (alive && generation == requestGeneration) applySnapshot(result)
+                }
             } catch (_: Exception) {
                 if (!alive) return@execute
                 runOnUiThread {
+                    if (!alive || generation != requestGeneration) return@runOnUiThread
                     loading = false
                     stateView.text = "Tidak dapat memuat laporan. Periksa koneksi atau login resmi."
                     stateView.setTextColor(NativeUi.DANGER)
@@ -360,6 +358,16 @@ class AttendanceActivity : Activity() {
         loading = false
         snapshot = result
         loadedSessionVersion = result.sessionVersion
+        if (result.profile.length() == 0 && result.attendance == null && result.log == null) {
+            setFormVisible(false)
+            detailContent.visibility = View.GONE
+            detailBadge.visibility = View.GONE
+            stateView.text = result.blockReason
+            stateView.visibility = View.VISIBLE
+            findViewById<View>(ID_LOGIN).visibility = View.VISIBLE
+            updateSubmitState()
+            return
+        }
         if (!result.editable && !isRevision(result) && (result.attendance != null || result.log != null)) {
             showDetail(result)
             return
@@ -506,6 +514,7 @@ class AttendanceActivity : Activity() {
     /** Test-only rendering hook: fixture snapshots stay in instrumentation source, never production data. */
     internal fun renderSnapshot(fixture: AttendanceSnapshot) {
         if (!alive) return
+        requestGeneration++
         applySnapshot(fixture)
     }
 
@@ -591,6 +600,7 @@ class AttendanceActivity : Activity() {
             return
         }
         submitting = true
+        refreshLocationState()
         submitButton.isEnabled = false
         submitButton.text = "Mengirim…"
         stateView.visibility = View.VISIBLE
@@ -611,10 +621,15 @@ class AttendanceActivity : Activity() {
         submitButton.text = "Simpan dan Kirim"
         when {
             result.confirmed -> {
+                cancelLocation()
+                clearLocationFix()
                 snapshot = snapshot?.copy(editable = false)
                 stateView.text = result.message.ifBlank { "Laporan berhasil dikirim dan diverifikasi." }
                 stateView.setTextColor(NativeUi.GREEN)
                 setFormEnabled(false)
+                setFormVisible(false)
+                restored = false
+                loadSnapshot()
             }
             result.uncertain -> {
                 uncertainSubmission = true
@@ -643,7 +658,7 @@ class AttendanceActivity : Activity() {
     }
 
     private fun requestLocationWithConsent() {
-        if (!alive || snapshot?.editable != true || snapshot?.surveyBlocked == true || statusLocked) return
+        if (!alive || submitting || snapshot?.editable != true || snapshot?.surveyBlocked == true || statusLocked) return
         refreshLocationState()
         val settings = when {
             permanentlyDenied() -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
@@ -666,6 +681,7 @@ class AttendanceActivity : Activity() {
     }
 
     private fun requestLocationPermission() {
+        if (!alive || submitting || snapshot?.editable != true || snapshot?.surveyBlocked == true || statusLocked) return
         if (preciseGranted()) startLocationFix()
         else {
             permissionRequested = true
@@ -731,7 +747,7 @@ class AttendanceActivity : Activity() {
     }
 
     private fun startLocationFix() {
-        if (!alive || snapshot?.editable != true || snapshot?.surveyBlocked == true || statusLocked) return
+        if (!alive || submitting || snapshot?.editable != true || snapshot?.surveyBlocked == true || statusLocked) return
         cancelLocation()
         clearLocationFix()
         locationMessage = null
@@ -784,7 +800,7 @@ class AttendanceActivity : Activity() {
     }
 
     private fun acceptLocation(location: Location, requestId: Int) {
-        if (!alive || requestId != locationRequest) return
+        if (!alive || submitting || snapshot?.editable != true || requestId != locationRequest) return
         if (!preciseGranted() || !gpsEnabled()) { refreshLocationState(); return }
         val now = SystemClock.elapsedRealtime()
         val locationElapsed = TimeUnit.NANOSECONDS.toMillis(location.elapsedRealtimeNanos)
@@ -827,8 +843,9 @@ class AttendanceActivity : Activity() {
 
     private fun restoreInput(state: Bundle?) {
         if (state == null) return
-        restored = true
         uncertainSubmission = state.getBoolean("attendance.uncertain", false)
+        restored = state.getBoolean("attendance.loaded", false)
+        if (!restored) return
         activityText.setText(state.getString("attendance.activity", ""))
         lessonText.setText(state.getString("attendance.lesson", ""))
         obstaclesText.setText(state.getString("attendance.obstacles", ""))
