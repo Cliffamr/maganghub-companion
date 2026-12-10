@@ -172,6 +172,14 @@ Run `48492684519`, source `31f7042`:
 - Parent verified visibility/focus corrections at source `3eb5068`, `48604689690`: **12native tests/0failures/0errors/0skipped**, includes real visible-notice read mark, content-change/account isolation, warnings and navigation. No longer pending.
 - Full parity run `48606224940`, exact source `b997c69`: parent downloaded **177JVMtests/0failures/0errors/0skipped**, **133emulator tests/0failures/0errors/0skipped**, lint0errors/149warnings; signature/16KB alignment and remaining full stages succeeded. Additional original Home/Akun criteria and explicit official logout are still being implemented before the final release gate, not silently marked done. This success does not cover later source changes.
 
+## Home and explicit logout — focused evidence only
+
+- Parent downloaded exact `dbe17eb` Home/navigation run `48608773415`: **12native tests/0failures/0errors/0skipped**, actual ParticipantHomeInstrumentationTest and ParticipantNavigationInstrumentationTest. Covers lifecycle/offday/survey CTA, revision/pending summary and account/period-scoped leave-policy dismissal. Source uses avatar initials, not fetched profile photos.
+- Parent downloaded exact `19a9821` logout run `48609610935`: **2native tests/0failures/0errors/0skipped**, actual OfficialLogoutInstrumentationTest. Entry/cancel/recreation produce no WebView/session mutation; fixture HTTP503 still clears local vault/generation/schedulers. Repository unit evidence at earlier `d4e79e5`, run `48608756003`: **183JVMtests/0failures/0errors/0skipped**; the owned repository test exercises consent, failure, timeout and replacement generation. These are test transports, not a real server logout.
+- Official logout sends captured credentials once, preserves replacement sessions and gates optional SSO navigation on the actual asynchronous cookie/DOM-cleanup acknowledgement for the same generation. No real SSO/logout call executed in QA; JWT revocation is not verified.
+- Review `deleg_96b5b1a3` read-only at `b997c69` found the four targeted survey corrections and core numeric-ID/pagination/foreign-owner corrections resolved; no remaining blocker in that bounded review. Process-death coverage resets in-memory flight state and uses persisted preferences; it does **not** kill/restart the Android process.
+- Participant-account navigation to official logout is a separate RED test at `065e5cf`, run `48611594276`; pending, no production route correction claimed yet. Fixture screenshot capture at `b97cb2f`, run `48611928012`, is also pending. Both must be followed by one combined full-build gate before release.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
