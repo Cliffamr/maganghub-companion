@@ -101,6 +101,34 @@ class EvaluationRepositoryTest {
         val final = value(load(repository(Transport().apply { final = """{"data":[{"grade":"FUTURE","recorded_at":"invalid"}]}""" }), "3"), "FinalAssessment")!!
         assertEquals("-", value(final, "GradeLabel")); assertEquals("invalid", value(final, "RecordedAt"))
     }
+    @Test fun reminderBeforeAtAfterCalendarOpeningNeverOpensEditor() {
+        val r = repository(Transport())
+        val method = r.javaClass.getDeclaredMethod("reminder", AttendancePeriod::class.java, String::class.java).apply { isAccessible = true }
+        val period = AttendancePeriod("2028-01-31", "2028-02-28")
+        assertTrue((method.invoke(r, period, "2028-02-20") as String).contains("2028-02-21"))
+        for (today in listOf("2028-02-21", "2028-02-28", "2028-04-01")) assertEquals("Ingatkan Mentor untuk mengisi evaluasi", method.invoke(r, period, today))
+    }
+    @Test fun completedInvalidTimestampSurvivesAndAllFinalGradeLabelsMatch() {
+        val t = Transport().apply { monthly = page(row().put("state", "COMPLETED").put("completed_at", "invalid")) }
+        assertTrue((value(report(load(repository(t)))!!, "Completion") as String).contains("invalid"))
+        for ((raw, label) in listOf("EXCELLENT" to "Sangat Baik / SB", "GOOD" to "Baik / B", "SUFFICIENT" to "Cukup / C", "POOR" to "Kurang / K")) {
+            val own = Transport().apply { final = JSONObject().put("data", JSONArray().put(JSONObject().put("grade", raw))).toString() }
+            assertEquals(label, value(value(load(repository(own), "3"), "FinalAssessment")!!, "GradeLabel"))
+        }
+    }
+    @Test fun finalRetryRepeatsOnlyFinalReadAndInvalidIndexDoesNotFetch() {
+        val t = Transport().apply { finalStatus = 503 }; val r = repository(t); val failed = load(r, "3")
+        t.finalStatus = 200
+        val retry = r.javaClass.getMethod("retryFinal", failed.javaClass).invoke(r, failed)
+        assertEquals("READY", value(retry, "FinalState"))
+        assertEquals(1, t.requests.count { it.path == "/monthly-reports" }); assertEquals(2, t.requests.count { it.path == "/final-assessments" })
+        val before = t.requests.size
+        for (index in listOf(-1, 3)) {
+            try { select(r, retry, index); fail("Indeks di luar batas harus ditolak") }
+            catch (e: InvocationTargetException) { assertTrue(e.cause is AttendanceRepositoryException) }
+        }
+        assertEquals(before, t.requests.size)
+    }
     @Test fun unknownServerClockDoesNotInventReminderDate() {
         val snapshot = load(repository(Transport()))
         assertTrue((value(snapshot, "Reminder") as String).contains("Waktu server belum tersedia"))

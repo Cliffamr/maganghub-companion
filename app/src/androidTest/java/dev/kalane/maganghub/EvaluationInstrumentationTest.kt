@@ -62,6 +62,43 @@ class EvaluationInstrumentationTest {
             }
         }
     }
+    @Test fun finalRecordedEmptyAndErrorRemainDistinctReadonlyNativeCards() {
+        ActivityScenario.launch(activityType()).use { scenario ->
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                val screen = activity as EvaluationActivity
+                val first = snapshot() as EvaluationSnapshot
+                val last = first.copy(selectedIndex = first.periods.lastIndex, report = null, finalState = "READY", finalAssessment = EvaluationFinal("Baik / B", "3 April 2028 pukul 09:30 WIB", "Mentor Sintetis"))
+                screen.renderEvaluation(last)
+                var labels = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+                assertTrue(labels.contains("Evaluasi Akhir")); assertTrue(labels.any { it.contains("Tercatat") && it.contains("09:30 WIB") && it.contains("Mentor Sintetis") })
+                screen.renderEvaluation(last.copy(finalState = "EMPTY", finalAssessment = null))
+                labels = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+                assertTrue(labels.any { it.contains("Mentor belum mencatat nilai akhir.") })
+                screen.renderEvaluation(last.copy(finalState = "ERROR", finalAssessment = null, finalError = "Gangguan sintetis"))
+                labels = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+                assertTrue(labels.any { it.contains("Evaluasi akhir gagal dimuat") }); assertTrue(labels.contains("Coba lagi evaluasi akhir"))
+                assertFalse(labels.any { it.contains("Mentor belum mencatat") || it.contains("Simpan") || it.contains("Unduh") })
+            }
+        }
+    }
+    @Test fun periodSwitchClearsPreviousMentorReportAndRespectsBounds() {
+        ActivityScenario.launch(activityType()).use { scenario ->
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                val screen = activity as EvaluationActivity
+                val first = snapshot() as EvaluationSnapshot
+                screen.renderEvaluation(first)
+                assertTrue(views(activity.window.decorView).filterIsInstance<TextView>().any { it.text.toString().contains("Komentar sintetis") })
+                assertFalse(views(activity.window.decorView).first { it.contentDescription == "Periode sebelumnya" }.isEnabled)
+                screen.renderEvaluation(first.copy(selectedIndex = first.periods.lastIndex, report = null))
+                val all = views(activity.window.decorView)
+                assertFalse(all.filterIsInstance<TextView>().any { it.text.toString().contains("Komentar sintetis") })
+                assertFalse(all.first { it.contentDescription == "Periode berikutnya" }.isEnabled)
+                assertTrue(all.filterIsInstance<TextView>().any { it.text.toString().contains("Evaluasi belum tersedia") })
+            }
+        }
+    }
     private fun snapshotAfterClassAssertion(): Any { activityType(); return snapshot() }
     @Test fun unauthenticatedHasOfficialLoginWithoutNetworkOrFixtureContent() {
         ActivityScenario.launch(activityType()).use { scenario ->

@@ -71,6 +71,16 @@ class CurriculumRepositoryTest {
             assertEquals(label, value(row, "TypeLabel")); assertEquals("Bulan ke-2", value(row, "MonthLabel")); assertEquals("3 hari", value(row, "DurationLabel"))
         }
     }
+    @Test fun verifiedClockSelectsBeforeDuringAfterAndExplicitPeriodWins() {
+        val type = try { Class.forName("dev.kalane.maganghub.CurriculumPeriods") }
+        catch (_: ClassNotFoundException) { fail("CurriculumPeriods native belum diimplementasikan"); error("unreachable") }
+        val target = type.getField("INSTANCE").get(null)
+        val method = type.getMethod("index", List::class.java, String::class.java, String::class.java)
+        val periods = listOf(AttendancePeriod("2028-01-31", "2028-02-28"), AttendancePeriod("2028-02-29", "2028-03-30"), AttendancePeriod("2028-03-31", "2028-04-02"))
+        for ((date, index) in listOf("2028-01-01" to 0, "2028-02-29" to 1, "2028-04-03" to 2)) assertEquals(index, method.invoke(target, periods, null, date))
+        assertEquals(0, method.invoke(target, periods, "1", "2028-04-03"))
+        assertEquals(2, method.invoke(target, periods, "1.5", "2028-04-03"))
+    }
     @Test fun forbiddenRoleInvalidIdAndHttpErrorsCannotLookEmpty() {
         for (role in listOf("mentor", "operator", "PESERTA")) rejected(Transport().apply { profile.put("user_type", role) })
         for (id in listOf("", "../other", "with/slash")) rejected(Transport().apply { profile.put("id", id) })

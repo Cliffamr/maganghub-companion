@@ -61,6 +61,27 @@ class CurriculumInstrumentationTest {
             }
         }
     }
+    @Test fun empty404MissingPeriodAndNewPeriodNeverRetainPreviousMaterial() {
+        ActivityScenario.launch(activityType()).use { scenario ->
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                val screen = activity as CurriculumActivity
+                val first = snapshot() as CurriculumSnapshot
+                screen.renderCurriculum(first)
+                assertFalse(views(activity.window.decorView).first { it.contentDescription == "Periode sebelumnya" }.isEnabled)
+                screen.renderCurriculum(first.copy(selectedIndex = first.periods.lastIndex, materials = emptyList(), focus = "", state = "EMPTY"))
+                var labels = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+                assertFalse(labels.contains("<b>Materi sintetis</b>")); assertTrue(labels.any { it.contains("Belum ada materi") })
+                assertTrue(labels.any { it.contains("Belum ada fokus pembelajaran") })
+                assertFalse(views(activity.window.decorView).first { it.contentDescription == "Periode berikutnya" }.isEnabled)
+                screen.renderCurriculum(first.copy(materials = emptyList(), focus = "", state = "NOT_AVAILABLE"))
+                labels = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+                assertTrue(labels.contains("Kurikulum belum tersedia untuk periode ini.")); assertFalse(labels.any { it.contains("Belum ada materi") })
+                screen.renderCurriculum(first.copy(periods = emptyList(), materials = emptyList(), focus = "", state = "NO_PERIOD"))
+                assertTrue(views(activity.window.decorView).filterIsInstance<TextView>().any { it.text.toString() == "Periode belum tersedia" })
+            }
+        }
+    }
     private fun snapshotAfterClassAssertion(): Any { activityType(); return snapshot() }
     @Test fun unauthenticatedHasOfficialLoginWithoutNetworkOrFixtureContent() {
         ActivityScenario.launch(activityType()).use { scenario ->
