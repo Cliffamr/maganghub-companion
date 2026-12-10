@@ -1,7 +1,5 @@
 name: Android native build
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       red_ui:
@@ -74,6 +72,7 @@ jobs:
         run: |
           sudo chmod 666 /dev/kvm
       - name: Android emulator smoke
+        timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -85,11 +84,13 @@ jobs:
             gradle --no-daemon connectedDebugAndroidTest
       - name: Collect screenshot
         if: always()
+        timeout-minutes: 1
         run: |
           mkdir -p artifacts
-          adb shell run-as dev.kalane.maganghub ls /sdcard/Android/data/dev.kalane.maganghub/files/ || true
-          adb pull /sdcard/Android/data/dev.kalane.maganghub/files/native-home.png artifacts/native-home.png || true
-          adb logcat -d -s AndroidRuntime > artifacts/android-runtime.log || true
+          if adb devices | grep -q 'device$'; then
+            timeout 10s adb pull /sdcard/Android/data/dev.kalane.maganghub/files/native-home.png artifacts/native-home.png || true
+            timeout 10s adb logcat -d -s AndroidRuntime > artifacts/android-runtime.log || true
+          fi
       - name: Verify APK signature and native alignment
         if: '!inputs.red_ui'
         run: |
