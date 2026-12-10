@@ -11,7 +11,6 @@ import org.junit.Test
 /** Injected transport only; no credentials, live login, or live mutation. */
 class AttendanceRepositoryTest {
     private class FakeTransport(val bodies: MutableMap<String, Pair<Int, String>>) {
-        val timeoutPaths = mutableSetOf<String>()
         val requests = mutableListOf<RecordedRequest>()
 
         fun proxy(): Any {
@@ -24,12 +23,7 @@ class AttendanceRepositoryTest {
                 @Suppress("UNCHECKED_CAST")
                 val query = request.javaClass.getMethod("getQuery").invoke(request) as Map<String, String>
                 requests += RecordedRequest(path, verb, query)
-                if (path in timeoutPaths) {
-                    val exception = Class.forName("dev.kalane.maganghub.AttendanceTransportException")
-                        .getConstructor(Boolean::class.javaPrimitiveType, Throwable::class.java)
-                        .newInstance(true, null) as Throwable
-                    throw exception
-                }
+
                 val (status, body) = bodies[path] ?: (404 to "{}")
                 Class.forName("dev.kalane.maganghub.AttendanceResponse")
                     .getConstructor(Int::class.javaPrimitiveType, String::class.java, Boolean::class.javaPrimitiveType)
@@ -80,7 +74,7 @@ class AttendanceRepositoryTest {
 
     @Test fun submitNeverRetriesMutationAndReportsTimeoutUncertain() {
         val transport = seededTransport()
-        transport.timeoutPaths += "/attendances/with-daily-log"
+        transport.bodies["/attendances/with-daily-log"] = 599 to "timeout"
         val result = result(repository(transport), testSnapshot(), testInput())
         assertFalse(result.javaClass.getMethod("getConfirmed").invoke(result) as Boolean)
         assertTrue(result.javaClass.getMethod("getUncertain").invoke(result) as Boolean)

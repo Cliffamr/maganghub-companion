@@ -393,5 +393,8 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
     private fun clock(value: Int): String = "%02d.%02d".format(value / 60, value % 60)
     private fun zoneLabel(value: String) = when (value) { "Asia/Jakarta" -> "WIB"; "Asia/Makassar" -> "WITA"; "Asia/Jayapura" -> "WIT"; else -> value }
     private fun dp(value: Int) = NativeUi.dp(this, value)
+    private fun openSettings(intent: Intent) {
+        try { startActivity(intent) } catch (_: android.content.ActivityNotFoundException) { toast("Pengaturan ini tidak tersedia pada perangkat.") }
+    }
     private fun toast(message: String) { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
 }
