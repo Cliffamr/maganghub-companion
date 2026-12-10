@@ -448,10 +448,14 @@ class AutoSubmitActivity : Activity() {
     }
 
     private fun persistTemplate(value: ReportTemplate, message: String) {
+        val version = AppState(this).sessionVersion
         setTemplateActionsEnabled(false)
         executor.execute {
             val failure = try {
-                AutoSubmitStore(this).save(value)
+                synchronized(SessionVault.SESSION_LOCK) {
+                    check(SessionVault(this).hasSession() && AppState(this).sessionVersion == version) { "Sesi berubah." }
+                    AutoSubmitStore(this).save(value)
+                }
                 null
             } catch (_: Exception) {
                 "Template tidak dapat disimpan. Periksa sesi atau isian."

@@ -20,6 +20,36 @@ import org.junit.runner.RunWith
 class AutoSubmitUiInstrumentationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    @org.junit.Before fun isolateLocalState() {
+        SessionVault(context).clear()
+        AutoSubmitStore(context).clear()
+        context.getSharedPreferences(APP_STATE_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @org.junit.After fun clearLocalState() { AutoSubmitStore(context).clear(); SessionVault(context).clear() }
+
+    @Test fun savedActivityTemplateLoadsIntoNativeFieldsWithoutAccountNetwork() {
+        val template = ReportTemplate("22222222-2222-4222-8222-222222222222", "Kegiatan fixture", "a".repeat(100), "b".repeat(100), "c".repeat(100))
+        AutoSubmitStore(context).save(template)
+        ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
+            val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            assertTrue(device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.text("Pilih template tersimpan")), 5000))
+            scenario.onActivity { activity -> findSpinner(activity.window.decorView)!!.setSelection(1) }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                assertNotNull(findText(activity.window.decorView, template.activity))
+                assertNotNull(findText(activity.window.decorView, template.lesson))
+                assertNotNull(findText(activity.window.decorView, template.obstacles))
+            }
+        }
+    }
+
+    private fun findSpinner(view: View): android.widget.Spinner? {
+        if (view is android.widget.Spinner) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) findSpinner(view.getChildAt(i))?.let { return it }
+        return null
+    }
+
     @Test
     fun missingAutoSubmitActivity() {
         val activityClass = Class.forName("dev.kalane.maganghub.AutoSubmitActivity")
