@@ -161,6 +161,28 @@ class AutoSubmitStoreInstrumentationTest {
             .getMethod("getState").invoke(target.javaClass.getMethod("scheduled").invoke(target)))
     }
 
+    @Test fun claimIsPersistentAndUncertainCannotBeArmedAgain() {
+        fixtureSession()
+        invokeStore("save", template())
+        invokeStore("arm", report())
+        assertNotNull(invokeStore("claim", reportId, 7L))
+        org.junit.Assert.assertNull(invokeStore("claim", reportId, 7L))
+        invokeStore("finish", reportId, "UNCERTAIN", "Periksa riwayat sebelum melanjutkan.")
+        try { invokeStore("arm", report()); fail("Uncertain write must not be rearmed") }
+        catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun tamperedCiphertextFailsClosedWithoutOverwriting() {
+        invokeStore("save", template())
+        val prefs = context.getSharedPreferences("maganghub_auto_submit", Context.MODE_PRIVATE)
+        prefs.edit().putString("ciphertext", "invalid-ciphertext").commit()
+        try { invokeStore("templates"); fail("Corrupt store must not look empty") }
+        catch (_: IllegalStateException) { }
+        try { invokeStore("save", template()); fail("Corrupt store must not be overwritten") }
+        catch (_: IllegalStateException) { }
+        assertEquals("invalid-ciphertext", prefs.getString("ciphertext", ""))
+    }
+
     private fun fixtureSession() {
         synchronized(SessionVault.SESSION_LOCK) {
             SessionVault(context).save("fixture-token", "")

@@ -157,8 +157,9 @@ class AutoSubmitWorker(context: Context, params: WorkerParameters) : Worker(cont
                 Executor { it.run() }) { location -> future.complete(location?.takeIf { validLocation(it) }) }
             else manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, listener, Looper.getMainLooper())
             future.get(12, TimeUnit.SECONDS)?.takeUnless { isStopped }
-        } catch (_: Exception) { null }
-        finally { cancellation.cancel(); try { manager.removeUpdates(listener) } catch (_: Exception) { } }
+        } catch (_: SecurityException) { null }
+        catch (_: Exception) { null }
+        finally { cancellation.cancel(); try { manager.removeUpdates(listener) } catch (_: SecurityException) { } }
     }
     private fun validLocation(location: Location): Boolean {
         val mock = if (Build.VERSION.SDK_INT >= 31) location.isMock else @Suppress("DEPRECATION") location.isFromMockProvider
