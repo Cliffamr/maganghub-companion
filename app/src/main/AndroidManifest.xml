@@ -25,6 +25,7 @@
         <activity android:name=".AttendanceActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".HistoryActivity" android:exported="false" />
         <activity android:name=".ParticipantAnnouncementsActivity" android:exported="false" />
+        <activity android:name=".OfficialLogoutActivity" android:exported="false" />
         <activity android:name=".CurriculumActivity" android:exported="false" />
         <activity android:name=".EvaluationActivity" android:exported="false" />
         <activity android:name=".AllowanceActivity" android:exported="false" />
