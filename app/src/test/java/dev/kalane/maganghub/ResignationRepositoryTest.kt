@@ -119,6 +119,16 @@ class ResignationRepositoryTest {
         assertEquals(1, uploads)
         assertEquals(1, calls.count { it.method == "POST" })
     }
+    @Test fun attendanceChangedDuringUploadPreventsCreateWithoutBlindRetry() {
+        val repo = repository()
+        val snapshot = invoke(repo, "load") as JSONObject
+        uploadOverride = { _, _ -> homeResponse.put("has_attendance", true); AttendanceResponse(201, """{"data":{"id":"fixture-file"}}""") }
+        val result = result(repo, snapshot)
+        assertFalse(result.getBoolean("success"))
+        assertFalse(result.getBoolean("uncertain"))
+        assertEquals(1, uploads)
+        assertTrue(calls.all { it.method == "GET" })
+    }
     @Test fun streamingMultipartUsesExactFileTypeAndRejectsChangedOrSpoofedContent() {
         repository() // Missing repository is the same explicit domain RED as the transport tests.
         val companionType = Class.forName("dev.kalane.maganghub.ResignationRepository")

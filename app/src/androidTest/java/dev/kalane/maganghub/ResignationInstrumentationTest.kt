@@ -57,7 +57,7 @@ class ResignationInstrumentationTest {
     @Test fun formUsesNativeEditorsAndSystemDocumentPickerWithoutStoragePermission() {
         SessionVault(ApplicationProvider.getApplicationContext()).clear()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val monitor = instrumentation.addMonitor(android.content.IntentFilter(Intent.ACTION_OPEN_DOCUMENT), null, true)
+        val monitor = instrumentation.addMonitor(android.content.IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply { addDataType("*/*") }, null, true)
         try {
             launch().use { scenario ->
                 instrumentation.waitForIdleSync()
