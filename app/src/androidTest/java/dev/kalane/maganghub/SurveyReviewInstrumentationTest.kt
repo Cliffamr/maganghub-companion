@@ -61,6 +61,9 @@ class SurveyReviewInstrumentationTest {
         SessionVault(context).save("synthetic-survey-first", "")
         val first = Transport("synthetic-account-A")
         assertEquals("UNCERTAIN", submit(ready(first))); assertEquals(1, first.puts)
+        // Simulate process death: only the persisted dispatch marker may prevent another PUT.
+        val flights = Class.forName("dev.kalane.maganghub.SurveyRepository").getDeclaredField("flights").apply { isAccessible = true }.get(null) as MutableMap<*, *>
+        synchronized(flights) { flights.clear() }
         SessionVault(context).clear(); AppState(context).bumpSessionVersion()
         SessionVault(context).save("synthetic-survey-second", "")
         val again = Transport("synthetic-account-A")
@@ -102,6 +105,9 @@ class SurveyReviewInstrumentationTest {
     @Test fun sessionChangeDiscardsRetainedRepositoryDraftAndResultBeforeRetry() = launch { scenario -> scenario.onActivity { a ->
         render(a, detail())
         val retained = memory(a)
+        val oldRepository = Class.forName("dev.kalane.maganghub.SurveyRepository").getDeclaredConstructor(AttendanceTransport::class.java)
+            .apply { isAccessible = true }.newInstance(Transport("synthetic-old-account"))
+        field(retained, "repository").set(retained, oldRepository)
         field(retained, "answers").set(retained, JSONObject().put("note", "old-account-draft"))
         field(retained, "result").set(retained, result("UNCERTAIN"))
         field(retained, "sending").setBoolean(retained, true)

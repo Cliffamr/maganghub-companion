@@ -209,15 +209,10 @@ class SurveyActivity : ParticipantScreenActivity() {
                 val spinner = Spinner(this).apply {
                     contentDescription = label; tag = "answer:$name"
                     adapter = ArrayAdapter(this@SurveyActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Pilih jawaban") + choices.map { it.second })
-                    val initial = choices.indexOfFirst { memory.answers.has(name) && parsed.sameValue(it.first, memory.answers.opt(name)) } + 1
-                    setSelection(initial)
-                    var restoring = true
+                    setSelection(choices.indexOfFirst { memory.answers.has(name) && parsed.sameValue(it.first, memory.answers.opt(name)) } + 1)
                     onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                         override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-                        override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                            if (restoring && position == 0 && initial > 0) { setSelection(initial); return }
-                            restoring = false; changed(choices.getOrNull(position - 1)?.first)
-                        }
+                        override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) { changed(choices.getOrNull(position - 1)?.first) }
                     }
                 }
                 controls += spinner; box.addView(spinner)
