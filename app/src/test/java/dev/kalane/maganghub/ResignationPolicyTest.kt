@@ -58,6 +58,12 @@ class ResignationPolicyTest {
         row.getJSONObject("cancellation").put("status", "EXPIRED").put("decision_notes", "CATATAN_RAHASIA")
         assertFalse(call("cancellationSummary", row, "2026-12-12").toString().contains("CATATAN_RAHASIA"))
     }
+    @Test fun malformedCurrentAndInvalidOptionalProfileStatusCannotEnableNewForm() {
+        assertFalse(errors(c = context().put("current", "not-a-record")).isEmpty())
+        assertFalse(errors(c = context().put("current", JSONObject.NULL).apply {
+            getJSONObject("profile").getJSONObject("participant_status").put("active_internship", "true")
+        }).isEmpty())
+    }
     @Test fun letterUrlAllowsSignedHttpsButRejectsLocalHostsCredentialsAndNonHttps() {
         assertEquals("https://storage.example.org/letter.pdf?signature=abc", call("safeLetterUrl", "https://storage.example.org/letter.pdf?signature=abc"))
         for (url in listOf("http://example.org/a", "https://user:secret@example.org/a", "https://localhost/a", "https://127.0.0.1/a", "https://10.0.0.1/a", "https://example.org/a?access_token=secret", "javascript:alert(1)", "https://example.org:444/a", "https://example.org/a#secret")) {
