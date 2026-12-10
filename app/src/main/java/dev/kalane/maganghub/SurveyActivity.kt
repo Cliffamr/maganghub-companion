@@ -43,7 +43,11 @@ class SurveyActivity : ParticipantScreenActivity() {
     override fun onDestroy() { alive = false; writer.shutdown(); super.onDestroy() }
 
     override fun reload() {
-        if (memory.sending) { heading(); message("Pengiriman sedang berlangsung; jangan kirim ulang."); return }
+        if (memory.sending) {
+            heading(); message("Pengiriman sedang berlangsung; jangan kirim ulang.")
+            body.addView(NativeUi.button(this, "Muat ulang status", false) { reload() })
+            return
+        }
         loadData({
             val repository = memory.repository ?: SurveyRepository(applicationContext).also { memory.repository = it }
             repository.load()

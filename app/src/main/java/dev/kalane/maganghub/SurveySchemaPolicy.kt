@@ -176,6 +176,6 @@ class SurveySchemaPolicy(schema: JSONObject) {
     }
     companion object {
         // ponytail: boolean equality only; block coercion, functions, compound/cyclic dependencies pending verified engine parity.
-        private val condition = Regex("\\s*\\{([^{}]+)}\\s*(=)\\s*(true|false)\\s*")
+        private val condition = Regex("\\s*\\{([^{}]+)\\}\\s*(=)\\s*(true|false)\\s*")
     }
 }
