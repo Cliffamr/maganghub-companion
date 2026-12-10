@@ -24,6 +24,7 @@
         <activity android:name=".LoginActivity" android:exported="false" />
         <activity android:name=".AttendanceActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".HistoryActivity" android:exported="false" />
+        <activity android:name=".ParticipantAnnouncementsActivity" android:exported="false" />
         <activity android:name=".AutoSubmitActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <receiver android:name=".AutoSubmitReceiver" android:exported="false" />
         <receiver android:name=".ReminderReceiver" android:exported="false">
