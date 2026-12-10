@@ -32,6 +32,7 @@ class SurveyActivity : ParticipantScreenActivity() {
     private var formReady = false
     private var status: TextView? = null
     private val bindings = mutableListOf<Triple<String, View, List<View>>>()
+    private var batches = emptyList<JSONObject>()
     private var policy: SurveySchemaPolicy? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,6 +56,7 @@ class SurveyActivity : ParticipantScreenActivity() {
     }
 
     private fun renderList(rows: List<JSONObject>) {
+        batches = rows
         heading(); formReady = false
         if (rows.isEmpty()) { message("Survei belum tersedia. Pengelola akan membuka survei untuk batch Anda."); return }
         val chosen = rows.firstOrNull { SurveyRepository.truthy(it.opt("is_current")) }
@@ -111,6 +113,13 @@ class SurveyActivity : ParticipantScreenActivity() {
                 previous.optJSONObject("schema")?.toString() != detail.optJSONObject("schema")?.toString())) memory.answers = JSONObject()
         memory.detail = JSONObject(detail.toString())
         heading(); bindings.clear(); formReady = false
+        if (batches.size > 1) body.addView(NativeUi.button(this, "Pilih batch survei", false) {
+            if (!memory.sending) AlertDialog.Builder(this).setTitle("Pilih batch survei")
+                .setItems(batches.map(::label).toTypedArray()) { _, index ->
+                    val holder = NativeUi.column(this)
+                    heading(); body.addView(holder); showRow(batches[index], holder)
+                }.setNegativeButton("Batal", null).show()
+        })
         val schema = detail.optJSONObject("schema") ?: run { message("Schema resmi belum terverifikasi; pengiriman diblokir."); return }
         val parsed = SurveySchemaPolicy(schema); policy = parsed
         message("Formulir native. Jawaban hanya berada di memori sampai Anda mengirim secara eksplisit.")
