@@ -25,13 +25,18 @@ class ReviewMonitorWorker(context: Context, params: WorkerParameters) : Worker(c
         fun current(): Boolean = !isStopped && scheduler.enabled &&
             AppState(app).sessionVersion == session.first && SessionVault(app).credentials() == session.second
         return try {
-            val snapshot = ReviewMonitorRepository(app).snapshot()
-            synchronized(SessionVault.SESSION_LOCK) {
-                if (!current() || snapshot.sessionVersion != session.first) return Result.success()
-                val notifications = ReviewNotifications(app)
-                ReviewNotificationStore(app).apply(snapshot.accountId, snapshot.sessionVersion, snapshot.states) { id ->
-                    val notice = snapshot.notices[id]
-                    notice != null && current() && notifications.show(notice.id, notice.title, notice.body, notice.date)
+            ReviewMonitorGate.run {
+                if (current()) {
+                    val snapshot = ReviewMonitorRepository(app).snapshot()
+                    synchronized(SessionVault.SESSION_LOCK) {
+                        if (current() && snapshot.sessionVersion == session.first) {
+                            val notifications = ReviewNotifications(app)
+                            ReviewNotificationStore(app).apply(snapshot.accountId, snapshot.sessionVersion, snapshot.states) { id ->
+                                val notice = snapshot.notices[id]
+                                notice != null && current() && notifications.show(notice.id, notice.title, notice.body, notice.date)
+                            }
+                        }
+                    }
                 }
             }
             Result.success()

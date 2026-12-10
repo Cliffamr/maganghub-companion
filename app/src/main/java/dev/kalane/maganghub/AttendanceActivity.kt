@@ -102,6 +102,10 @@ class AttendanceActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.hasExtra("review_session_version") && intent.getLongExtra("review_session_version", -1L) != AppState(this).sessionVersion) {
+            finish()
+            return
+        }
         locationManager = getSystemService(LocationManager::class.java)
         permissionRequested = getPreferences(MODE_PRIVATE).getBoolean("location.requested", false)
         buildUi()
@@ -111,6 +115,7 @@ class AttendanceActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (!::locationManager.isInitialized) return
         val filter = IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION)
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(providerChanges, filter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(providerChanges, filter)
@@ -119,6 +124,7 @@ class AttendanceActivity : Activity() {
     }
 
     override fun onPause() {
+        if (!::locationManager.isInitialized) { super.onPause(); return }
         unregisterReceiver(providerChanges)
         cancelLocation()
         refreshLocationState()

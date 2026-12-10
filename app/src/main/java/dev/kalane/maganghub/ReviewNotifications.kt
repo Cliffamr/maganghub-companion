@@ -38,8 +38,10 @@ class ReviewNotifications(context: Context) {
             } == true) return false
 
         val reportDate = strictDate(date)
+        val generation = AppState(app).sessionVersion
         val intent = Intent(app, if (reportDate != null) AttendanceActivity::class.java else MainActivity::class.java)
-            .setAction("${app.packageName}.REVIEW.${hash("${id.length}:$id:${date.orEmpty()}")}")
+            .setAction("${app.packageName}.REVIEW.${hash("$generation:${id.length}:$id:${date.orEmpty()}")}")
+            .putExtra("review_session_version", generation)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         if (reportDate != null) intent.putExtra(AttendanceActivity.EXTRA_DATE, reportDate)
         // Action participates in PendingIntent identity; extras and String.hashCode do not.

@@ -21,16 +21,20 @@ class ReviewNotificationStore(context: Context) {
         }
         val epoch = stateEpoch
         val namespace = hash("$version:$accountId")
+        val previous = read(namespace)
         val ids = linkedMapOf<String, String>()
         val snapshot = linkedMapOf<String, String>()
         for ((id, status) in current) {
             if (id.isBlank() || id.length > MAX_ID) continue
-            val safe = safeStatus(status) ?: continue
             val key = hash("$namespace:$id")
+            val safe = safeStatus(status)
+            if (safe == null) {
+                previous?.get(key)?.let { snapshot[key] = it }
+                continue
+            }
             ids[key] = id
             snapshot[key] = safe
         }
-        val previous = read(namespace)
         val next = snapshot.toMutableMap()
         val delivered = mutableListOf<String>()
         for (key in ReviewNotificationPolicy.events(previous, snapshot)) {

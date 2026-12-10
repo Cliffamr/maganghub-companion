@@ -67,6 +67,10 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.hasExtra("review_session_version") && intent.getLongExtra("review_session_version", -1L) != AppState(this).sessionVersion) {
+            finish()
+            return
+        }
         state = AppState(this)
         page = savedInstanceState?.getString("page") ?: "Beranda"
         val root = NativeUi.column(this).apply {
@@ -103,6 +107,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
 
     override fun onResume() {
         super.onResume()
+        if (!::state.isInitialized) return
         getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(this)
         handler.post(tick)
         if (SessionVault(this).hasSession()) {
@@ -112,6 +117,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         }
     }
     override fun onPause() {
+        if (!::state.isInitialized) { super.onPause(); return }
         handler.removeCallbacks(tick)
         getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(this)
         super.onPause()
