@@ -1,5 +1,11 @@
-name: Alarm policy RED
-on: workflow_dispatch
+name: Native policy tests
+on:
+  workflow_dispatch:
+    inputs:
+      red_attendance:
+        description: Omit attendance implementation to prove its tests detect the missing feature
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -27,6 +33,7 @@ jobs:
           curl -fsSL https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o /tmp/policy/json.jar
           sources="app/src/main/java/dev/kalane/maganghub/AlarmDispatchPolicy.kt app/src/main/java/dev/kalane/maganghub/PlatformHelpers.kt"
           if test -f app/src/main/java/dev/kalane/maganghub/ServerClockPolicy.kt; then sources="$sources app/src/main/java/dev/kalane/maganghub/ServerClockPolicy.kt"; fi
-          java -cp '/tmp/policy/*' org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath '/tmp/policy/stdlib.jar:/tmp/policy/junit.jar:/tmp/policy/json.jar' -d /tmp/policy/classes $sources app/src/test/java/dev/kalane/maganghub/AlarmPolicyTest.kt app/src/test/java/dev/kalane/maganghub/PlatformPolicyTest.kt app/src/test/java/dev/kalane/maganghub/ServerClockPolicyTest.kt
-          java -cp '/tmp/policy/classes:/tmp/policy/*' org.junit.runner.JUnitCore dev.kalane.maganghub.AlarmPolicyTest dev.kalane.maganghub.PlatformPolicyTest dev.kalane.maganghub.ServerClockPolicyTest
+          if test '${{ inputs.red_attendance }}' != 'true'; then sources="$sources app/src/main/java/dev/kalane/maganghub/AttendanceModels.kt app/src/main/java/dev/kalane/maganghub/AttendancePolicy.kt"; fi
+          java -cp '/tmp/policy/*' org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath '/tmp/policy/stdlib.jar:/tmp/policy/junit.jar:/tmp/policy/json.jar' -d /tmp/policy/classes $sources app/src/test/java/dev/kalane/maganghub/AlarmPolicyTest.kt app/src/test/java/dev/kalane/maganghub/PlatformPolicyTest.kt app/src/test/java/dev/kalane/maganghub/ServerClockPolicyTest.kt app/src/test/java/dev/kalane/maganghub/AttendancePolicyTest.kt
+          java -cp '/tmp/policy/classes:/tmp/policy/*' org.junit.runner.JUnitCore dev.kalane.maganghub.AlarmPolicyTest dev.kalane.maganghub.PlatformPolicyTest dev.kalane.maganghub.ServerClockPolicyTest dev.kalane.maganghub.AttendancePolicyTest
 
