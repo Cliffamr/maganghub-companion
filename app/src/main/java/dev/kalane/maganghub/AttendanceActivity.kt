@@ -162,7 +162,11 @@ class AttendanceActivity : Activity() {
             }
         }
         gatedViews += status
-        card.addView(status, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 52)).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 4) })
+        val statusBox = android.widget.FrameLayout(this)
+        statusBox.addView(status, android.widget.FrameLayout.LayoutParams(-1, -1))
+        statusBox.addView(NativeUi.icon(this, "chevron", NativeUi.MUTED, 20).apply { rotation = 90f }, android.widget.FrameLayout.LayoutParams(NativeUi.dp(this, 20), NativeUi.dp(this, 20), Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = NativeUi.dp(this@AttendanceActivity, 14) })
+        gatedViews += statusBox
+        card.addView(statusBox, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 52)).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 4) })
 
         activityText = multilineField(card, "Uraian aktivitas", ID_ACTIVITY)
         lessonText = multilineField(card, "Pembelajaran yang diperoleh", ID_LESSON)
@@ -227,8 +231,10 @@ class AttendanceActivity : Activity() {
     private fun multilineField(parent: LinearLayout, name: String, id: Int): EditText {
         val fieldLabel = label(name)
         gatedViews += fieldLabel
-        parent.addView(fieldLabel)
+        // Official report fields place their prompts inside the textarea.
         val edit = EditText(this).apply {
+            hint = name
+            setHintTextColor(NativeUi.MUTED)
             this.id = id
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             gravity = Gravity.TOP or Gravity.START
@@ -246,7 +252,7 @@ class AttendanceActivity : Activity() {
             })
         }
         gatedViews += edit
-        parent.addView(edit, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 104)).apply { bottomMargin = NativeUi.dp(this@AttendanceActivity, 3) })
+        parent.addView(edit, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 104)).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 12); bottomMargin = NativeUi.dp(this@AttendanceActivity, 3) })
         val helper = NativeUi.text(this, "Minimal 100 karakter", 13, NativeUi.MUTED).apply {
             setPadding(NativeUi.dp(this@AttendanceActivity, 14), 0, 0, NativeUi.dp(this@AttendanceActivity, 6)); tag = "helper:$id"
         }
@@ -315,6 +321,7 @@ class AttendanceActivity : Activity() {
             !result.editable -> result.blockReason.ifBlank { "Laporan ini tidak dapat diubah." }
             else -> "Isi laporan sesuai kegiatan hari ini."
         }
+        stateView.visibility = if (result.editable && !result.surveyBlocked && !uncertainSubmission) View.GONE else View.VISIBLE
         stateView.setTextColor(if (result.editable && !result.surveyBlocked) NativeUi.MUTED else NativeUi.DANGER)
         statusLocked = isRevision(result)
         suppressStatus = true
@@ -395,6 +402,14 @@ class AttendanceActivity : Activity() {
     private fun updateSubmitState() {
         if (!::submitButton.isInitialized) return
         val current = snapshot
+        if (::leaveReasonText.isInitialized) {
+            for (field in listOf(activityText, lessonText, obstaclesText, leaveReasonText)) {
+                val invalid = current?.editable == true && field.text.toString().trim().length < MIN_TEXT
+                setFieldBorder(field, if (invalid) NativeUi.DANGER else NativeUi.BORDER)
+                field.setHintTextColor(if (invalid) NativeUi.DANGER else NativeUi.MUTED)
+                findViewById<View>(android.R.id.content)?.findViewWithTag<TextView>("helper:${field.id}")?.setTextColor(if (invalid) NativeUi.DANGER else NativeUi.MUTED)
+            }
+        }
         val code = if (::status.isInitialized) statusCode() else "PRESENT"
         val textReady = when (code) {
             "PRESENT" -> listOf(activityText.text, lessonText.text, obstaclesText.text).all { it.toString().trim().length >= MIN_TEXT }
@@ -460,6 +475,7 @@ class AttendanceActivity : Activity() {
         submitting = true
         submitButton.isEnabled = false
         submitButton.text = "Mengirim…"
+        stateView.visibility = View.VISIBLE
         stateView.text = "Mengirim laporan secara manual…"
         executor.execute {
             val result = try {
