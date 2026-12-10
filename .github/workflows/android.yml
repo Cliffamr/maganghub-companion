@@ -119,6 +119,7 @@ jobs:
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/androidTest-results/**
+            app/build/test-results/**
             app/build/reports/**
             artifacts/**
           if-no-files-found: warn

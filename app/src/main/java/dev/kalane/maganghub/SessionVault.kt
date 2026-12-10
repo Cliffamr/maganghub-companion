@@ -13,7 +13,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 class SessionVault(context: Context, accessToken: String? = null, refreshCookie: String? = null) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     init {
         if (accessToken != null && refreshCookie != null) save(accessToken, refreshCookie)
@@ -26,6 +27,14 @@ class SessionVault(context: Context, accessToken: String? = null, refreshCookie:
         if (!CredentialPolicy.validToken(token) || !CredentialPolicy.validCookie(cookie)) {
             clearLocked()
             return@synchronized
+        }
+        val previous = credentialsLocked()
+        val replacing = previous != null && previous != Credentials(token, cookie)
+        if (replacing) {
+            AppState(app).bumpSessionVersion()
+            AppState(app).clearStatus()
+            ReviewNotificationStore(app).clear()
+            ReviewNotifications(app).cancelAll()
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())

@@ -96,7 +96,7 @@ class ReviewNotificationInstrumentationTest {
         // Renderer updates identity; cross-poll deduplication belongs to the parent's store.
         show(renderer(), firstId, "Fixture first updated", "Rejected", null)
         assertEquals(firstKey, identity(awaitNotification("Fixture first updated")))
-        assertEquals(2, activeReviews().size)
+        assertEquals("Active reviews: ${activeReviews().map { Triple(it.tag, it.notification.flags, it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)) }}", 2, activeReviews().size)
         assertEquals(1, activeReviews().count { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == "Fixture second" })
     }
 
