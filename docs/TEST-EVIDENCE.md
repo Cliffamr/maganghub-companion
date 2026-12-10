@@ -190,6 +190,13 @@ Run `48492684519`, source `31f7042`:
 - Actual regression RED `48613815001`, exact `8755124`: downloaded **3native tests/1expected failure**, `rotationDuringLogoutRetainsOutcomeAndOffersSsoWithoutRepeatingLocalDisconnect`: `Rotated logout lost its result/SSO continuation`; existing entry/cancel and fixture-failure tests pass. No credentials present in the new test; repository cannot send an external POST. Session lock forces recreation before the operation can finish.
 - `65f7266` retains only an operation's volatile outcome/completion across configuration changes, independent of old Activity; no retained credentials/WebView, no second dispatch. Current Activity consumes the outcome then awaits actual cleanup acknowledgement; SSO remains explicit. Focused rotation/navigation and full product gates dispatched at this exact SHA; pending. Process death mid-request still fails closed and does not retry automatically.
 
+## Integrated regression failures and scoped logout GREEN
+
+- Full `48613163099`, exact `b99cc22`: parent downloaded **185JVMtests/0failures/0errors/0skipped**, **146native tests/3failures/0errors/0skipped**. Failures: two MainActivitySmokeTest fixtures still assume pre-parity Home cached data/unknown CTA behavior; one native editor key-injection comparison reads `ifxture` instead of `fixture`. Signature/alignment post-test gate was skipped; no release claim.
+- `350332c` changes **tests only**: Home smoke now supplies verified-shaped ParticipantHome plus profile/clock, asserts unknown state is `Coba Lagi`, then still requires the known-day action to launch the native editor. Editor test still injects real keys and asserts exact full text, but drains the UI after each key rather than batching all events; no setText substitution, dropped assertion, or production editor change. Effect remains pending the full rerun `48615963793` at exact `350332c`.
+- Parent downloaded focused logout/navigation `48615027140`, exact `65f7266`: **7native tests/0failures/0errors/0skipped**. Includes actual `rotationDuringLogoutRetainsOutcomeAndOffersSsoWithoutRepeatingLocalDisconnect` passing after RED, repeated recreation, no automatic WebView, exactly one local generation change, native logout route and unchanged four-menu hub. No real authenticated POST performed.
+- Full gate `48615036862` at `65f7266` predates the test corrections; do not conflate it with final source `350332c`.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
