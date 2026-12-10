@@ -50,7 +50,7 @@ class SurveyActivity : ParticipantScreenActivity() {
         }, ::renderList)
     }
 
-    internal fun renderList(rows: List<JSONObject>) {
+    private fun renderList(rows: List<JSONObject>) {
         heading(); formReady = false
         if (rows.isEmpty()) { message("Survei belum tersedia. Pengelola akan membuka survei untuk batch Anda."); return }
         val chosen = rows.firstOrNull { SurveyRepository.truthy(it.opt("is_current")) }
@@ -101,7 +101,7 @@ class SurveyActivity : ParticipantScreenActivity() {
         } catch (_: Exception) { "Tanggal resmi belum terverifikasi." }
     }
 
-    internal fun renderSurvey(detail: JSONObject) {
+    private fun renderSurvey(detail: JSONObject) {
         val previous = memory.detail
         if (previous != null && (previous.opt("id") != detail.opt("id") || previous.opt("version_id") != detail.opt("version_id") ||
                 previous.optJSONObject("schema")?.toString() != detail.optJSONObject("schema")?.toString())) memory.answers = JSONObject()
@@ -177,7 +177,7 @@ class SurveyActivity : ParticipantScreenActivity() {
                 choices.forEach { (value, text) ->
                     val radio = RadioButton(this).apply { id = View.generateViewId(); this.text = text; tag = "answer:$name:$value"; minHeight = dp(48) }
                     group.addView(radio); controls += radio
-                    if (memory.answers.has(name) && memory.answers.opt(name).toString() == value.toString()) radio.isChecked = true
+                    if (memory.answers.has(name) && memory.answers.opt(name)?.toString() == value.toString()) radio.isChecked = true
                     radio.setOnClickListener { changed(value) }
                 }
                 box.addView(group)
