@@ -418,6 +418,9 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         addMenu(content, "Pengingat perangkat", "Interval 30 menit, alarm dan izin Android.", "bell") { select("Pengingat") }
         content.addView(NativeUi.space(this, 12))
         addMenu(content, "Privasi & tentang aplikasi", "Pendamping tidak resmi; tidak berafiliasi dengan Kemnaker.", "warning") { privacy() }
+        content.addView(NativeUi.button(this, "Keluar akun resmi", false) {
+            startActivity(Intent(this, OfficialLogoutActivity::class.java))
+        })
         content.addView(NativeUi.button(this, "Putus tautan akun", false) {
             AlertDialog.Builder(this).setTitle("Hapus sesi lokal?").setMessage("Sesi lokal dan data login WebView dibersihkan. Akun, laporan dan data MagangHub tidak dihapus.")
                 .setNegativeButton("Batal", null).setPositiveButton("Putus tautan") { _, _ ->
