@@ -24,8 +24,20 @@ class ParticipantHomeRepository private constructor(private val context: Context
         if (supervision != null && supervision != JSONObject.NULL && supervision !is Boolean) api.invalid()
         var known = true
         val warnings = try {
-            val data = api.read("/participant-absence-warnings/me").opt("data") as? JSONArray ?: api.invalid()
+            val response = api.read("/participant-absence-warnings/me")
+            val data = response.opt("data") as? JSONArray ?: api.invalid()
             if (data.length() > 1_000) api.invalid()
+            for (meta in listOfNotNull(response, response.optJSONObject("pagination"), response.optJSONObject("meta"))) {
+                for (key in listOf("total", "page", "last_page", "total_pages", "next_page")) {
+                    if (!meta.has(key) || (key == "next_page" && meta.isNull(key))) continue
+                    val number = (meta.opt(key) as? Number)?.toString()?.toLongOrNull() ?: api.invalid()
+                    if (number < 0 || (key == "total" && number != data.length().toLong()) ||
+                        (key in listOf("page", "last_page", "total_pages") && number > 1) ||
+                        (key == "next_page" && number != 0L)) api.invalid()
+                }
+                for (key in listOf("has_more", "hasNext")) if (meta.has(key) && meta.opt(key) != false) api.invalid()
+            }
+            for (key in listOf("pagination", "meta")) if (response.has(key) && response.opt(key) !is JSONObject) api.invalid()
             val rows = (0 until data.length()).map { index ->
                 val row = data.opt(index) as? JSONObject ?: api.invalid()
                 val start = api.string(row, "period_start")

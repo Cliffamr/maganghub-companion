@@ -185,7 +185,8 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
                 content.addView(NativeUi.text(this, "Peringatan ketidakhadiran belum dapat diverifikasi.", 14, NativeUi.MUTED))
                 content.addView(NativeUi.space(this, 14))
             }
-            home.warnings.forEach { warning ->
+            val viewState = ParticipantViewState(this)
+            home.warnings.filterNot { viewState.warningDismissed(home.accountId, it) }.forEach { warning ->
                 val notice = NativeUi.card(this)
                 val consecutive = warning.rule == "CONSECUTIVE_ABSENCE"
                 notice.addView(NativeUi.text(this, "Peringatan ketidakhadiran", 17, NativeUi.DANGER, true))
@@ -194,6 +195,12 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
                 notice.addView(NativeUi.text(this, "Ketidakhadiran tercatat $amount.", 15))
                 notice.addView(NativeUi.space(this, 6))
                 notice.addView(NativeUi.text(this, "Periode ${warning.start}–${warning.end}. Periksa catatan bersama mentor.", 13, NativeUi.MUTED))
+                notice.addView(NativeUi.button(this, "Tutup peringatan", false) {
+                    if (home.sessionVersion == state.sessionVersion) {
+                        viewState.dismissWarning(home.accountId, warning)
+                        render()
+                    }
+                })
                 content.addView(notice); content.addView(NativeUi.space(this, 14))
             }
         }
@@ -425,11 +432,10 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             var failure: String? = null
             try {
                 OfficialApi(this).check()
-                val loadedProfile = AttendanceRepository(this).profile()
-                val loadedHome = ParticipantHomeRepository(this).load()
-                if (loadedHome.accountId != loadedProfile.optString("id")) throw AttendanceRepositoryException("Data akun berubah; muat ulang.")
-                own = loadedProfile
-                home = loadedHome
+                val account = ParticipantAccountRepository(this).load()
+                own = account.profile
+                home = account.home
+                if (account.homeError.isNotEmpty()) failure = account.homeError
             } catch (_: Exception) { failure = "Sebagian data akun belum dapat dimuat. Periksa koneksi atau masuk kembali." }
             runOnUiThread {
                 loading = false
