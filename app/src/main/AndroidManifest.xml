@@ -25,6 +25,12 @@
         <activity android:name=".AttendanceActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".HistoryActivity" android:exported="false" />
         <activity android:name=".ParticipantAnnouncementsActivity" android:exported="false" />
+        <activity android:name=".CurriculumActivity" android:exported="false" />
+        <activity android:name=".EvaluationActivity" android:exported="false" />
+        <activity android:name=".AllowanceActivity" android:exported="false" />
+        <activity android:name=".SurveyActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ResignationActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ParticipantGuideActivity" android:exported="false" />
         <activity android:name=".AutoSubmitActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <receiver android:name=".AutoSubmitReceiver" android:exported="false" />
         <receiver android:name=".ReminderReceiver" android:exported="false">
