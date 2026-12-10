@@ -53,6 +53,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
     private var page = "Beranda"
     private var profile: JSONObject? = null
     private var profileVersion = -1L
+    private var accountGeneration = -1L
     private var accountError = ""
     private var participantHome: ParticipantHome? = null
     private var loading = false
@@ -74,6 +75,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             return
         }
         state = AppState(this)
+        accountGeneration = state.sessionVersion
         page = savedInstanceState?.getString("page") ?: "Beranda"
         val root = NativeUi.column(this).apply {
             setBackgroundColor(NativeUi.PAGE)
@@ -112,6 +114,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         if (!::state.isInitialized) return
         getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(this)
         handler.post(tick)
+        synchronizeAccountSession()
         if (SessionVault(this).hasSession()) {
             loadAccount()
             ReviewMonitorScheduler(this).schedule()
@@ -127,18 +130,39 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
     override fun onDestroy() { executor.shutdownNow(); super.onDestroy() }
     override fun onSaveInstanceState(out: Bundle) { out.putString("page", page); super.onSaveInstanceState(out) }
     override fun onSharedPreferenceChanged(prefs: SharedPreferences?, key: String?) {
-        handler.post { if (!isFinishing && !isDestroyed) refreshStatus() }
+        handler.post {
+            if (!isFinishing && !isDestroyed) {
+                if (synchronizeAccountSession() && SessionVault(this).hasSession()) loadAccount()
+                else refreshStatus()
+            }
+        }
     }
 
     internal fun renderProfile(value: JSONObject) { profile = value; profileVersion = state.sessionVersion; render() }
 
-    internal fun applyAccountFailure(message: String, version: Long) {
-        if (isFinishing || isDestroyed || state.sessionVersion != version) return
+    private fun synchronizeAccountSession(): Boolean {
+        val generation = state.sessionVersion
+        if (accountGeneration == generation) return false
+        accountGeneration = generation
         loading = false
-        if (profileVersion != version || message.contains("HTTP 401") || message.contains("HTTP 403")) profile = null
+        profile = null
+        profileVersion = -1L
+        participantHome = null
+        accountError = ""
+        render()
+        return true
+    }
+
+    internal fun applyAccountFailure(error: Exception, version: Long) {
+        if (isFinishing || isDestroyed) return
+        synchronizeAccountSession()
+        if (state.sessionVersion != version) return
+        loading = false
+        if (profileVersion != version || error !is AttendanceRepositoryException || !error.retryable) profile = null
         participantHome = null
         profileVersion = version
-        accountError = message
+        accountError = if (error is AttendanceRepositoryException) error.message.orEmpty()
+            else "Data akun belum dapat dimuat. Periksa koneksi dan coba sinkronkan lagi."
         render()
     }
 
@@ -474,10 +498,11 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
     }
 
     private fun loadAccount() {
+        synchronizeAccountSession()
         if (loading) return
         val generation = state.sessionVersion
         if (!SessionVault(this).hasSession()) {
-            applyAccountFailure("Masuk ke SIAPKerja lalu pilih Simpan sesi resmi untuk menghubungkan aplikasi.", generation)
+            applyAccountFailure(AttendanceRepositoryException("Masuk ke SIAPKerja lalu pilih Simpan sesi resmi untuk menghubungkan aplikasi."), generation)
             return
         }
         if (profileVersion != generation) { profile = null; participantHome = null; accountError = "" }
@@ -487,6 +512,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             try {
                 val account = ParticipantAccountRepository(this).load()
                 runOnUiThread {
+                    if (!isFinishing && !isDestroyed) synchronizeAccountSession()
                     if (!isFinishing && !isDestroyed && generation == state.sessionVersion) {
                         loading = false
                         profile = account.profile
@@ -499,9 +525,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
                 // Clock/reminder synchronization is optional; it must not block or erase the verified profile.
                 try { OfficialApi(this).check() } catch (_: Exception) { /* Keep verified account data. */ }
             } catch (error: Exception) {
-                val message = if (error is AttendanceRepositoryException) error.message.orEmpty()
-                    else "Data akun belum dapat dimuat. Periksa koneksi dan coba sinkronkan lagi."
-                runOnUiThread { applyAccountFailure(message, generation) }
+                runOnUiThread { applyAccountFailure(error, generation) }
             }
         }
     }

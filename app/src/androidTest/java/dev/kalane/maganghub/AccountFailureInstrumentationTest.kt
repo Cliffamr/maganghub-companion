@@ -20,12 +20,12 @@ class AccountFailureInstrumentationTest {
     @Before fun reset() { SessionVault(context).clear(); context.getSharedPreferences(APP_STATE_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit() }
     @After fun cleanup() { reset() }
 
-    private fun failAccount(activity: MainActivity, message: String, version: Long = AppState(context).sessionVersion) {
+    private fun failAccount(activity: MainActivity, message: String, version: Long = AppState(context).sessionVersion, retryable: Boolean = false) {
         val method = activity.javaClass.declaredMethods.firstOrNull {
             it.name.substringBefore('$') == "applyAccountFailure" && it.parameterTypes.size == 2
         }
         assertNotNull("Account failure must have a persistent safe UI state, not only a truncated toast", method)
-        method!!.apply { isAccessible = true }.invoke(activity, message, version)
+        method!!.apply { isAccessible = true }.invoke(activity, AttendanceRepositoryException(message, retryable = retryable), version)
     }
     private fun account(activity: MainActivity) {
         val label = views(activity.window.decorView).filterIsInstance<TextView>().first { it.text.toString() == "Akun" }
@@ -55,7 +55,7 @@ class AccountFailureInstrumentationTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 activity.renderProfile(JSONObject().put("id", "fixture-own").put("name", "Peserta Sintetis").put("user_type", "peserta"))
-                failAccount(activity, "Layanan profil belum tersedia (HTTP 503). Coba lagi nanti.")
+                failAccount(activity, "Layanan profil belum tersedia (HTTP 503). Coba lagi nanti.", retryable = true)
                 account(activity)
                 assertTrue("Verified same-session identity must survive retry failure", "Peserta Sintetis" in labels(activity))
                 AppState(context).bumpSessionVersion()

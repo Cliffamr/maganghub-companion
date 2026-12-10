@@ -40,7 +40,7 @@ internal class ParticipantApi(private val context: Context?, private val transpo
             transport.execute(AttendanceRequest(path, "GET", query, credentials = credentials))
         } catch (error: AttendanceTransportException) {
             throw AttendanceRepositoryException(if (error.timeout) "Server tidak merespons tepat waktu. Coba sinkronkan lagi."
-                else "Tidak dapat terhubung ke server resmi. Periksa koneksi dan coba lagi.")
+                else "Tidak dapat terhubung ke server resmi. Periksa koneksi dan coba lagi.", retryable = true)
         }
         guard()
         if (response.status == 401 || response.authenticationRequired) throw AttendanceRepositoryException(
@@ -48,9 +48,9 @@ internal class ParticipantApi(private val context: Context?, private val transpo
         if (response.status == 403) throw AttendanceRepositoryException(
             "Akses data ditolak (HTTP 403). Periksa akses akun melalui login resmi.")
         if (response.status == 429) throw AttendanceRepositoryException(
-            "Terlalu banyak permintaan (HTTP 429). Tunggu sebentar sebelum sinkronkan lagi.")
+            "Terlalu banyak permintaan (HTTP 429). Tunggu sebentar sebelum sinkronkan lagi.", retryable = true)
         if (response.status !in 200..299) throw AttendanceRepositoryException(
-            "Layanan resmi belum dapat dimuat (HTTP ${response.status}). Coba sinkronkan lagi nanti.")
+            "Layanan resmi belum dapat dimuat (HTTP ${response.status}). Coba sinkronkan lagi nanti.", retryable = response.status in 500..599)
         if (response.body.length > 1_048_576) invalid()
         return try { JSONObject(response.body) } catch (_: Exception) { invalid() }
     }

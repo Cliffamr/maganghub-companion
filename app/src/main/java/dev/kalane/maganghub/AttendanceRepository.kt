@@ -637,4 +637,4 @@ class AttendanceRepository private constructor(
     }
 }
 
-internal class AttendanceRepositoryException(message: String, cause: Throwable? = null) : Exception(message, cause)
+internal class AttendanceRepositoryException(message: String, cause: Throwable? = null, val retryable: Boolean = false) : Exception(message, cause)

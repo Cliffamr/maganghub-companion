@@ -83,9 +83,10 @@ class ParticipantAnnouncementsRepositoryTest {
     }
 
     @Test fun noMentorOrOperatorProfileCanEnterParticipantFeatureRepository() {
-        for (type in listOf("mentor", "operator", "ppk", "supervisi", "", "PESERTA", JSONObject.NULL)) {
+        for (type in listOf("mentor", "operator", "ppk", "supervisi", "", "PESERTA_ADMIN", JSONObject.NULL)) {
             rejected(Transport().apply { role = type })
         }
+        for (type in listOf("PESERTA", "Peserta")) assertEquals(1, load(repository(Transport().apply { role = type })).size)
     }
 
     @Test fun authAndHttpErrorsDoNotLookLikeSuccessfulEmptyAnnouncementLists() {

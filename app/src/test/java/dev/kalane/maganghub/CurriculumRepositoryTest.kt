@@ -87,7 +87,8 @@ class CurriculumRepositoryTest {
     }
 
     @Test fun forbiddenRoleInvalidIdAndHttpErrorsCannotLookEmpty() {
-        for (role in listOf("mentor", "operator", "PESERTA")) rejected(Transport().apply { profile.put("user_type", role) })
+        for (role in listOf("mentor", "operator", "", "PESERTA_ADMIN")) rejected(Transport().apply { profile.put("user_type", role) })
+        for (role in listOf("PESERTA", "Peserta")) assertEquals("READY", value(load(Transport().apply { profile.put("user_type", role) }), "State"))
         for (id in listOf("", "../other", "with/slash")) rejected(Transport().apply { profile.put("id", id) })
         for (status in listOf(401, 403, 503)) rejected(Transport().apply { this.status = status })
     }
