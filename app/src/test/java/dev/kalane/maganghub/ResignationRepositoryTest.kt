@@ -151,6 +151,20 @@ class ResignationRepositoryTest {
             try { encode(bytes, size); fail("Berkas berubah/palsu/melebihi batas harus ditolak") } catch (_: IllegalArgumentException) { }
         }
     }
+    @Test fun rejectedOrCancelledReadbackReleasesGuardForNewEligibleApplication() {
+        for (status in listOf("REJECTED", "CANCELLED")) {
+            current = null
+            val repo = repository()
+            val initial = invoke(repo, "load") as JSONObject
+            createFailure = AttendanceTransportException(true)
+            currentWrapper = { row -> row?.put("status", status) ?: JSONObject.NULL }
+            result(repo, initial)
+            val checked = invoke(repo, "load") as JSONObject
+            assertFalse("Status $status tidak boleh terkunci sebagai tidak pasti", checked.optBoolean("uncertain"))
+            assertEquals(status, checked.getJSONObject("current").getString("status"))
+            currentWrapper = null
+        }
+    }
     @Test fun changedAttendanceBeforeDispatchPreventsBothUploadAndCreate() {
         val repo = repository()
         val snapshot = invoke(repo, "load") as JSONObject
