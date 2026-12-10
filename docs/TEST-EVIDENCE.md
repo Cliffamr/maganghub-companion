@@ -158,6 +158,13 @@ Run `48492684519`, source `31f7042`:
 - First full parity run `48599296417`, source `d42ef1a`: downloaded JVM169/0/0/0, emulator125tests/1failure/0errors/0skipped. Sole failure was the same synthetic-accessor reflection argument-count error, already corrected with typed invocation; no production failure inferred from it. Last monitor fix/full rerun remains pending. Current visibility-persistence test is at a later source and must be included before a final release claim.
 - Development version0.5.0/code5 only. No new release/APK publication yet; `v0.4.0-test` remains the last published artifact. All QA fixtures synthetic and no real attendance, survey, resignation or payment submission executed.
 
+## Final review corrections — still not released
+
+- Full parity candidate `24c0dfd`, CI `48600620310`: success; downloaded XML **170JVMtests/0failures/0errors/0skipped**, **125emulator tests/0failures/0errors/0skipped**, lint0errors/148warnings. This APK predates the subsequent independent review fixes and is deliberately not published.
+- Independent module review `deleg_404f9416`: survey uncertain guard keyed by generation can be bypassed by reauthentication; typed choices/restored results/session replacement issues. Separate fix worker owns only survey files and tests. No production survey PUT executed.
+- Data-boundary review found supplied foreign evaluation/curriculum ownership ignored, own profile numeric IDs rejected, explicit null next_page misread and duplicated pagination counted. Genuine RED `48602420644`, source `4aecb07`:176JVMtests/6expected failures. Minimal fixes `1725e01`; compile attempt `48603528184` failed because Android JSONObject lacks public `valueToString`, not a domain failure. Android-compatible scalar serialization `3eb5068`; downloaded GREEN `48604683335`:**177tests/0failures/0errors/0skipped**.
+- Visibility test `48600814560` source `6c36f58`:12native tests/1failure, visible item never became read. Diagnostic `48602716461` source `e55f4fd`:5tests/1same failure with actual `focus=true`, complete labels/body visible. Layout/post could run before focus with no later layout; `8958908` adds focus-gained visibility recheck. Follow-up at `8958908` failed compilation on the already-known JSONObject API; combined Android-compatible source `3eb5068` focused run `48604689690` pending. No visibility assertion weakened.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
