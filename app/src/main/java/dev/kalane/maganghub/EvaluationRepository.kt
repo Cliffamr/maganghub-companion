@@ -23,12 +23,14 @@ internal class EvaluationRepository private constructor(private val context: Con
     private var finalLoaded = false
     private var finalValue: EvaluationFinal? = null
     private var finalError = ""
+    private var finalAuthenticationRequired = false
 
     fun load(period: String?): EvaluationSnapshot {
         // Monthly null is the documented empty envelope; all other malformed shapes fail closed.
         api = ParticipantApi(context, object : AttendanceTransport {
             override fun execute(request: AttendanceRequest): AttendanceResponse {
                 val response = transport.execute(request)
+                if (request.path == "/final-assessments") finalAuthenticationRequired = response.status == 401 || response.status == 403 || response.authenticationRequired
                 if (request.path != "/monthly-reports" || response.status !in 200..299 || response.body.length > 1_048_576) return response
                 val root = try { JSONObject(response.body) } catch (_: Exception) { return response }
                 if (root.has("data") && root.isNull("data")) return response.copy(body = root.put("data", JSONArray()).toString())
@@ -69,6 +71,7 @@ internal class EvaluationRepository private constructor(private val context: Con
                 }
                 finalError = ""
             } catch (error: Exception) {
+                if (finalAuthenticationRequired) throw error
                 finalError = if (error is AttendanceRepositoryException) error.message.orEmpty() else "Evaluasi akhir gagal dimuat. Silakan coba lagi."
             }
             finalLoaded = true
