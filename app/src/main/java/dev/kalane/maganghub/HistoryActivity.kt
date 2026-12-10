@@ -174,7 +174,9 @@ class HistoryActivity : Activity() {
                         background = NativeUi.background(record?.let { statusColor(it.status) } ?: NativeUi.BORDER, 6, this@HistoryActivity)
                     }
                     cell.addView(marker, LinearLayout.LayoutParams(NativeUi.dp(this@HistoryActivity, 8), NativeUi.dp(this@HistoryActivity, 8)).apply { topMargin = NativeUi.dp(this@HistoryActivity, 5) })
-                    record?.let { item -> cell.setOnClickListener { openDay(item) } }
+                    cell.setOnClickListener {
+                        startActivity(Intent(this, AttendanceActivity::class.java).putExtra(AttendanceActivity.EXTRA_DATE, date.toString()))
+                    }
                 }
                 row.addView(cell, LinearLayout.LayoutParams(0, NativeUi.dp(this@HistoryActivity, 54), 1f))
             }

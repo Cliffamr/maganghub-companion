@@ -67,6 +67,11 @@ Run `48492684519`, source `31f7042`:
 - Integration run `48517081802`, source `c0a4dae`: **49 tests, 2 failures**; the editor and placement tests pass, new existing-ABSENT and pre-dispatch cancellation uncertainty assertions fail as expected.
 - JVM GREEN `48519057090`, source `49fd9d0`: downloaded nine XML suites total **49 tests, 0 failures, 0 errors, 0 skipped**. Distinct pre-dispatch cancellation is definitely unsent; transport/post-dispatch ambiguity still requires readback. Existing attendance cannot become a duplicate new report. Placement cache invalidation and receipt-time anchors corrected; native runtime verification still pending.
 
+- Empty-versus-submitted repository RED `48520113922`, source `b590488`: **51 tests, 1 expected failure** on the generic submitted-report error message. The verified empty current-day report with ISO profile dates and absent optional status already passes. Source correction preserves existing text and gives an explicit read-only explanation; GREEN `48520890639` and focused native input/placement run `48520896110` pending.
+
+- Empty calendar navigation RED `48521149307`, source `b5d8c9a`: real API35 emulator **1 test, 1 expected failure**, `Empty calendar day 2026-12-11 must launch AttendanceActivity`. Added click navigation for all in-month days; repository still enforces account/date/new-versus-revision guards. No late-report permission inferred from a hollow calendar marker.
+- Empty-versus-submitted JVM GREEN `48520890639`, source `d34f139`: downloaded XML **51 tests, 0 failures, 0 errors, 0 skipped**.
+
 ## Pending evidence
 
 - Final source `5a97886`, run `48495055649`: full build success; downloaded XML21/0/0/0 and JVM report32/0; four actual screenshots inspected (form top+bottom, connected fixture, disconnected). Signature/16KB alignment passed. Lint0errors/0fatal/107warnings.
