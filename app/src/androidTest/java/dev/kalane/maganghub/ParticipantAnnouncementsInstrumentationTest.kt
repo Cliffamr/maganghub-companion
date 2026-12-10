@@ -30,8 +30,7 @@ class ParticipantAnnouncementsInstrumentationTest {
         return type.asSubclass(Activity::class.java)
     }
     private fun render(activity: Activity, rows: List<ParticipantAnnouncement>) {
-        activity.javaClass.getDeclaredMethod("renderAnnouncements", List::class.java)
-            .apply { isAccessible = true }.invoke(activity, rows)
+        (activity as ParticipantAnnouncementsActivity).renderAnnouncements(rows)
     }
 
     @Test fun nativeAnnouncementScreenDisplaysFullOwnNoticeWithoutWebViewOrEditor() {
