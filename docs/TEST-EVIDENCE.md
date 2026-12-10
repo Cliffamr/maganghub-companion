@@ -238,6 +238,14 @@ Run `48492684519`, source `31f7042`:
 - Parent inspected actual screenshots from this run: `native-home-fixture.png`, `participant-parity-fixture-hub-perkembangan.png`, `native-attendance.png`, `participant-parity-fixture-survei-native.png` are visibly covered by the system dialog **Pixel Launcher isn't responding**, with Close app/Wait actions. This is concrete infrastructure interference, not permission to weaken the focus/read-state/key-input assertions or call the app verified.
 - Requested a fresh-runner rerun of the **same exact source and full unchanged test suite**. No application/test change made to conceal these failures. Release remains gated on a clean full attempt and its actual artifacts.
 
+## Account hotfix0.5.1 — full GREEN and public release
+
+- Full `48669212537` **attempt2**, exact source **`788d284197f42b11a42444ad04ccc2671b907274`**, completed/success. Parent downloaded the sole latest artifact `16468955333` (`maganghub-native-33`) created at attempt2 completion, not attempt1's discarded artifact. Parsed **188JVMtests/0failures/0errors/0skipped**, **152native tests/0failures/0errors/0skipped**. Python10/Rust8, fmt/clippy, JNIarm64/x86_64, signaturev2 and ZIP16KBalignment passed. Lint0error/0fatal/157warnings.
+- Same source and assertions as attempt1; no retry-based assertion weakening. Attempt2 screenshots of Home/hub/editor/survey inspected, no PixelLauncher ANR overlay. Still fixture evidence, not verified user account behavior.
+- APK manifest decoded: package `dev.kalane.maganghub`, versionName0.5.1/versionCode6. DEX contains the new parser/account-error/session-reconciliation code; differs from0.5.0. APK7621611bytes, SHA256 `0857bab84161497e0ecc6990989a022989fdf7113adbe12a669f9d0246341783`.
+- Published https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.5.1-test; parent verified exacttag788d284, prerelease/non-draft, and all4assets by anonymous HTTPS download and byte/checksum comparison. Existing0.5.0 remains intact. v2signer `aca8ad7dabb400a773aa7ef7e6be1a59ffd5e5bb16f212aa35224cb6d85f5791` differs from0.5.0; release prominently warns local-data backup before uninstall/reinstall.
+- Actual user's failing HTTP/role remains unavailable; claim is reproduced parser/error/session fixes plus verified build, not guaranteed live-account resolution. Release asks for Akun > Sinkronkan akun, re-login/save only if HTTP401, and screenshot full safe error if unresolved. No credential request or production business mutation.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
