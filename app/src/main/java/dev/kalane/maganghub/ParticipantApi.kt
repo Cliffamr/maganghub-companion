@@ -18,9 +18,10 @@ internal class ParticipantApi(private val context: Context?, private val transpo
 
     val profile: JSONObject by lazy {
         val data = read("/users/me").opt("data") as? JSONObject ?: invalid()
-        if (data.opt("user_type") != "peserta") throw AttendanceRepositoryException("Fitur ini hanya untuk akun peserta.")
+        val role = data.opt("user_type") as? String
+        if (!role.equals("peserta", ignoreCase = true)) throw AttendanceRepositoryException("Fitur ini hanya untuk akun peserta.")
         identifier(data.opt("id"))
-        data
+        JSONObject(data.toString()).put("user_type", "peserta")
     }
     val participantId: String get() = identifier(profile.opt("id"))
 
@@ -35,12 +36,22 @@ internal class ParticipantApi(private val context: Context?, private val transpo
 
     fun read(path: String, query: Map<String, String> = emptyMap()): JSONObject {
         guard()
-        val response = transport.execute(AttendanceRequest(path, "GET", query, credentials = credentials))
-        guard()
-        if (response.status == 401 || response.status == 403 || response.authenticationRequired) {
-            throw AttendanceRepositoryException("Login resmi kedaluwarsa; masuk kembali diperlukan.")
+        val response = try {
+            transport.execute(AttendanceRequest(path, "GET", query, credentials = credentials))
+        } catch (error: AttendanceTransportException) {
+            throw AttendanceRepositoryException(if (error.timeout) "Server tidak merespons tepat waktu. Coba sinkronkan lagi."
+                else "Tidak dapat terhubung ke server resmi. Periksa koneksi dan coba lagi.")
         }
-        if (response.status !in 200..299 || response.body.length > 1_048_576) invalid()
+        guard()
+        if (response.status == 401 || response.authenticationRequired) throw AttendanceRepositoryException(
+            "Sesi resmi tidak diterima (HTTP ${response.status}). Masuk kembali ke SIAPKerja lalu simpan sesi resmi.")
+        if (response.status == 403) throw AttendanceRepositoryException(
+            "Akses data ditolak (HTTP 403). Periksa akses akun melalui login resmi.")
+        if (response.status == 429) throw AttendanceRepositoryException(
+            "Terlalu banyak permintaan (HTTP 429). Tunggu sebentar sebelum sinkronkan lagi.")
+        if (response.status !in 200..299) throw AttendanceRepositoryException(
+            "Layanan resmi belum dapat dimuat (HTTP ${response.status}). Coba sinkronkan lagi nanti.")
+        if (response.body.length > 1_048_576) invalid()
         return try { JSONObject(response.body) } catch (_: Exception) { invalid() }
     }
 

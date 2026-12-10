@@ -52,6 +52,8 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
     private val locale = Locale.forLanguageTag("id-ID")
     private var page = "Beranda"
     private var profile: JSONObject? = null
+    private var profileVersion = -1L
+    private var accountError = ""
     private var participantHome: ParticipantHome? = null
     private var loading = false
     private var rebuilding = false
@@ -128,7 +130,17 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         handler.post { if (!isFinishing && !isDestroyed) refreshStatus() }
     }
 
-    internal fun renderProfile(value: JSONObject) { profile = value; render() }
+    internal fun renderProfile(value: JSONObject) { profile = value; profileVersion = state.sessionVersion; render() }
+
+    internal fun applyAccountFailure(message: String, version: Long) {
+        if (isFinishing || isDestroyed || state.sessionVersion != version) return
+        loading = false
+        if (profileVersion != version || message.contains("HTTP 401") || message.contains("HTTP 403")) profile = null
+        participantHome = null
+        profileVersion = version
+        accountError = message
+        render()
+    }
 
     internal fun renderParticipantHome(value: ParticipantHome) {
         if (value.sessionVersion != state.sessionVersion) return
@@ -383,7 +395,13 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         }
         card.addView(avatar, LinearLayout.LayoutParams(dp(48), dp(48)))
         card.addView(NativeUi.space(this, 14))
-        card.addView(NativeUi.text(this, profile?.optString("name")?.takeIf { it.isNotBlank() } ?: "Belum masuk", 22, NativeUi.INK, true))
+        val identity = profile?.optString("name")?.takeIf { it.isNotBlank() } ?: when {
+            loading -> "Memuat profil…"
+            accountError.isNotBlank() -> "Profil belum berhasil dimuat"
+            SessionVault(this).hasSession() -> "Profil belum disinkronkan"
+            else -> "Belum masuk"
+        }
+        card.addView(NativeUi.text(this, identity, 22, NativeUi.INK, true))
         card.addView(NativeUi.text(this, "Peserta Magang", 13, NativeUi.BLUE, true))
         card.addView(NativeUi.text(this, ParticipantHomePresentation.label(profile, homeDate()), 14, NativeUi.BLUE, true))
         if (ParticipantHomePresentation.lifecycle(profile, homeDate()) == "INACTIVE") card.addView(NativeUi.text(this, ParticipantHomePresentation.reason(profile), 14, NativeUi.MUTED))
@@ -403,6 +421,12 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             card.addView(NativeUi.text(this, value, 15))
         }
         card.addView(NativeUi.space(this, 12))
+        if (accountError.isNotBlank()) {
+            card.addView(NativeUi.text(this, accountError, 14, NativeUi.DANGER).apply {
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            })
+            card.addView(NativeUi.space(this, 12))
+        }
         card.addView(NativeUi.text(this, if (SessionVault(this).hasSession()) "Sesi lokal terenkripsi. Login ulang diperlukan saat token kedaluwarsa." else "Masuk pada halaman resmi, lalu pilih Simpan sesi resmi untuk menghubungkan aplikasi.", 14, NativeUi.MUTED))
         card.addView(NativeUi.button(this, "Masuk ke SIAPKerja") { startActivity(Intent(this, LoginActivity::class.java)) })
         card.addView(NativeUi.button(this, "Sinkronkan akun", false) { loadAccount() })
@@ -451,28 +475,33 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
 
     private fun loadAccount() {
         if (loading) return
-        if (!SessionVault(this).hasSession()) { toast("Masuk ke SIAPKerja dan simpan sesi terlebih dahulu."); return }
+        val generation = state.sessionVersion
+        if (!SessionVault(this).hasSession()) {
+            applyAccountFailure("Masuk ke SIAPKerja lalu pilih Simpan sesi resmi untuk menghubungkan aplikasi.", generation)
+            return
+        }
+        if (profileVersion != generation) { profile = null; participantHome = null; accountError = "" }
         loading = true
         render()
-        val generation = state.sessionVersion
         executor.execute {
-            var own: JSONObject? = null
-            var home: ParticipantHome? = null
-            var failure: String? = null
             try {
-                OfficialApi(this).check()
                 val account = ParticipantAccountRepository(this).load()
-                own = account.profile
-                home = account.home
-                if (account.homeError.isNotEmpty()) failure = account.homeError
-            } catch (_: Exception) { failure = "Sebagian data akun belum dapat dimuat. Periksa koneksi atau masuk kembali." }
-            runOnUiThread {
-                loading = false
-                if (!isFinishing && !isDestroyed && generation == state.sessionVersion) {
-                    profile = own
-                    participantHome = home
-                    render(); failure?.let { toast(it) }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && generation == state.sessionVersion) {
+                        loading = false
+                        profile = account.profile
+                        profileVersion = generation
+                        participantHome = account.home
+                        accountError = account.homeError
+                        render()
+                    }
                 }
+                // Clock/reminder synchronization is optional; it must not block or erase the verified profile.
+                try { OfficialApi(this).check() } catch (_: Exception) { /* Keep verified account data. */ }
+            } catch (error: Exception) {
+                val message = if (error is AttendanceRepositoryException) error.message.orEmpty()
+                    else "Data akun belum dapat dimuat. Periksa koneksi dan coba sinkronkan lagi."
+                runOnUiThread { applyAccountFailure(message, generation) }
             }
         }
     }
