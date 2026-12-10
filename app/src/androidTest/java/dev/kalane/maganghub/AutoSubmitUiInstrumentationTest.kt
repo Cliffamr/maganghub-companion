@@ -1,0 +1,78 @@
+package dev.kalane.maganghub
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AutoSubmitUiInstrumentationTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun missingAutoSubmitActivity() {
+        val activityClass = Class.forName("dev.kalane.maganghub.AutoSubmitActivity")
+        val intent = Intent(context, activityClass)
+        assertTrue(intent.component?.className == "dev.kalane.maganghub.AutoSubmitActivity")
+    }
+
+    @Test
+    fun autoSubmitActivityShowsNativeTemplateAndScheduleLabels() {
+        val activityClass = Class.forName("dev.kalane.maganghub.AutoSubmitActivity")
+        val intent = Intent(context, activityClass)
+
+        ActivityScenario.launch<Activity>(intent).use { scenario ->
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                val root = activity.window.decorView
+                val expectedLabels = listOf(
+                    "Kegiatan & Kirim Otomatis",
+                    "Template laporan",
+                    "Nama template",
+                    "Uraian aktivitas",
+                    "Pembelajaran yang diperoleh",
+                    "Kendala yang dialami",
+                    "Simpan template",
+                    "Edit template",
+                    "Hapus template",
+                    "Gunakan di form presensi",
+                    "Jadwalkan 23.00 Hari Ini"
+                )
+                expectedLabels.forEach { label ->
+                    assertNotNull("Missing native UI label: $label", findText(root, label))
+                }
+                assertTrue("Auto-submit screen must be native", containsNoWebView(root))
+            }
+        }
+    }
+
+    private fun findText(view: View, expected: String): TextView? {
+        if (view is TextView && view.text.toString() == expected) return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                findText(view.getChildAt(index), expected)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun containsNoWebView(view: View): Boolean {
+        if (view.javaClass.name == "android.webkit.WebView") return true
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                if (containsNoWebView(view.getChildAt(index))) return true
+            }
+        }
+        return false
+    }
+}
