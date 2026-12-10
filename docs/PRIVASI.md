@@ -15,6 +15,18 @@ Permintaan hanya ke HTTPS layanan resmi MagangHub/SIAPKerja untuk login, membaca
 
 Form presensi native meminta izin GPS hanya setelah tindakan pengguna. Koordinat asli diperiksa kesegaran dan indikasi mock; pemeriksaan ini bukan jaminan anti-manipulasi perangkat. Laporan, alasan izin dan koordinat hanya dikirim ke API resmi setelah tinjauan dan konfirmasi eksplisit. Kirim otomatis opsional23.00 memerlukan persetujuan laporan per tanggal dan sesi akun yang sama; bukan deklarasi kehadiran berulang otomatis. Input form sementara berada dalam memori/saved instance state untuk rotasi. Template yang sengaja disimpan dan laporan terjadwal disimpan terenkripsi AndroidKeyStore/AES-GCM, tidak masuk backup dan dihapus saat putus tautan. Profil, riwayat dan isi laporan tidak dicatat ke log atau cache profil permanen.
 
+## Modul peserta native dan data lokal tambahan
+
+Kurikulum, evaluasi, uang saku, survei, pengumuman, peringatan dan status pengunduran diri dibaca melalui sesi akun sendiri; tidak mengakses roster peserta/admin. Informasi rekening hanya ditampilkan tersamarkan. Data akun/profil dan isi jawaban tidak ditulis ke log.
+
+Status baca pengumuman dan penutupan peringatan disimpan lokal sebagai key/fingerprint hash per akun. Membaca pengumuman tidak mengubah data server. Isi yang berubah tampil baru kembali. Marker pengiriman survei/pengunduran diri yang belum pasti dapat disimpan agar login ulang, rotasi atau process death tidak mengizinkan duplikasi; bukan penyimpanan isi jawaban/token. Marker tidak pasti sengaja tidak dihapus dengan putus tautan agar pengiriman tidak terulang tanpa verifikasi.
+
+Jawaban survei berada di memori selama Activity/rotasi, dikirim hanya setelah tinjauan dan konfirmasi eksplisit ke endpoint resmi dengan versi schema yang sama. Aturan schema yang belum didukung menutup seluruh pengiriman, bukan mengubah pertanyaan atau mengirim sebagian. Tidak ada fallback halaman web survei. Dukungan native terbatas bukan klaim kompatibilitas penuh SurveyJS atau keberhasilan pengiriman pada akun pengguna.
+
+Pengajuan pengunduran diri berdampak pada kepesertaan. Surat dipilih melalui pemilih berkas sistem; aplikasi tidak meminta akses seluruh penyimpanan. PDF/JPG/PNG diverifikasi tipe, header dan ukuran, dibaca terbatas saat pengguna mengonfirmasi pengajuan. Surat diunggah hanya ke API resmi; tidak masuk repo/build/telemetry. Hasil ambigu harus diperiksa lewat status resmi tanpa kirim ulang otomatis. Pembatalan pengunduran diri hanya dibaca oleh peserta; mentor/operator menjalankan kewenangannya sendiri.
+
+Panduan teks, gambar dan PDF yang disertakan berasal dari publikasi panduan peserta resmi, tersedia offline. Asset publik bukan rekaman akun pengguna. Izin redistribusi/logo belum merupakan jaminan hukum dari aplikasi pendamping.
+
 ## Izin lokasi latar untuk jadwal23.00
 
 Hanya fitur kirim otomatis yang meminta lokasi presisi sepanjang waktu setelah pengguna membuka fitur itu. Izin foreground diminta dahulu; Android11+ memerlukan pilihan pada Pengaturan. Pengguna boleh menolak dan tetap memakai presensi manual. GPS asli dicoba pada satu pekerjaan terjadwal, maksimal12detik, bukan pelacakan terus-menerus. Tidak tersedia, mock atau terlalu lama berarti tidak dikirim. Android dapat menunda pekerjaan; keberhasilan23.00 tidak dijamin. Batal tidak dapat menarik kembali permintaan yang sudah dikirim; hasil tak pasti harus diperiksa pada riwayat.

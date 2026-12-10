@@ -15,6 +15,14 @@ Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak ber
 - Jaringan/error/sesi berakhir/data lama adalah **status tidak diketahui**, bukan belum presensi.
 - Alarm kritis dapat memberi peringatan aman saat status belum dapat diperiksa; bunyi maksimal 60 detik. Ini bukan klaim peserta belum hadir.
 
+## Fitur peserta — pengembangan 0.5
+
+Implementasi native baru: Kurikulum dan Fokus Pembelajaran per periode; Evaluasi Bulanan dan Evaluasi Akhir baca-saja; Uang Saku peserta (kesiapan, rincian hari, status pengajuan, rekening tersamarkan); Survei; pengumuman dengan indikator baru/sudah dibaca; peringatan dan pengawasan; profil/penempatan; pengunduran diri dengan surat dan konfirmasi; panduan peserta offline beserta gambar/PDF. Navigasi empat tab tetap mengikuti peran peserta. Mentor mengajukan uang saku dan permohonan pembatalan pengunduran diri; aplikasi peserta tidak diberi aksi tersebut.
+
+**Batas survei:** daftar/detail dan pengiriman native memakai schema resmi berversi. Renderer saat ini mendukung text/comment/radio/dropdown/checkbox/rating/boolean, panel/pages serta kondisi boolean terbatas. Bukan seluruh SurveyJS2.5.36: matrix, file, validasi/ekspresi kompleks, pilihan dinamis, lokalisasi dan aturan lain yang belum didukung memblokir seluruh pengiriman. Tidak ada pertanyaan rekaan, jawaban parsial, atau fallback WebView survei. Pengiriman tidak pasti tetap terkunci lintas login ulang sampai status resmi terverifikasi.
+
+Bagian ini menjelaskan source pengembangan, **bukan jaminan seluruh fitur sudah tersedia pada APK terakhir atau berhasil pada akun nyata**. Lihat Releases untuk versi APK yang benar dan `docs/TEST-EVIDENCE.md` untuk source SHA/hasil uji. Unduhan sertifikat, edit identitas/rekening dan aksi admin tidak ditambahkan tanpa kontrak peserta yang terbukti. Putus tautan lokal berbeda dari logout resmi Monev/SSO.
+
 ## Login dan privasi
 
 Login dilakukan pengguna pada halaman HTTPS SIAPKerja di dalam WebView resmi. Callback SSO tidak diganti. Aplikasi tidak membaca kolom password, memasang JavaScript-native bridge, atau mengirim password ke server.
@@ -47,4 +55,4 @@ WorkManager dapat ditunda Doze/penghemat baterai; interval 30 menit bukan jamina
 
 ## Distribusi
 
-APK debug untuk sideload/pengujian, bukan release Play Store. Jangan mengunggah ke Play sebelum aturan provider, penandatanganan release, kebijakan exact alarm/foreground service, privasi dan acceptance perangkat terpenuhi. Repo privat tidak boleh berisi password/token atau screenshot data akun.
+APK debug untuk sideload/pengujian, bukan release Play Store. Jangan mengunggah ke Play sebelum aturan provider, penandatanganan release, kebijakan exact alarm/foreground service, privasi dan acceptance perangkat terpenuhi. Repo publik maupun privat tidak boleh berisi password/token, surat pribadi, roster atau screenshot akun nyata. APK uji ditandatangani kunci debug runner; periksa perbedaan sertifikat sebelum upgrade. Uninstall menghapus sesi/pengaturan/template lokal, bukan data resmi MagangHub.
