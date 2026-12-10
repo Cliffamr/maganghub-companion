@@ -349,7 +349,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             val tile = NativeUi.column(this).apply { gravity = Gravity.CENTER; if (selected) background = NativeUi.background(NativeUi.BLUE_TINT, 12, this@MainActivity) }
             tile.addView(NativeUi.icon(this, glyph, if (selected) NativeUi.BLUE else NativeUi.MUTED, 23))
             item.addView(tile, LinearLayout.LayoutParams(dp(36), dp(32)))
-            item.addView(NativeUi.space(this, 3)); item.addView(NativeUi.text(this, label, 12, if (selected) NativeUi.BLUE else NativeUi.MUTED, selected))
+            item.addView(NativeUi.space(this, 3)); item.addView(NativeUi.text(this, label, 12, if (selected) NativeUi.BLUE else NativeUi.MUTED, selected).apply { gravity = Gravity.CENTER })
             item.setOnClickListener { if (label == "Riwayat") startActivity(Intent(this, HistoryActivity::class.java)) else select(label) }
             navigation.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
         }

@@ -97,6 +97,14 @@ class NativeAttendanceInstrumentationTest {
             InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("screencap -p /sdcard/Download/native-attendance.png").use {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
             }
+            scenario.onActivity { activity ->
+                val content = activity.findViewById<ViewGroup>(android.R.id.content)
+                (content.getChildAt(0) as android.widget.ScrollView).fullScroll(View.FOCUS_DOWN)
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("screencap -p /sdcard/Download/native-attendance-bottom.png").use {
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+            }
         }
     }
 
