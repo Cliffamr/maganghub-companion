@@ -86,6 +86,27 @@ class AttendanceRepositoryTest {
         assertFalse(transport.requests.any { it.method != "GET" })
     }
 
+    @Test fun historyReadsInternshipPeriodAndPreservesAttendanceApprovalSeparately() {
+        val transport = seededTransport()
+        val profile = JSONObject(transport.bodies.getValue("/users/me").second).getJSONObject("data")
+            .put("internship_start_date", "2026-11-16T00:00:00Z")
+            .put("internship_end_date", "2027-02-15T00:00:00Z")
+        transport.bodies["/users/me"] = 200 to JSONObject().put("data", profile).toString()
+        transport.bodies["/attendances"] = 200 to """{"data":[{"id":"a-own","participant_id":"participant-own","date":"2026-11-17","status":"PRESENT","approval_status":"SUBMITTED"}]}"""
+        val repo = repository(transport)
+        val method = repo.javaClass.methods.firstOrNull { it.name == "historySnapshot" && it.parameterCount == 1 }
+        assertTrue("Period-backed history is missing", method != null)
+        val snapshot = method!!.invoke(repo, null)
+        val request = transport.requests.first { it.path == "/attendances" }
+        assertEquals("2026-11-16", request.query["start_date"])
+        assertEquals("2026-12-15", request.query["end_date"])
+        val days = snapshot.javaClass.getMethod("getDays").invoke(snapshot) as List<*>
+        val day = days.single()!!
+        assertEquals("SUBMITTED", day.javaClass.getMethod("getApprovalStatus").invoke(day))
+        assertEquals("", day.javaClass.getMethod("getLogState").invoke(day))
+        assertFalse(transport.requests.any { it.method != "GET" })
+    }
+
     @Test fun loadUsesOwnProfileIdAndNeverCallerParticipantId() {
         val transport = seededTransport()
         load(repository(transport))
