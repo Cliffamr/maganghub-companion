@@ -41,8 +41,10 @@ class HolidayHistoryInstrumentationTest {
                     assertFalse(cell(activity, "2026-12-10").isSelected)
                     assertTrue(cell(activity, "2026-12-10").contentDescription.toString().contains("hari ini"))
                     assertFalse("Selected holiday must not announce report opening", cell(activity, "2026-12-13").contentDescription.toString().contains("Buka detail laporan"))
-                    val scroll = views(activity.window.decorView).filterIsInstance<ScrollView>().first()
-                    scroll.scrollTo(0, scroll.getChildAt(0).height)
+                }
+                instrumentation.waitForIdleSync()
+                scenario.onActivity { activity ->
+                    views(activity.window.decorView).filterIsInstance<ScrollView>().first().fullScroll(View.FOCUS_DOWN)
                 }
                 capture("scheduled-holiday-reference.png")
             }
