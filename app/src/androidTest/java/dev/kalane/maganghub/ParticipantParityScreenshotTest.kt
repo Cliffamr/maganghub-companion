@@ -189,8 +189,11 @@ class ParticipantParityScreenshotTest {
             }
         }
         val path = "/sdcard/Download/participant-parity-fixture-$name.png"
-        // Fixed test-only paths; bounded shell capture while ActivityScenario remains alive.
-        device.executeShellCommand("timeout 5 sh -c 'mkdir -p /sdcard/Download && rm -f $path && screencap -p $path'")
+        // UiAutomation does not preserve shell quoting; execute fixed commands separately.
+        val directoryOutput = device.executeShellCommand("timeout 5 mkdir -p /sdcard/Download").trim()
+        assertEquals("Screenshot directory: $directoryOutput", "", directoryOutput)
+        val captureOutput = device.executeShellCommand("timeout 5 screencap -p $path").trim()
+        assertEquals("Screenshot capture: $captureOutput", "", captureOutput)
         val size = device.executeShellCommand("timeout 5 stat -c %s $path").trim().toLongOrNull()
         assertTrue("Screenshot missing or empty: $path", size != null && size > 0L)
         assertFalse(SessionVault(context).hasSession())
