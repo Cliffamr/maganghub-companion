@@ -1,0 +1,9 @@
+.gradle/
+local.properties
+**/build/
+rust-core/target/
+app/src/main/jniLibs/
+*.keystore
+*.jks
+.env*
+artifacts/
