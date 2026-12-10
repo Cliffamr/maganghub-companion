@@ -1,0 +1,20 @@
+# Revision 0.4 — reference UI, location, notifications
+
+Latest user request: check/fix calendar and submitted detail to match original MagangHub, investigate repeated location error, show Android notifications for approvals and all official inbox types.
+
+## Acceptance
+- Calendar uses first-party internship monthly periods anchored on internship_start_date, clipped at end_date; no generic calendar month substituted. Previous/next period, exact selected date, official participant status markers and legend, off-days/official holidays; unknown stays unknown, no fake account records. Empty dates may open detail but repository retains new-report/revision/date authorization.
+- Submitted report opens static detail card with date, actual approval/log status, attendance and labeled complete text. No GPS permission banner, disabled editor, minimum-character helpers, consent or send controls in read-only detail. New/draft/revision keep native editor.
+- Foreground location notices derive from actual permission/provider/request/fix/error state. Fresh nonmock coordinates required; fix expiry/revocation/provider-off never enable submission. No synthetic/cached stale location fallback. Distinguish approximate permission from precise, denied from unrequested, provider-off from timeout, acquired from no fix. Background auto-submission still requires its separate permission.
+- Authenticated official own inbox is source of notification events if its contract is proven. Native visible system notifications have permission/channel checks, session/account isolation, stable dedupe and safe navigation. Do not mark notifications read merely by polling. Do not invent support for native FCM; first-party Web Push/VAPID is not Android-native push registration. Any periodic polling fallback must be explicitly labeled not realtime and not guarantee delivery under force stop/Doze/OEM.
+- Tests first, RED domain failure observed, then minimal implementation, GREEN unit/instrumentation/visual screenshots. No real attendance mutation, no real credentials in QA/source/artifacts. Build in GitHub Actions; local free-space reserve1GiB.
+- Preserve prior releases and official data. Compare signing certificate; do not promise direct upgrade if runner debug keys differ.
+
+## Source ownership
+- Parent: AttendanceRepository/Models, new AttendanceHistoryPolicy/AttendancePresentation, HistoryActivity, notification integration, docs/CI.
+- Detail/GPS child: AttendanceActivity, AttendanceLocationPolicy and focused tests only.
+- Research child: read-only source/API contract discovery.
+
+## Shared UI interface planned (parent implements after RED)
+`AttendancePresentation.status(status: String, approvalStatus: String, logState: String): ReportStatus` with `ReportStatus(key: String, label: String, marker: String, color: Int)`; keys approved/approvedLeave/absent/rejected/pending/revision/revisionSubmitted/empty/holiday. Uses exact first-party participant precedence in Dj-UBjbN.js. Android color int literals, no dependency on Context. Detail child can call this once implemented; initially tests use fixture states directly.
+`AttendanceDay` retains existing first four fields, adds trailing `approvalStatus: String = ""`.
