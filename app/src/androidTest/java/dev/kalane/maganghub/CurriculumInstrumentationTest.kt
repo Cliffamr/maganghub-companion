@@ -82,6 +82,19 @@ class CurriculumInstrumentationTest {
             }
         }
     }
+    @Test fun changedSessionDuringContextReadNeverProducesCurriculumSnapshot() {
+        SessionVault(context).save("synthetic-curriculum-token", "")
+        val transport = object : AttendanceTransport {
+            override fun execute(request: AttendanceRequest): AttendanceResponse {
+                return if (request.path == "/users/me") AttendanceResponse(200, """{"data":{"id":"synthetic-own","user_type":"peserta","internship_start_date":"2028-01-31","internship_end_date":"2028-04-02"}}""")
+                else { AppState(context).bumpSessionVersion(); AttendanceResponse(200, """{"data":{"curriculum":{"materials":[]}}}""") }
+            }
+        }
+        val type = Class.forName("dev.kalane.maganghub.CurriculumRepository")
+        val source = type.getDeclaredConstructor(Context::class.java, AttendanceTransport::class.java).apply { isAccessible = true }.newInstance(context, transport)
+        try { type.getMethod("load", String::class.java).invoke(source, "1"); fail("Respons sesi lama tidak boleh dirender") }
+        catch (e: java.lang.reflect.InvocationTargetException) { assertTrue(e.cause is AttendanceRepositoryException) }
+    }
     private fun snapshotAfterClassAssertion(): Any { activityType(); return snapshot() }
     @Test fun unauthenticatedHasOfficialLoginWithoutNetworkOrFixtureContent() {
         ActivityScenario.launch(activityType()).use { scenario ->

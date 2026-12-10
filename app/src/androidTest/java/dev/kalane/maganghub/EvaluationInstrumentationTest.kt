@@ -99,6 +99,36 @@ class EvaluationInstrumentationTest {
             }
         }
     }
+    @Test fun placementServerClockUsesWibWitaWitDayBoundaryNotDeviceDate() {
+        SessionVault(context).save("synthetic-evaluation-clock-token", "")
+        for ((zone, open) in listOf("Asia/Jakarta" to false, "Asia/Makassar" to true, "Asia/Jayapura" to true)) {
+            val elapsed = android.os.SystemClock.elapsedRealtime()
+            assertTrue(AppState(context).recordServerClock("""{"data":{"datetime":"2028-02-20T16:00:00Z","timezone":"$zone"}}""", elapsed, elapsed))
+            val transport = object : AttendanceTransport {
+                override fun execute(request: AttendanceRequest) = AttendanceResponse(200, if (request.path == "/users/me") """{"data":{"id":"synthetic-own","user_type":"peserta","internship_start_date":"2028-01-31","internship_end_date":"2028-04-02"}}""" else """{"data":[],"page":1,"page_size":100}""")
+            }
+            val type = Class.forName("dev.kalane.maganghub.EvaluationRepository")
+            val source = type.getDeclaredConstructor(Context::class.java, AttendanceTransport::class.java).apply { isAccessible = true }.newInstance(context, transport)
+            val snapshot = type.getMethod("load", String::class.java).invoke(source, "1") as EvaluationSnapshot
+            assertEquals(open, snapshot.reminder == "Ingatkan Mentor untuk mengisi evaluasi")
+            assertEquals(AppState(context).sessionVersion, snapshot.sessionVersion)
+        }
+        AppState(context).bumpSessionVersion()
+    }
+    @Test fun sessionChangeDuringFinalReadRejectsOldMonthlyAndFinalSnapshot() {
+        SessionVault(context).save("synthetic-evaluation-session-token", "")
+        val transport = object : AttendanceTransport {
+            override fun execute(request: AttendanceRequest): AttendanceResponse = when (request.path) {
+                "/users/me" -> AttendanceResponse(200, """{"data":{"id":"synthetic-own","user_type":"peserta","program_participant_id":"synthetic-enrollment","internship_start_date":"2028-01-31","internship_end_date":"2028-04-02"}}""")
+                "/final-assessments" -> { AppState(context).bumpSessionVersion(); AttendanceResponse(200, """{"data":[{"grade":"GOOD"}]}""") }
+                else -> AttendanceResponse(200, """{"data":[],"page":1,"page_size":100}""")
+            }
+        }
+        val type = Class.forName("dev.kalane.maganghub.EvaluationRepository")
+        val source = type.getDeclaredConstructor(Context::class.java, AttendanceTransport::class.java).apply { isAccessible = true }.newInstance(context, transport)
+        try { type.getMethod("load", String::class.java).invoke(source, "3"); fail("Sesi berubah harus menolak snapshot") }
+        catch (e: java.lang.reflect.InvocationTargetException) { assertTrue(e.cause is AttendanceRepositoryException) }
+    }
     private fun snapshotAfterClassAssertion(): Any { activityType(); return snapshot() }
     @Test fun unauthenticatedHasOfficialLoginWithoutNetworkOrFixtureContent() {
         ActivityScenario.launch(activityType()).use { scenario ->
