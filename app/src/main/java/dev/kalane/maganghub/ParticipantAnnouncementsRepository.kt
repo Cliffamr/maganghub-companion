@@ -1,0 +1,28 @@
+package dev.kalane.maganghub
+
+import android.content.Context
+
+/** Announcements are delivered by the own-user endpoint, not the operator management list. */
+data class ParticipantAnnouncement(val id: String, val title: String, val body: String, val type: String)
+
+class ParticipantAnnouncementsRepository private constructor(private val context: Context?, private val transport: AttendanceTransport) {
+    constructor(context: Context) : this(context.applicationContext, HttpsAttendanceTransport())
+    internal constructor(transport: AttendanceTransport) : this(null, transport)
+
+    fun load(): List<ParticipantAnnouncement> {
+        val api = ParticipantApi(context, transport)
+        api.profile
+        val seen = mutableSetOf<String>()
+        val result = api.list("/users/announcements").mapNotNull { row ->
+            val id = api.string(row, "id")
+            if (id.isBlank() || id.length > 256 || !seen.add(id)) api.invalid()
+            val title = api.string(row, "title")
+            val body = api.string(row, "content")
+            val type = api.string(row, "type")
+            val enabled = row.opt("enabled") as? Boolean ?: api.invalid()
+            if (enabled) ParticipantAnnouncement(id, OfficialText.plain(title), OfficialText.plain(body), type) else null
+        }
+        api.guard()
+        return result
+    }
+}
