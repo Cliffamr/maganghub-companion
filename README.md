@@ -15,7 +15,11 @@ Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak ber
 - Jaringan/error/sesi berakhir/data lama adalah **status tidak diketahui**, bukan belum presensi.
 - Alarm kritis dapat memberi peringatan aman saat status belum dapat diperiksa; bunyi maksimal 60 detik. Ini bukan klaim peserta belum hadir.
 
-## Fitur peserta — pengembangan 0.5
+## Rilis uji 0.5.0
+
+[Unduh APK dan catatan batas fitur](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.5.0-test). Exact source `04bdfe4`, CI penuh:185JVM+147emulator lulus. Rilis ini masih uji; survei native parsial, GPS/SSO akun nyata belum diverifikasi. Sertifikat berbeda dari0.4: jangan uninstall sebelum menyimpan template/data lokal penting. Rilis lama tetap tersedia.
+
+## Fitur peserta — source 0.5
 
 Implementasi native baru: Kurikulum dan Fokus Pembelajaran per periode; Evaluasi Bulanan dan Evaluasi Akhir baca-saja; Uang Saku peserta (kesiapan, rincian hari, status pengajuan, rekening tersamarkan); Survei; pengumuman dengan indikator baru/sudah dibaca; peringatan dan pengawasan; profil/penempatan; pengunduran diri dengan surat dan konfirmasi; panduan peserta offline beserta gambar/PDF. Navigasi empat tab tetap mengikuti peran peserta. Mentor mengajukan uang saku dan permohonan pembatalan pengunduran diri; aplikasi peserta tidak diberi aksi tersebut.
 
