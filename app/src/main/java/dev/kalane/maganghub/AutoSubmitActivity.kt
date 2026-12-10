@@ -411,12 +411,12 @@ class AutoSubmitActivity : Activity() {
         val current = scheduled
         scheduleButton.isEnabled = current == null || current.state in setOf("CANCELLED", "FAILED", "SKIPPED", "SENT")
         scheduleButton.alpha = if (scheduleButton.isEnabled) 1f else 0.52f
-        cancelButton.isEnabled = current?.state == "ARMED"
+        cancelButton.isEnabled = current?.state in setOf("ARMED", "CLAIMED")
         cancelButton.alpha = if (cancelButton.isEnabled) 1f else 0.52f
-        if (current != null && current.state !in setOf("CANCELLED", "FAILED", "SKIPPED", "SENT")) {
+        if (current != null) {
             val zone = clock?.optString("timezone").orEmpty().ifBlank { "waktu server" }
-            statusView.text = "Jadwal ${current.date} · ${current.state} · 23.00 $zone"
-            statusView.setTextColor(if (current.state == "ARMED") NativeUi.BLUE else NativeUi.DANGER)
+            statusView.text = "Jadwal ${current.date} · ${current.state} · 23.00 $zone\n${current.message}"
+            statusView.setTextColor(if (current.state == "SENT") NativeUi.GREEN else if (current.state == "ARMED") NativeUi.BLUE else NativeUi.MUTED)
         }
     }
 
@@ -487,7 +487,7 @@ class AutoSubmitActivity : Activity() {
             val failure = try {
                 val store = AutoSubmitStore(this)
                 store.delete(id)
-                if (store.scheduled() == null) AutoSubmitScheduler(this).cancel()
+                if (store.scheduled()?.state !in setOf("ARMED", "CLAIMED")) AutoSubmitScheduler(this).cancel()
                 null
             } catch (_: Exception) {
                 "Template tidak dapat dihapus. Jadwal yang tidak pasti tidak diubah."
@@ -522,7 +522,7 @@ class AutoSubmitActivity : Activity() {
             return
         }
         if (!AutoSubmitScheduler.backgroundLocationAllowed(this)) {
-            showBackgroundEducation()
+            if (!hasForegroundLocation()) requestForegroundLocation() else requestBackgroundLocation()
             return
         }
         if (scheduled != null && scheduled?.state !in setOf("CANCELLED", "FAILED", "SKIPPED", "SENT")) {
@@ -601,9 +601,10 @@ class AutoSubmitActivity : Activity() {
             setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 12), 0, NativeUi.dp(this@AutoSubmitActivity, 6))
         }
         review.addView(consent)
+        val reviewScroll = ScrollView(this).apply { addView(review) }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Tinjau dan setujui laporan")
-            .setView(review)
+            .setView(reviewScroll)
             .setNegativeButton("Batal", null)
             .setPositiveButton("Setujui dan jadwalkan", null)
             .create()
@@ -667,7 +668,7 @@ class AutoSubmitActivity : Activity() {
     }
 
     private fun confirmCancelSchedule() {
-        if (scheduled?.state != "ARMED") return
+        if (scheduled?.state !in setOf("ARMED", "CLAIMED")) return
         AlertDialog.Builder(this)
             .setTitle("Batalkan jadwal?")
             .setMessage("Pembatalan menghentikan jadwal sebelum dikirim. Permintaan yang sudah terkirim tidak bisa dibatalkan.")
@@ -804,7 +805,7 @@ class AutoSubmitActivity : Activity() {
         scheduleButton.isEnabled = !value
         scheduleButton.text = if (value) "Memeriksa akun…" else "Jadwalkan 23.00 Hari Ini"
         scheduleButton.alpha = if (value) 0.52f else 1f
-        cancelButton.isEnabled = !value && scheduled?.state == "ARMED"
+        cancelButton.isEnabled = !value && scheduled?.state in setOf("ARMED", "CLAIMED")
     }
 
     private fun showError(message: String) {
