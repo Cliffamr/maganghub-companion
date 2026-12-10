@@ -41,11 +41,9 @@ class ReviewMonitorRepository private constructor(
             val result = linkedMapOf<String, JSONObject>()
             for (row in rows) {
                 if (string(row, "participant_id") != accountId) invalid()
-                val raw = string(row, "date")
-                if (!DATE.matches(raw)) invalid()
-                val date = try { LocalDate.parse(raw) } catch (_: Exception) { invalid() }
+                val date = AttendanceHistoryPolicy.profileDate(string(row, "date")) ?: invalid()
                 if (date < start || date > end || (month != null && date.withDayOfMonth(1) != month)) invalid()
-                if (result.put(raw, row) != null) invalid()
+                if (result.put(date.toString(), row) != null) invalid()
             }
             return result
         }
@@ -199,7 +197,6 @@ class ReviewMonitorRepository private constructor(
         }.replace(SPACE, " ").trim()
 
     private companion object {
-        val DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
         val SCRIPT_STYLE = Regex("""<(script|style)\b[^>]*>.*?(?:</\1\s*>|$)""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
         val COMMENT = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
         val BLOCK = Regex("""</?(?:p|div|li|br|hr|h[1-6]|tr|td|section|article)\b[^>]*>""", RegexOption.IGNORE_CASE)

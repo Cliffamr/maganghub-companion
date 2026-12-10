@@ -58,6 +58,23 @@ class ReviewMonitorIntegrationTest {
         } finally { type.getMethod("cancel").invoke(scheduler); SessionVault(context).clear() }
     }
 
+    @Test fun disconnectClearsReviewOptInAndBaselineWithoutDeletingOfficialData() {
+        val prefs = context.getSharedPreferences("maganghub_review_monitor", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("enabled", true).commit()
+        SessionVault(context).save("fixture-disconnect-review-token", "")
+        val storeType = Class.forName("dev.kalane.maganghub.ReviewNotificationStore")
+        val store = storeType.getConstructor(Context::class.java).newInstance(context)
+        val apply = storeType.getMethod("apply", String::class.java, Long::class.javaPrimitiveType,
+            Map::class.java, kotlin.jvm.functions.Function1::class.java)
+        apply.invoke(store, "fixture-own-account", AppState(context).sessionVersion, mapOf("report:fixture" to "pending"), { _: String -> true })
+        val statePrefs = context.getSharedPreferences("maganghub_review_notification_state", Context.MODE_PRIVATE)
+        assertTrue(statePrefs.all.isNotEmpty())
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { OfficialApi(context).disconnect() }
+        assertFalse(SessionVault(context).hasSession())
+        assertFalse(prefs.getBoolean("enabled", false))
+        assertTrue(statePrefs.all.isEmpty())
+    }
+
     @Test fun settingsExposeReviewAndAnnouncementNotificationsSeparatelyFromAttendanceReminders() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
