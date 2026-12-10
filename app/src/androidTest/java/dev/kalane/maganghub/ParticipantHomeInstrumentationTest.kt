@@ -78,6 +78,20 @@ class ParticipantHomeInstrumentationTest {
         }
     }
 
+    @Test fun inactiveParticipantCannotSeeAttendanceOrDeadlineObligation() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.renderProfile(org.json.JSONObject().put("id", "fixture-participant").put("user_type", "peserta")
+                    .put("internship_start_date", "2028-01-01").put("internship_end_date", "2028-01-31")
+                    .put("participant_status", org.json.JSONObject().put("active_internship", false).put("reason", "WITHDRAWAL")))
+                render(activity, ParticipantHome("fixture-participant", "2028-01-10", false, true, emptyList(), AppState(context).sessionVersion))
+                assertFalse("Inactive Home must hide attendance CTA", views(activity.window.decorView).any { it.id == MainActivity.PRESENCE_ID })
+                assertTrue("Lifecycle withdrawal reason must be visible", "Mengundurkan diri" in labels(activity))
+                assertFalse(labels(activity).any { it.contains("Batas pengisian") })
+            }
+        }
+    }
+
     private fun labels(activity: MainActivity) = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
     private fun views(view: View): List<View> = if (view.visibility != View.VISIBLE) emptyList() else listOf(view) +
         if (view is ViewGroup) (0 until view.childCount).flatMap { views(view.getChildAt(it)) } else emptyList()

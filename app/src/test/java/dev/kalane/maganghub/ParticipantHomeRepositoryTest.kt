@@ -39,6 +39,13 @@ class ParticipantHomeRepositoryTest {
     private fun warning(id: String, rule: String = "CONSECUTIVE_ABSENCE", start: String = "2028-01-01", end: String = "2028-01-31") =
         JSONObject().put("id", id).put("rule", rule).put("period_start", start).put("period_end", end).put("absent_days", 3)
 
+    @Test fun homeChecksSurveyAndOwnActivityRatherThanLeavingBlockedParticipantWithoutCta() {
+        val t = Transport()
+        load(repository(t))
+        assertTrue("Home must read official survey gate for native SurveyActivity CTA", t.requests.any { it.path == "/surveys" })
+        assertTrue("Home must read own revision/pending activity", t.requests.any { it.path == "/attendances" && it.query["participant_id"] == "fixture-own" })
+    }
+
     @Test fun ownWarningsUseOfficialDateAndRespectKnownRulePeriod() {
         val t = Transport().apply { warnings = JSONArray(listOf(warning("current"),
             warning("old", start = "2027-12-01", end = "2027-12-31"), warning("future-rule", rule = "UNKNOWN"))) }
