@@ -165,13 +165,10 @@ class AppState(context: Context) {
 
     private companion object {
         const val PREFS = APP_STATE_PREFERENCES
-        const val DEFAULT_ZONE = "Asia/Jakarta"
-        val SUPPORTED_ZONES = setOf("Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura")
         const val KEY_ENABLED = "enabled"
         const val KEY_ALARM_ENABLED = "alarm_enabled"
         const val KEY_START_MINUTE = "start_minute"
         const val KEY_END_MINUTE = "end_minute"
-        const val KEY_ZONE_ID = "zone_id"
         const val KEY_SNOOZE_UNTIL = "snooze_until"
         const val KEY_HOME_JSON = "home_json"
         const val KEY_HTTP_STATUS = "http_status"

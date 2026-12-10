@@ -24,10 +24,18 @@
 - Same command passed `Ran 2 tests ... OK`.
 - Source-safety regression checks for manifest/backup/exported components are separate static checks, not runtime Android behavior.
 
+## Rust and policy GREEN
+
+- Parent ran `cargo test --all-targets --locked`: 8 contract tests passed, 0 failed; `cargo fmt -- --check` and `cargo clippy --all-targets --locked -- -D warnings` passed.
+- Alarm-dispatch RED: run `48468948610` reported 3 failures because `AlarmDispatchPolicy` was missing.
+- Policy GREEN: run `48470720198` reported `OK (11 tests)`.
+- Authenticated server-clock RED: run `48471564602` reported `Tests run: 15, Failures: 4` for missing `ServerClockPolicy`.
+- Server-clock GREEN: run `48473220933` reported `OK (15 tests)`. Includes server timezone/date rollover and invalid/stale/reboot rejection; no device clock dependency.
+- Full Android run `48475205372` at revision `d613ad0`: Rust host checks, Android ARM64/x86_64 libraries, Kotlin compilation, JVM unit tests, lint and APK assembly passed. Instrumented emulator phase was still running at this ledger update; do not infer a passed runtime from assembly.
+
 ## Pending evidence
 
-- Full Rust test/fmt/clippy output and Android ABI build.
-- Full Android compile/unit/lint, instrumented JNI/home/vault/scheduler/notifications tests.
+- Instrumented JNI/home/vault/scheduler/notifications tests.
 - Actual APK install/launch, signature+16KB alignment verification, screenshot inspection.
 - Real-account user-driven SSO/local credential consent, process restart and background refresh.
 - Real-device battery policy, Doze, reboot, sound/DND/exact permission revoke and date/time transitions.

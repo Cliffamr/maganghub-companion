@@ -1,0 +1,42 @@
+name: Verify test APK
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Android build run containing the test APK
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Download and verify existing build artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --dir downloaded
+          apk="downloaded/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          test -x "$tools/apksigner"
+          mkdir verified
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee verified/signature.txt
+          "$tools/zipalign" -c -P 16 -v 4 "$apk" > verified/alignment.txt
+          "$tools/aapt" dump badging "$apk" > verified/package.txt
+          cp "$apk" verified/magang-pengingat-0.1.0-test.apk
+          sha256sum verified/magang-pengingat-0.1.0-test.apk | tee verified/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-test-apk
+          path: verified/
+          retention-days: 14
