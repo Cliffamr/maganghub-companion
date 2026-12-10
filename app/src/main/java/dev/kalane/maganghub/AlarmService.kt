@@ -55,9 +55,17 @@ class AlarmService : Service() {
                 startForeground(NOTIFICATION_ID, notification)
             }
             ringtone?.stop()
-            ringtone = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
-            ringtone?.play()
-            vibrator = getSystemService(VIBRATOR_SERVICE) as? Vibrator
+            val channel = getSystemService(android.app.NotificationManager::class.java).getNotificationChannel("attendance_alarm")
+            val audible = channel != null && channel.importance != android.app.NotificationManager.IMPORTANCE_NONE && channel.sound != null
+            if (audible) {
+                ringtone = RingtoneManager.getRingtone(this, channel.sound)
+                ringtone?.audioAttributes = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+                if (Build.VERSION.SDK_INT >= 28) ringtone?.isLooping = true
+                ringtone?.play()
+            }
+            vibrator = if (channel?.shouldVibrate() == true && channel.importance != android.app.NotificationManager.IMPORTANCE_NONE)
+                getSystemService(VIBRATOR_SERVICE) as? Vibrator else null
             vibrator?.let {
                 if (it.hasVibrator()) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

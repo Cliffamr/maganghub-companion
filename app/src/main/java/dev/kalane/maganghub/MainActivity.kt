@@ -127,7 +127,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             }
         }
         alarm.addView(alarmSwitch)
-        alarm.addView(label("30 menit sebelum 23.59 pada zona penempatan. Jika status tidak dapat diperiksa, alarm meminta kamu mengecek sendiri—bukan menyatakan belum hadir.", 13, muted))
+        alarm.addView(label("30 menit sebelum 23.59 menurut server akun yang login. Jika status tidak dapat diperiksa, alarm meminta kamu mengecek sendiri—bukan menyatakan belum hadir.", 13, muted))
         alarm.addView(button("Tunda 10 menit") {
             state.snooze(10)
             stopService(Intent(this, AlarmService::class.java))
@@ -247,7 +247,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
     }
     private fun showPrivacy() {
         AlertDialog.Builder(this).setTitle("Pendamping tidak resmi")
-            .setMessage("Login dilakukan langsung pada situs SIAPKerja. Dengan izinmu, token/cookie minimum disimpan terenkripsi di perangkat untuk membaca status akun sendiri. Password tidak dikumpulkan atau dikirim ke server tambahan.\n\nPutus tautan membersihkan sesi lokal dan data WebView. Backup credential dinonaktifkan. Tidak ada auto-presensi, koordinat palsu atau akses akun orang lain.\n\nPemeriksaan 30 menit dapat tertunda. Alarm 23.29 membutuhkan izin dan mengikuti zona penempatan. Force stop, perangkat mati, offline, DND dan penghemat baterai dapat menghambat. Jika sesi/data tidak valid, status tetap tidak diketahui.\n\nKompatibilitas login dan refresh pihak ketiga harus diuji dengan akun/perangkatmu. Tenggat 23.59 adalah pengaturan pengingat, bukan jaminan aturan backend resmi.")
+            .setMessage("Login dilakukan langsung pada situs SIAPKerja. Dengan izinmu, token/cookie minimum disimpan terenkripsi di perangkat untuk membaca status akun sendiri. Password tidak dikumpulkan atau dikirim ke server tambahan.\n\nPutus tautan membersihkan sesi lokal dan data WebView. Backup credential dinonaktifkan. Tidak ada auto-presensi, koordinat palsu atau akses akun orang lain.\n\nPemeriksaan 30 menit dapat tertunda. Alarm 23.29 membutuhkan izin dan mengikuti waktu server akun. Force stop, perangkat mati, offline, DND dan penghemat baterai dapat menghambat. Jika sesi/data tidak valid, status tetap tidak diketahui.\n\nKompatibilitas login dan refresh pihak ketiga harus diuji dengan akun/perangkatmu. Tenggat 23.59 adalah pengaturan pengingat, bukan jaminan aturan backend resmi.")
             .setPositiveButton("Tutup", null).show()
     }
     private fun requestNotificationPermission() {

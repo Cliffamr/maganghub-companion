@@ -142,7 +142,7 @@ class LoginActivity : Activity() {
     private fun isSessionPage(url: String?): Boolean = isDashboard(url) || isOfficialAttendancePage(url)
 
     private fun promptSessionConsent() {
-        val current = webView.url
+        val current = webView.url ?: return
         if (!isSessionPage(current)) {
             Notifications(this).showStatus("Buka dashboard resmi sebelum menyimpan sesi.")
             return
