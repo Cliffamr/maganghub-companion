@@ -24,6 +24,11 @@ import java.io.ByteArrayInputStream
 
 /** Native account action. Only the optional official SSO termination crosses the authentication WebView boundary. */
 class OfficialLogoutActivity : Activity() {
+    private class PendingLogout {
+        @Volatile var result: OfficialLogoutResult? = null
+        @Volatile var finished = false
+    }
+    private var pending: PendingLogout? = null
     private val handler = Handler(Looper.getMainLooper())
     private var confirmation: AlertDialog? = null
     private var browser: WebView? = null
@@ -35,7 +40,8 @@ class OfficialLogoutActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        attempted = savedInstanceState?.getBoolean("attempted") == true
+        pending = lastNonConfigurationInstance as? PendingLogout
+        attempted = pending != null || savedInstanceState?.getBoolean("attempted") == true
         if (savedInstanceState?.getBoolean("hasResult") == true) result = OfficialLogoutResult(
             savedInstanceState.getInt("http").takeIf { it > 0 }, savedInstanceState.getBoolean("local"), savedInstanceState.getLong("generation"))
         root = LinearLayout(this).apply {
@@ -47,10 +53,26 @@ class OfficialLogoutActivity : Activity() {
         label("Keluar akun resmi", 24f)
         status = label("Keluar mengirim permintaan ke Monev, memutus sesi lokal dan menonaktifkan pengingat. SSO diakhiri melalui situs resmi pada langkah terpisah.")
         if (!attempted) button("Keluar dari Monev dan SSO") { confirmLogout() }
+        else if (pending != null) awaitResult(pending!!)
         else if (result != null) showResult(result!!)
         else status.text = "Proses keluar telah dimulai. Tidak diulang otomatis setelah layar dibuat ulang. Tutup layar lalu periksa sesi lokal."
         button("Tutup") { finishAffinity() }
         // No API, credential reads or WebView on entry. Never restore authenticated browser history.
+    }
+
+    @Deprecated("Retain only an operation outcome, never credentials, Activity or WebView.")
+    override fun onRetainNonConfigurationInstance(): Any? = pending
+
+    private fun awaitResult(operation: PendingLogout) {
+        if (isDestroyed || isFinishing) return
+        if (!operation.finished) {
+            status.text = "Mengirim permintaan logout Monev…"
+            handler.postDelayed({ awaitResult(operation) }, 100L)
+            return
+        }
+        result = operation.result
+        if (result == null) status.text = "Logout lokal belum dapat dipastikan. Tutup layar dan periksa sesi."
+        else showResult(result!!)
     }
 
     private fun confirmLogout() {
@@ -67,16 +89,13 @@ class OfficialLogoutActivity : Activity() {
                 status = label("Mengirim permintaan logout Monev…")
                 button("Tutup") { finishAffinity() }
                 // OfficialApi.disconnect posts asynchronous cookie/DOM cleanup to main; never load SSO yet.
+                val operation = PendingLogout().also { pending = it }
+                val app = applicationContext
                 Thread {
-                    val outcome = try { OfficialLogoutRepository(applicationContext).logout(true) } catch (_: Exception) { null }
-                    handler.post {
-                        if (!isDestroyed && !isFinishing) {
-                            result = outcome
-                            if (outcome == null) status.text = "Logout lokal belum dapat dipastikan. Tutup layar dan periksa sesi."
-                            else showResult(outcome)
-                        }
-                    }
+                    operation.result = try { OfficialLogoutRepository(app).logout(true) } catch (_: Exception) { null }
+                    operation.finished = true
                 }.start()
+                awaitResult(operation)
             }.create().also { it.show() }
     }
 
