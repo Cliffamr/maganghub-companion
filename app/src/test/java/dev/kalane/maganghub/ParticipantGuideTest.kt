@@ -2,6 +2,8 @@ package dev.kalane.maganghub
 
 import java.io.File
 import java.lang.reflect.InvocationTargetException
+import java.security.MessageDigest
+import java.util.Base64
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -41,5 +43,32 @@ class ParticipantGuideTest {
         assertTrue(hits.any { text(it, "Excerpt").contains("snackbar biru", ignoreCase = true) })
         assertTrue(rows(guide, "search", "").isEmpty())
         assertTrue(rows(guide, "search", "kata-tidak-ada-di-panduan").isEmpty())
+    }
+
+    @Test fun embeddedPublicFilesAreCompleteHashedAndCannotOpenArbitraryUrls() {
+        val guide = guide()
+        val path = listOf(File("src/main/assets/participant-guide.json"), File("app/src/main/assets/participant-guide.json")).first { it.isFile }
+        val asset = JSONObject(path.readText())
+        val markdown = asset.getString("markdown")
+        val hash = MessageDigest.getInstance("SHA-256").digest(markdown.toByteArray()).joinToString("") { "%02x".format(it) }
+        assertEquals("aa4e477481685f48e3bb7ac1a6cf2bd55ce45ef5aadff5c00429a7ffa4e61836", hash)
+        val image = guide.javaClass.getMethod("imageBytes", String::class.java)
+        val links = Regex("!\\[[^]]*]\\(([^)]+)\\)").findAll(markdown).map { it.groupValues[1] }.toList()
+        assertEquals(28, links.size)
+        for (link in links) {
+            val bytes = image.invoke(guide, link) as ByteArray
+            assertTrue(bytes.size > 100)
+            assertEquals("PNG", bytes.copyOfRange(1, 4).toString(Charsets.US_ASCII))
+        }
+        val pdf = guide.javaClass.getMethod("pdfBytes").invoke(guide) as ByteArray
+        assertEquals("%PDF-", pdf.copyOfRange(0, 5).toString(Charsets.US_ASCII))
+        assertEquals(Base64.getDecoder().decode(asset.getJSONObject("pdf").getString("base64")).toList(), pdf.toList())
+        for (bad in listOf("https://evil.example/participant-home.png", "../../participant-home.png", "file:///participant-home.png", "participant-home.png?access_token=fixture")) {
+            try { image.invoke(guide, bad); fail("Untrusted image path accepted") }
+            catch (error: InvocationTargetException) { assertTrue(error.cause is IllegalArgumentException) }
+        }
+        asset.put("role", "mentor")
+        try { type().getDeclaredConstructor(String::class.java).newInstance(asset.toString()); fail("Non-participant manual accepted") }
+        catch (error: InvocationTargetException) { assertTrue(error.cause is IllegalArgumentException) }
     }
 }
