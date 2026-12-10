@@ -1,0 +1,65 @@
+package dev.kalane.maganghub
+
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.After
+import org.junit.Before
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ParticipantHomeInstrumentationTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    @Before fun reset() { SessionVault(context).clear(); context.getSharedPreferences(APP_STATE_PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit() }
+    @After fun cleanup() { reset() }
+
+    private fun render(activity: MainActivity, data: ParticipantHome) {
+        val method = activity.javaClass.declaredMethods.firstOrNull { it.name.substringBefore('$') == "renderParticipantHome" }
+        assertNotNull("Official own warnings/supervision must be connected to the native Home", method)
+        method!!.apply { isAccessible = true }.invoke(activity, data)
+    }
+
+    @Test fun officialSupervisionAndAbsenceWarningAreVisibleWithoutInventedAccountStatus() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                render(activity, ParticipantHome("fixture-participant", "2028-01-10", true, true,
+                    listOf(ParticipantWarning("fixture-warning", "CONSECUTIVE_ABSENCE", "2028-01-01", "2028-01-31", 3)), AppState(context).sessionVersion))
+                val labels = labels(activity)
+                assertTrue("Anda sedang dalam pengawasan" in labels)
+                assertTrue(labels.any { it.contains("3 hari") && it.contains("berturut-turut") })
+                assertFalse(labels.any { it == "Diberhentikan" })
+            }
+        }
+    }
+
+    @Test fun unavailableWarningsAreExplicitlyUnknownNotAClaimThatAccountHasNoWarning() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                render(activity, ParticipantHome("fixture-participant", "2028-01-10", false, false,
+                    emptyList(), AppState(context).sessionVersion))
+                assertTrue(labels(activity).any { it == "Peringatan ketidakhadiran belum dapat diverifikasi." })
+                assertFalse(labels(activity).any { it == "Tidak ada peringatan ketidakhadiran." })
+            }
+        }
+    }
+
+    @Test fun staleSessionWarningSnapshotIsNotRendered() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                render(activity, ParticipantHome("fixture-old-account", "2028-01-10", true, true,
+                    emptyList(), AppState(context).sessionVersion - 1))
+                assertFalse("Anda sedang dalam pengawasan" in labels(activity))
+            }
+        }
+    }
+
+    private fun labels(activity: MainActivity) = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+    private fun views(view: View): List<View> = if (view.visibility != View.VISIBLE) emptyList() else listOf(view) +
+        if (view is ViewGroup) (0 until view.childCount).flatMap { views(view.getChildAt(it)) } else emptyList()
+}
