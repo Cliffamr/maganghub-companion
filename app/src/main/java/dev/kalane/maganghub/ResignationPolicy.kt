@@ -33,6 +33,7 @@ object ResignationPolicy {
     } catch (_: Exception) { false }
 
     fun canCreate(snapshot: JSONObject): Boolean = active(snapshot.optJSONObject("profile") ?: JSONObject(), snapshot.optString("today")) &&
+        (snapshot.isNull("current") || snapshot.opt("current") is JSONObject) &&
         (snapshot.optJSONObject("current")?.optString("status")?.uppercase()?.let { it in setOf("REJECTED", "CANCELLED") } ?: true) &&
         snapshot.optString("block_reason").isEmpty() && !snapshot.optBoolean("uncertain")
 

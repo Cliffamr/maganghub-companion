@@ -160,7 +160,7 @@ class ResignationRepository private constructor(
     }
     private fun matches(current: JSONObject?, marker: JSONObject): Boolean = current != null &&
         current.optString("id").isNotBlank() && current.optString("id") != marker.optString("previous_id") &&
-        current.optString("status").uppercase() in setOf("DRAFT", "SUBMITTED", "EFFECTIVE") && fingerprint(current) == marker.optString("fingerprint") &&
+        current.optString("status").uppercase() in setOf("DRAFT", "SUBMITTED", "EFFECTIVE", "REJECTED", "CANCELLED") && fingerprint(current) == marker.optString("fingerprint") &&
         (!current.has("letter_file_id") || current.opt("letter_file_id") == marker.opt("file_id"))
     private fun preferences() = context!!.getSharedPreferences("resignation_dispatch_guard", Context.MODE_PRIVATE)
     private fun pending(owner: String): JSONObject? = if (context == null) testPending else preferences().getString(owner, null)?.let {
