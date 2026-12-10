@@ -162,7 +162,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         val copy = NativeUi.column(this)
         copy.addView(NativeUi.text(this, profile?.optString("name")?.takeIf { it.isNotBlank() }?.let { "Halo, $it" } ?: "Halo, Peserta", 30, NativeUi.INK, true))
         val company = profile?.optString("internship_company")?.takeIf { it.isNotBlank() }
-            ?: profile?.optString("company_name")?.takeIf { it.isNotBlank() } ?: "Masuk untuk melihat aktivitas magang Anda."
+            ?: profile?.optString("company")?.takeIf { it.isNotBlank() } ?: "Masuk untuk melihat aktivitas magang Anda."
         copy.addView(NativeUi.space(this, 6))
         copy.addView(NativeUi.text(this, company, 16, NativeUi.MUTED))
         row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
@@ -204,12 +204,18 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
                 content.addView(notice); content.addView(NativeUi.space(this, 14))
             }
         }
-        if (profile != null) {
+        val leaveKey = ParticipantHomePresentation.leaveKey(profile?.opt("id")?.toString().orEmpty(), profile, homeDate())
+        val dismissals = getSharedPreferences("participant_home_policy", MODE_PRIVATE)
+        if (leaveKey.isNotEmpty() && !dismissals.getBoolean(leaveKey, false)) {
             val policy = NativeUi.column(this).apply {
                 background = NativeUi.background(Color.parseColor("#DCE8FC"), 18, this@MainActivity)
                 setPadding(dp(16), dp(15), dp(16), dp(15))
             }
-            policy.addView(NativeUi.text(this, "Izin hingga 3 hari per periode dibayar. Izin ke-4 dan seterusnya tidak dibayar, tetapi tidak dihitung untuk peringatan atau pemberhentian akibat ketidakhadiran.", 14, NativeUi.BLUE))
+            policy.addView(NativeUi.text(this, ParticipantHomePresentation.LEAVE_POLICY, 14, NativeUi.BLUE))
+            val generation = state.sessionVersion
+            policy.addView(NativeUi.button(this, "Tutup informasi izin", false) {
+                if (generation == state.sessionVersion) { dismissals.edit().putBoolean(leaveKey, true).apply(); render() }
+            })
             content.addView(policy); content.addView(NativeUi.space(this, 16))
         }
         val card = NativeUi.card(this)
@@ -225,12 +231,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             if (start.isNotBlank() && end.isNotBlank()) { dates.addView(NativeUi.space(this, 3)); dates.addView(NativeUi.text(this, "Periode magang ${shortDate(start)}–${shortDate(end)}", 12, NativeUi.MUTED)) }
         }
         header.addView(dates, LinearLayout.LayoutParams(0, -2, 1f))
-        val active = profile?.optJSONObject("participant_status")?.opt("active_internship")
-        if (active is Boolean) {
-            header.addView(NativeUi.text(this, if (active) "Aktif" else "Tidak aktif", 12, if (active) NativeUi.GREEN else NativeUi.DANGER, true).apply {
-                setPadding(dp(9), dp(5), dp(9), dp(5)); background = NativeUi.background(if (active) NativeUi.GREEN_TINT else Color.parseColor("#FEF3F2"), 99, this@MainActivity)
-            })
-        }
+        header.addView(NativeUi.text(this, ParticipantHomePresentation.label(profile, homeDate()), 12, NativeUi.BLUE, true))
         card.addView(header)
         val center = NativeUi.column(this).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(4), dp(24), dp(4), dp(18)) }
         illustration = NativeUi.column(this).apply { gravity = Gravity.CENTER; background = NativeUi.background(NativeUi.BLUE_TINT, 99, this@MainActivity) }
@@ -259,6 +260,25 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         content.addView(NativeUi.space(this, 20))
         content.addView(NativeUi.text(this, "Informasi Aktivitas", 20, NativeUi.INK, true))
         content.addView(NativeUi.space(this, 12))
+        participantHome?.takeIf { it.sessionVersion == state.sessionVersion }?.let { home ->
+            if (home.revisionCount == null || home.pendingCount == null) {
+                content.addView(NativeUi.text(this, "Informasi aktivitas belum dapat diverifikasi. Muat ulang untuk mencoba lagi.", 14, NativeUi.MUTED))
+            } else {
+                if (home.revisionCount > 0 && home.oldestRevision != null) {
+                    addMenu(content, "Uraian aktivitas perlu diperbaiki", "${home.revisionCount} laporan perlu revisi. Tertua ${home.oldestRevision}. Kehadiran tidak perlu diubah.", "document") {
+                        if (home.sessionVersion == state.sessionVersion) startActivity(Intent(this, AttendanceActivity::class.java)
+                            .putExtra(AttendanceActivity.EXTRA_DATE, home.oldestRevision).putExtra("review_session_version", home.sessionVersion))
+                    }
+                    content.addView(NativeUi.space(this, 12))
+                }
+                if (home.pendingCount > 0) {
+                    addMenu(content, "Menunggu peninjauan Mentor", "${home.pendingCount} kehadiran dan laporan telah dikirim. Tidak ada tindakan yang perlu Anda lakukan.", "history") {
+                        startActivity(Intent(this, HistoryActivity::class.java))
+                    }
+                    content.addView(NativeUi.space(this, 12))
+                }
+            }
+        }
         addMenu(content, "Pengumuman", "Informasi resmi untuk akun Anda.", "bell") {
             startActivity(Intent(this, ParticipantAnnouncementsActivity::class.java))
         }
@@ -362,7 +382,10 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         card.addView(logo, LinearLayout.LayoutParams(dp(48), dp(48)))
         card.addView(NativeUi.space(this, 14))
         card.addView(NativeUi.text(this, profile?.optString("name")?.takeIf { it.isNotBlank() } ?: "Belum masuk", 22, NativeUi.INK, true))
-        profile?.optString("email")?.takeIf { it.isNotBlank() }?.let { card.addView(NativeUi.space(this, 6)); card.addView(NativeUi.text(this, it, 14, NativeUi.MUTED)) }
+        card.addView(NativeUi.text(this, "Peserta Magang", 13, NativeUi.BLUE, true))
+        card.addView(NativeUi.text(this, ParticipantHomePresentation.label(profile, homeDate()), 14, NativeUi.BLUE, true))
+        if (ParticipantHomePresentation.lifecycle(profile, homeDate()) == "INACTIVE") card.addView(NativeUi.text(this, ParticipantHomePresentation.reason(profile), 14, NativeUi.MUTED))
+        profile?.optString("email")?.takeIf { it.isNotBlank() && it != "null" }?.let { card.addView(NativeUi.space(this, 6)); card.addView(NativeUi.text(this, it, 14, NativeUi.MUTED)) }
         val accountFields = listOf(
             "Telepon" to (profile?.optString("phone_number")?.takeIf { it.isNotBlank() } ?: profile?.optString("phone")),
             "Perusahaan" to profile?.optString("internship_company"),
@@ -455,19 +478,62 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             "Waktu Magang  $time  ${zoneLabel(state.zoneId)}"
         }
         if (page != "Beranda") return
-        val status = state.evaluate().optString("status", "unknown")
-        statusView?.text = when (status) { "complete" -> "Laporan hari ini sudah diisi"; "pending" -> "Laporan hari ini belum diisi"; "off_day" -> "Hari ini adalah hari libur"; else -> "Status laporan belum dapat dimuat" }
-        supportView?.text = when (status) { "complete" -> "Laporan dan kehadiran Anda sudah tercatat."; "pending" -> "Silakan isi laporan harian Anda hari ini. Kehadiran akan tercatat bersamaan."; "off_day" -> "Laporan harian dan kehadiran tidak perlu diisi."; else -> if (SessionVault(this).hasSession()) state.lastMessage else "Masuk ke akun resmi untuk melihat status laporan hari ini." }
-        val date = state.today()
+        val home = participantHome?.takeIf { it.sessionVersion == state.sessionVersion }
+        val date = homeDate()
+        val lifecycle = ParticipantHomePresentation.lifecycle(profile, date)
+        val status = when {
+            loading -> "loading"
+            lifecycle == "UPCOMING" -> "upcoming"
+            lifecycle == "INACTIVE" -> "inactive"
+            lifecycle != "ACTIVE" || home == null || home.date != date || home.hasAttendance == null || home.offDay == null -> "unknown"
+            home.offDay -> "off_day"
+            home.hasAttendance -> "complete"
+            home.surveyBlocked == true -> "survey"
+            home.surveyBlocked == null || clock == null -> "unknown"
+            else -> "pending"
+        }
+        statusView?.text = when (status) {
+            "loading" -> "Mengecek laporan hari ini"
+            "upcoming" -> "Program magang belum dimulai"
+            "inactive" -> "Pengisian laporan dinonaktifkan"
+            "complete" -> "Laporan hari ini sudah diisi"
+            "pending" -> "Laporan hari ini belum diisi"
+            "off_day" -> "Hari ini adalah hari libur"
+            "survey" -> "Laporan hari ini menunggu survei akhir program"
+            else -> "Status laporan belum dapat dimuat"
+        }
+        supportView?.text = when (status) {
+            "loading" -> "Mohon tunggu, status sedang disinkronkan."
+            "upcoming" -> "Program magang Anda dimulai pada ${profile?.optString("internship_start_date")?.take(10)}."
+            "inactive" -> ParticipantHomePresentation.reason(profile)
+            "complete" -> "Laporan dan kehadiran Anda sudah tercatat."
+            "pending" -> "Silakan isi laporan harian Anda hari ini. Kehadiran akan tercatat bersamaan."
+            "off_day" -> (home?.holidayName?.takeIf { it.isNotBlank() } ?: "Jadwal libur posisi Anda") + ". Laporan harian dan kehadiran tidak perlu diisi."
+            "survey" -> "Isi survei akhir program terlebih dahulu agar presensi dan laporan dapat dikirim."
+            else -> "Status akun, waktu server atau laporan belum terverifikasi. Muat ulang atau masuk kembali."
+        }
         dayView?.text = try { LocalDate.parse(date).format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale)) } catch (_: Exception) { "Tanggal server belum tersedia" }
-        deadlineView?.text = if (clock == null) "Waktu server akun belum terverifikasi" else "Batas pengisian laporan hari ini pukul\n23.59 ${zoneLabel(state.zoneId)}"
-        primaryButton?.text = if (status == "complete") "Lihat Laporan Hari Ini" else "Isi Laporan Hari Ini"
+        (deadlineView?.parent as? View)?.visibility = if (clock != null && status in setOf("pending", "survey")) View.VISIBLE else View.GONE
+        deadlineView?.text = "Batas pengisian laporan hari ini pukul\n23.59 ${zoneLabel(state.zoneId)}"
+        primaryButton?.visibility = if (status in setOf("inactive", "upcoming", "off_day", "loading")) View.GONE else View.VISIBLE
+        primaryButton?.text = when (status) { "complete" -> "Lihat Laporan Hari Ini"; "survey" -> "Isi Survei Akhir Program"; "pending" -> "Isi Laporan Hari Ini"; else -> "Coba Lagi" }
+        primaryButton?.setOnClickListener {
+            when (status) {
+                "survey" -> startActivity(Intent(this, SurveyActivity::class.java))
+                "complete", "pending" -> startActivity(Intent(this, AttendanceActivity::class.java).putExtra(AttendanceActivity.EXTRA_DATE, date))
+                else -> loadAccount()
+            }
+        }
         primaryButton?.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, if (status == "complete") intArrayOf(Color.parseColor("#16A34A"), Color.parseColor("#087F3F")) else intArrayOf(NativeUi.BLUE, Color.parseColor("#0344B8"))).apply { cornerRadius = dp(18).toFloat() }
         illustration?.let {
             val tone = if (status == "complete") NativeUi.GREEN else if (status == "off_day") NativeUi.MUTED else NativeUi.BLUE
             val bg = if (status == "complete") NativeUi.GREEN_TINT else if (status == "off_day") Color.parseColor("#F1F5F9") else NativeUi.BLUE_TINT
             if (it.tag != status) { it.tag = status; it.background = NativeUi.background(bg, 99, this); it.removeAllViews(); it.addView(NativeUi.icon(this, if (status == "unknown") "refresh" else "document", tone, 44)) }
         }
+    }
+
+    private fun homeDate(): String = state.today().ifBlank {
+        participantHome?.takeIf { it.sessionVersion == state.sessionVersion }?.date.orEmpty()
     }
 
     private fun buildNavigation() {

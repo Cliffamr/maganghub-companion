@@ -14,6 +14,10 @@ class ParticipantHomeRepositoryTest {
         var warnings = JSONArray()
         var warningStatus = 200
         var warningMetadata: JSONObject? = null
+        var attendances = JSONArray()
+        var logs = JSONArray()
+        var surveys = JSONArray()
+        var activityStatus = 200
         override fun execute(request: AttendanceRequest): AttendanceResponse {
             requests += request
             return when (request.path) {
@@ -24,6 +28,8 @@ class ParticipantHomeRepositoryTest {
                     .put("supervision", JSONObject().put("under_supervision", true))).toString())
                 "/users/me/home" -> AttendanceResponse(200, JSONObject().put("data", home).toString())
                 "/participant-absence-warnings/me" -> AttendanceResponse(warningStatus, (warningMetadata ?: JSONObject().put("data", warnings)).toString())
+                "/surveys" -> AttendanceResponse(200, JSONObject().put("data", surveys).toString())
+                "/attendances", "/daily-logs" -> AttendanceResponse(activityStatus, JSONObject().put("data", if (request.path == "/attendances") attendances else logs).toString())
                 else -> AttendanceResponse(404, "{}")
             }
         }
@@ -46,6 +52,34 @@ class ParticipantHomeRepositoryTest {
         assertTrue("Home must read own revision/pending activity", t.requests.any { it.path == "/attendances" && it.query["participant_id"] == "fixture-own" })
     }
 
+    @Test fun revisionsExcludeSameDatePendingAndChooseOldestOwnDate() {
+        val t = Transport().apply {
+            fun row(date: String) = JSONObject().put("id", "fixture-$date").put("date", date).put("participant_id", "fixture-own")
+            logs = JSONArray(listOf(row("2028-01-09").put("state", "NEEDS_REVISION"), row("2028-01-02").put("state", "NEEDS_REVISION")))
+            attendances = JSONArray(listOf(row("2028-01-09").put("approval_status", "SUBMITTED").put("status", "PRESENT"),
+                row("2028-01-05").put("approval_status", "SUBMITTED").put("status", "ON_LEAVE"),
+                row("2028-01-06").put("approval_status", "SUBMITTED").put("status", "ABSENT")))
+            surveys = JSONArray(listOf(JSONObject().put("type", "PARTICIPANT_END_OF_PROGRAM").put("blocks_attendance", true)))
+        }
+        val data = load(repository(t))
+        assertEquals(2, value(data, "RevisionCount"))
+        assertEquals("2028-01-02", value(data, "OldestRevision"))
+        assertEquals(1, value(data, "PendingCount"))
+        assertEquals(true, value(data, "SurveyBlocked"))
+        assertTrue(t.requests.all { it.method == "GET" && it.body == null })
+    }
+    @Test fun failedOrForeignActivityNeverBecomesZeroSummary() {
+        for (foreign in listOf(false, true)) {
+            val t = Transport().apply {
+                if (foreign) attendances = JSONArray(listOf(JSONObject().put("participant_id", "fixture-other").put("date", "2028-01-02")))
+                else activityStatus = 503
+            }
+            val data = load(repository(t))
+            assertNull(value(data, "RevisionCount"))
+            assertNull(value(data, "PendingCount"))
+        }
+    }
+
     @Test fun ownWarningsUseOfficialDateAndRespectKnownRulePeriod() {
         val t = Transport().apply { warnings = JSONArray(listOf(warning("current"),
             warning("old", start = "2027-12-01", end = "2027-12-31"), warning("future-rule", rule = "UNKNOWN"))) }
@@ -55,7 +89,7 @@ class ParticipantHomeRepositoryTest {
         assertEquals(true, value(data, "UnderSupervision"))
         assertEquals(1, warnings(data).size)
         assertEquals("current", value(warnings(data).single(), "Id"))
-        assertEquals(listOf("/users/me", "/users/me/home", "/participant-absence-warnings/me"), t.requests.map { it.path })
+        assertEquals(listOf("/users/me", "/users/me/home", "/participant-absence-warnings/me", "/surveys", "/attendances", "/daily-logs"), t.requests.map { it.path })
         assertTrue(t.requests.all { it.method == "GET" && it.body == null })
         assertFalse(t.requests.any { it.path.startsWith("/participants/") })
     }

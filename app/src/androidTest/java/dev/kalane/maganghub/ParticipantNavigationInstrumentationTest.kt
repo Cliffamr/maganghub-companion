@@ -44,7 +44,7 @@ class ParticipantNavigationInstrumentationTest {
                     .put("participant_status", JSONObject().put("active_internship", true)))
                 click(activity, "Akun")
                 for (name in listOf("Peserta Sintetis", "participant@example.invalid", "Nomor sintetis", "Perusahaan Sintetis",
-                    "Posisi Sintetis", "Wilayah Sintetis", "Panduan Pengguna", "Pengunduran Diri")) {
+                    "Posisi Sintetis", "Wilayah Sintetis", "Panduan Pengguna", "Pengunduran Diri", "Peserta Magang")) {
                     assertTrue("Official participant account field/menu missing: $name", name in labels(activity))
                 }
                 assertFalse(labels(activity).any { it.contains("accessToken") || it.contains("participant_status") })

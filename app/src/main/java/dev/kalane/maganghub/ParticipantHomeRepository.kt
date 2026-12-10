@@ -7,7 +7,10 @@ import java.time.LocalDate
 
 data class ParticipantWarning(val id: String, val rule: String, val start: String, val end: String, val absentDays: Int)
 data class ParticipantHome(val accountId: String, val date: String, val underSupervision: Boolean,
-    val warningsKnown: Boolean, val warnings: List<ParticipantWarning>, val sessionVersion: Long)
+    val warningsKnown: Boolean, val warnings: List<ParticipantWarning>, val sessionVersion: Long,
+    val hasAttendance: Boolean? = null, val offDay: Boolean? = null, val holidayName: String = "",
+    val surveyBlocked: Boolean? = null, val revisionCount: Int? = null, val oldestRevision: String? = null,
+    val pendingCount: Int? = null)
 
 class ParticipantHomeRepository private constructor(private val context: Context?, private val transport: AttendanceTransport) {
     constructor(context: Context) : this(context.applicationContext, HttpsAttendanceTransport())
@@ -51,7 +54,55 @@ class ParticipantHomeRepository private constructor(private val context: Context
                 rows.firstOrNull { it.rule == rule && date >= it.start && date <= it.end }
             }
         } catch (_: Exception) { known = false; emptyList() }
+        val surveyBlocked = try {
+            api.list("/surveys").map { row ->
+                val type = api.string(row, "type")
+                val blocked = row.opt("blocks_attendance") as? Boolean ?: api.invalid()
+                blocked && type == "PARTICIPANT_END_OF_PROGRAM"
+            }.any { it }
+        } catch (_: Exception) { null }
+        var revisionCount: Int? = null
+        var oldestRevision: String? = null
+        var pendingCount: Int? = null
+        try {
+            val start = AttendanceHistoryPolicy.profileDate(api.string(profile, "internship_start_date")) ?: api.invalid()
+            val end = AttendanceHistoryPolicy.profileDate(api.string(profile, "internship_end_date")) ?: api.invalid()
+            if (end < start || end > start.plusMonths(24).minusDays(1)) api.invalid()
+            val until = minOf(LocalDate.parse(date), end)
+            fun ownRows(rows: List<JSONObject>, month: LocalDate? = null): Map<String, JSONObject> {
+                val result = linkedMapOf<String, JSONObject>()
+                for (row in rows) {
+                    if (api.identifier(row.opt("participant_id")) != api.participantId) api.invalid()
+                    val raw = api.string(row, "date")
+                    val day = AttendanceHistoryPolicy.profileDate(raw) ?: api.invalid()
+                    if (raw != day.toString() || day < start || day > until ||
+                        (month != null && day.withDayOfMonth(1) != month) || result.put(raw, row) != null) api.invalid()
+                }
+                return result
+            }
+            val attendances = if (until < start) emptyMap() else ownRows(api.list("/attendances", mapOf(
+                "participant_id" to api.participantId, "start_date" to start.toString(), "end_date" to until.toString())))
+            val logs = linkedMapOf<String, JSONObject>()
+            var month = start.withDayOfMonth(1)
+            while (month <= until) {
+                logs.putAll(ownRows(api.list("/daily-logs", mapOf("participant_id" to api.participantId,
+                    "date" to month.toString())), month))
+                month = month.plusMonths(1)
+            }
+            val revisions = logs.filterValues { api.string(it, "state") == "NEEDS_REVISION" }.keys
+            val pending = attendances.filter { (day, row) ->
+                val approval = api.string(row, "approval_status")
+                val status = api.string(row, "status")
+                approval == "SUBMITTED" && status !in setOf("ABSENT", "DAYOFF") && day !in revisions
+            }
+            revisionCount = revisions.size
+            oldestRevision = revisions.minOrNull()
+            pendingCount = pending.size
+        } catch (_: Exception) { /* Unknown is not an empty activity summary. */ }
         api.guard()
-        return ParticipantHome(api.participantId, date, supervision == true, known, warnings, api.sessionVersion)
+        return ParticipantHome(api.participantId, date, supervision == true, known, warnings, api.sessionVersion,
+            home.getBoolean("has_attendance"), home.getBoolean("is_holiday") || home.getBoolean("is_scheduled_off_day"),
+            home.optJSONObject("holiday")?.opt("name") as? String ?: "", surveyBlocked,
+            revisionCount, oldestRevision, pendingCount)
     }
 }

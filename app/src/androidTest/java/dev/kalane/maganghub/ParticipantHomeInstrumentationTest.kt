@@ -92,6 +92,72 @@ class ParticipantHomeInstrumentationTest {
         }
     }
 
+    private fun fixtureProfile() = org.json.JSONObject().put("id", "fixture-participant").put("user_type", "peserta")
+        .put("internship_start_date", "2028-01-01").put("internship_end_date", "2028-02-29")
+        .put("participant_status", org.json.JSONObject().put("active_internship", true))
+
+    @Test fun offDayHidesCtaAndUnknownOffersRetryWithoutRustOrDeviceClock() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.renderProfile(fixtureProfile())
+                val data = ParticipantHome("fixture-participant", "2028-01-10", false, true, emptyList(), AppState(context).sessionVersion,
+                    hasAttendance = false, offDay = true, holidayName = "Hari Libur Sintetis", surveyBlocked = false)
+                render(activity, data)
+                assertFalse(views(activity.window.decorView).any { it.id == MainActivity.PRESENCE_ID })
+                assertTrue(labels(activity).any { it.contains("Hari Libur Sintetis") })
+                render(activity, data.copy(offDay = false, surveyBlocked = null))
+                assertEquals("Coba Lagi", activity.findViewById<TextView>(MainActivity.PRESENCE_ID).text.toString())
+                render(activity, data.copy(date = "2027-12-31", offDay = false))
+                assertTrue("Program magang belum dimulai" in labels(activity))
+                assertFalse(views(activity.window.decorView).any { it.id == MainActivity.PRESENCE_ID })
+            }
+        }
+    }
+    @Test fun blockedSurveyCtaOpensNativeSurveyWithoutAttendanceMutation() {
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        val monitor = instrumentation.addMonitor(SurveyActivity::class.java.name, null, true)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.renderProfile(fixtureProfile())
+                    render(activity, ParticipantHome("fixture-participant", "2028-01-10", false, true, emptyList(), AppState(context).sessionVersion,
+                        hasAttendance = false, offDay = false, surveyBlocked = true))
+                    val button = activity.findViewById<TextView>(MainActivity.PRESENCE_ID)
+                    assertEquals("Isi Survei Akhir Program", button.text.toString())
+                    button.performClick()
+                    assertEquals(1, monitor.hits)
+                }
+            }
+        } finally { instrumentation.removeMonitor(monitor) }
+    }
+    @Test fun leaveDismissalStaysHiddenForSamePeriodAndReappearsNextPeriod() {
+        context.getSharedPreferences("participant_home_policy", Context.MODE_PRIVATE).edit().clear().commit()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.renderProfile(fixtureProfile())
+                val data = ParticipantHome("fixture-participant", "2028-01-10", false, true, emptyList(), AppState(context).sessionVersion)
+                render(activity, data)
+                views(activity.window.decorView).filterIsInstance<TextView>().single { it.text.toString() == "Tutup informasi izin" }.performClick()
+                render(activity, data)
+                assertFalse(labels(activity).any { it == ParticipantHomePresentation.LEAVE_POLICY })
+                render(activity, data.copy(date = "2028-02-01"))
+                assertTrue(ParticipantHomePresentation.LEAVE_POLICY in labels(activity))
+            }
+        }
+        context.getSharedPreferences("participant_home_policy", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+    @Test fun revisionAndPendingCardsShowCountsAndOldestDate() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.renderProfile(fixtureProfile())
+                render(activity, ParticipantHome("fixture-participant", "2028-01-10", false, true, emptyList(), AppState(context).sessionVersion,
+                    revisionCount = 2, oldestRevision = "2028-01-02", pendingCount = 3))
+                assertTrue(labels(activity).any { it.contains("2 laporan") && it.contains("2028-01-02") })
+                assertTrue(labels(activity).any { it.contains("3 kehadiran") && it.contains("Tidak ada tindakan") })
+            }
+        }
+    }
+
     private fun labels(activity: MainActivity) = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
     private fun views(view: View): List<View> = if (view.visibility != View.VISIBLE) emptyList() else listOf(view) +
         if (view is ViewGroup) (0 until view.childCount).flatMap { views(view.getChildAt(it)) } else emptyList()
