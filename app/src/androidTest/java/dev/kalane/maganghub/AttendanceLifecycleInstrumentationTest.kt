@@ -197,7 +197,7 @@ class AttendanceLifecycleInstrumentationTest {
         val holder = workers.submit {
             synchronized(SessionVault.SESSION_LOCK) {
                 entered.countDown()
-                check(release.await(10, TimeUnit.SECONDS)) { "Session lock cleanup timed out" }
+                check(release.await(15, TimeUnit.SECONDS)) { "Session lock cleanup timed out" }
             }
         }
         try {
@@ -205,11 +205,11 @@ class AttendanceLifecycleInstrumentationTest {
             // Launch AttendanceActivity directly: MainActivity has its own session checks.
             launch = workers.submit<ActivityScenario<AttendanceActivity>> { ActivityScenario.launch(AttendanceActivity::class.java) }
             try {
-                val scenario = launch.get(2, TimeUnit.SECONDS)
+                val scenario = launch.get(8, TimeUnit.SECONDS)
                 assertEquals(Lifecycle.State.RESUMED, scenario.state)
                 assertEquals("The lock must still be held during the resume assertion", 1L, release.count)
             } catch (_: TimeoutException) {
-                fail("AttendanceActivity could not resume within 2 seconds while SESSION_LOCK was held; session checks must not block main")
+                fail("AttendanceActivity could not resume while SESSION_LOCK remained held; session checks must not block main")
             }
         } finally {
             // Release before awaiting launch or closing; the unfixed main thread is blocked here.

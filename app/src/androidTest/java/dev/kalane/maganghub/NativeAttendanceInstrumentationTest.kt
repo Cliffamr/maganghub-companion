@@ -212,7 +212,9 @@ class NativeAttendanceInstrumentationTest {
                 scenario.onActivity { activity ->
                     activity.findViewById<Button>(AttendanceActivity.ID_LOGIN).performClick()
                 }
-                assertNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 2_000))
+                val login = instrumentation.waitForMonitorWithTimeout(monitor, 8_000)
+                assertNotNull("Official LoginActivity must open, including cold WebView startup", login)
+                instrumentation.runOnMainSync { login!!.finish() }
             }
         } finally {
             instrumentation.removeMonitor(monitor)

@@ -132,7 +132,7 @@ class AttendanceActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean("attendance.loaded", (snapshot?.profile?.length() ?: 0) > 0 && !loading)
+        outState.putBoolean("attendance.loaded", restored || ((snapshot?.profile?.length() ?: 0) > 0 && !loading))
         outState.putString("attendance.status", status.selectedItemPosition.toString())
         outState.putString("attendance.activity", activityText.text.toString())
         outState.putString("attendance.lesson", lessonText.text.toString())
@@ -357,6 +357,7 @@ class AttendanceActivity : Activity() {
         loading = false
         snapshot = result
         if (result.profile.length() == 0 && result.attendance == null && result.log == null) {
+            snapshot = null
             setFormVisible(false)
             detailContent.visibility = View.GONE
             detailBadge.visibility = View.GONE
