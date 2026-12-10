@@ -53,6 +53,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
     private val locale = Locale.forLanguageTag("id-ID")
     private var page = "Beranda"
     private var profile: JSONObject? = null
+    private var participantHome: ParticipantHome? = null
     private var loading = false
     private var rebuilding = false
     private var statusView: TextView? = null
@@ -130,6 +131,14 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
 
     internal fun renderProfile(value: JSONObject) { profile = value; render() }
 
+    internal fun renderParticipantHome(value: ParticipantHome) {
+        if (value.sessionVersion != state.sessionVersion) return
+        val own = profile?.optString("id").orEmpty()
+        if (own.isNotEmpty() && own != value.accountId) return
+        participantHome = value
+        render()
+    }
+
     private fun render() {
         rebuilding = true
         content.removeAllViews()
@@ -164,6 +173,30 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         row.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(12) })
         content.addView(row)
         content.addView(NativeUi.space(this, 22))
+        participantHome?.takeIf { it.sessionVersion == state.sessionVersion }?.let { home ->
+            if (home.underSupervision) {
+                val notice = NativeUi.card(this)
+                notice.addView(NativeUi.text(this, "Anda sedang dalam pengawasan", 17, NativeUi.DANGER, true))
+                notice.addView(NativeUi.space(this, 8))
+                notice.addView(NativeUi.text(this, "Ikuti arahan mentor dan penyelenggara. Informasi ini tidak mengubah hak pengisian laporan.", 14, NativeUi.MUTED))
+                content.addView(notice); content.addView(NativeUi.space(this, 14))
+            }
+            if (!home.warningsKnown) {
+                content.addView(NativeUi.text(this, "Peringatan ketidakhadiran belum dapat diverifikasi.", 14, NativeUi.MUTED))
+                content.addView(NativeUi.space(this, 14))
+            }
+            home.warnings.forEach { warning ->
+                val notice = NativeUi.card(this)
+                val consecutive = warning.rule == "CONSECUTIVE_ABSENCE"
+                notice.addView(NativeUi.text(this, "Peringatan ketidakhadiran", 17, NativeUi.DANGER, true))
+                notice.addView(NativeUi.space(this, 8))
+                val amount = if (consecutive) "${warning.absentDays} hari berturut-turut" else "${warning.absentDays} hari dalam periode"
+                notice.addView(NativeUi.text(this, "Ketidakhadiran tercatat $amount.", 15))
+                notice.addView(NativeUi.space(this, 6))
+                notice.addView(NativeUi.text(this, "Periode ${warning.start}–${warning.end}. Periksa catatan bersama mentor.", 13, NativeUi.MUTED))
+                content.addView(notice); content.addView(NativeUi.space(this, 14))
+            }
+        }
         if (profile != null) {
             val policy = NativeUi.column(this).apply {
                 background = NativeUi.background(Color.parseColor("#DCE8FC"), 18, this@MainActivity)
@@ -357,7 +390,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             AlertDialog.Builder(this).setTitle("Hapus sesi lokal?").setMessage("Sesi lokal dan data login WebView dibersihkan. Akun, laporan dan data MagangHub tidak dihapus.")
                 .setNegativeButton("Batal", null).setPositiveButton("Putus tautan") { _, _ ->
                     toast("Memutus sesi; menunggu pengiriman aktif selesai bila ada.")
-                    executor.execute { OfficialApi(this).disconnect(); runOnUiThread { if (!isDestroyed) { profile = null; render() } } }
+                    executor.execute { OfficialApi(this).disconnect(); runOnUiThread { if (!isDestroyed) { profile = null; participantHome = null; render() } } }
                 }.show()
         })
     }
@@ -388,13 +421,22 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         val generation = state.sessionVersion
         executor.execute {
             var own: JSONObject? = null
+            var home: ParticipantHome? = null
             var failure: String? = null
-            try { OfficialApi(this).check(); own = AttendanceRepository(this).profile() }
-            catch (_: Exception) { failure = "Akun belum dapat dimuat. Periksa koneksi atau masuk kembali." }
+            try {
+                OfficialApi(this).check()
+                val loadedProfile = AttendanceRepository(this).profile()
+                val loadedHome = ParticipantHomeRepository(this).load()
+                if (loadedHome.accountId != loadedProfile.optString("id")) throw AttendanceRepositoryException("Data akun berubah; muat ulang.")
+                own = loadedProfile
+                home = loadedHome
+            } catch (_: Exception) { failure = "Sebagian data akun belum dapat dimuat. Periksa koneksi atau masuk kembali." }
             runOnUiThread {
                 loading = false
                 if (!isFinishing && !isDestroyed && generation == state.sessionVersion) {
-                    profile = own; render(); failure?.let { toast(it) }
+                    profile = own
+                    participantHome = home
+                    render(); failure?.let { toast(it) }
                 }
             }
         }
