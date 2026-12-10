@@ -148,6 +148,15 @@ class AllowanceRepositoryTest {
         }
     }
 
+    @Test fun readyFlagCannotOverrideUnknownChecklistOrContradictoryBlockers() {
+        val t = Transport().apply { readiness = JSONObject("""{"data":{"ready":true,"blockers":[{"code":"FIXTURE_UNKNOWN","message":"Perlu ditinjau"}]}}""") }
+        assertTrue(get(load(t), "Message").toString().contains("belum dapat dipastikan"))
+        t.readiness = JSONObject("""{"data":{"ready":true}}""")
+        assertTrue(get(load(t), "Message").toString().contains("belum dapat dipastikan"))
+        t.readiness = JSONObject("""{"data":{"ready":true,"blockers":[],"final_survey":{"required":true,"participant_configured":true}}}""")
+        assertTrue(get(load(t), "Message").toString().contains("belum dapat dipastikan"))
+    }
+
     @Test fun windowUsesKnownZonesAndInvalidTimesAreUncertainNotClosedOrPaid() {
         for (zone in listOf("WIB", "Asia/Jakarta", "WITA", "Asia/Makassar", "WIT", "Asia/Jayapura")) {
             val t = Transport().apply { readiness = JSONObject("""{"data":{"ready":true,"blockers":[],"submission_window":{"is_open":true,"opens_at":"2030-01-01T00:00:00Z","closes_at":"2030-05-01T00:00:00Z","time_zone":"$zone"}}}""") }
