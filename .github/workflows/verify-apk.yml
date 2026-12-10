@@ -24,11 +24,13 @@ jobs:
           SOURCE_RUN: ${{ inputs.source_run }}
         run: |
           [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
-          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --dir downloaded
+          name=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts" --jq '.artifacts[] | select(.name | startswith("maganghub-native-")) | .name')
+          test -n "$name"
+          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "$name" --dir downloaded
           apk="downloaded/app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$apk"
+          test -f "$apk" || { printf 'APK path missing\n'; exit 1; }
           tools="$ANDROID_HOME/build-tools/35.0.0"
-          test -x "$tools/apksigner"
+          test -x "$tools/apksigner" || { printf 'Preinstalled build tools unavailable\n'; exit 1; }
           mkdir verified
           "$tools/apksigner" verify --verbose --print-certs "$apk" | tee verified/signature.txt
           "$tools/zipalign" -c -P 16 -v 4 "$apk" > verified/alignment.txt
