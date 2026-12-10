@@ -54,9 +54,7 @@ class ParticipantAnnouncementsInstrumentationTest {
             scenario.onActivity { raw ->
                 val activity = raw as ParticipantAnnouncementsActivity
                 fun show(account: String, body: String = "Isi fixture") {
-                    val method = activity.javaClass.declaredMethods.firstOrNull { it.name.substringBefore('$') == "renderAccountAnnouncements" }
-                    assertNotNull("Read state must be scoped to the verified account", method)
-                    method!!.apply { isAccessible = true }.invoke(activity, account,
+                    activity.renderAccountAnnouncements(account,
                         listOf(ParticipantAnnouncement("fixture-notice", "Judul fixture", body, "ERROR")))
                 }
                 show("fixture-account-a")

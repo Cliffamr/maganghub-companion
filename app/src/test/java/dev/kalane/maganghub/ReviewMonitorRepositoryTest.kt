@@ -230,9 +230,17 @@ class ReviewMonitorRepositoryTest {
         assertEquals("approved", states(result).getValue("report:2026-12-10"))
     }
 
-    @Test fun announcementsRequireActualStringFieldsAndBooleanEnabled() {
+    @Test fun numericAnnouncementIdsDoNotDisableTheEntireReviewMonitor() {
+        val transport = Transport()
+        transport.bodies["/users/announcements"] = page(listOf(announcement("temporary").put("id", 17)))
+        val result = snapshot(repository(transport))
+        assertTrue("announcement:17" in states(result))
+        assertTrue("announcement:17" in notices(result))
+    }
+
+    @Test fun announcementsRequireValidIdentifiersStringContentAndBooleanEnabled() {
         for (field in listOf("id", "title", "content", "type", "enabled")) {
-            for (bad in listOf(JSONObject.NULL, 1, if (field == "enabled") "true" else false)) {
+            for (bad in listOf(JSONObject.NULL, if (field == "id") 1.5 else 1, if (field == "enabled") "true" else false)) {
                 val transport = Transport()
                 transport.bodies["/users/announcements"] = page(listOf(announcement("official-1").put(field, bad)))
                 assertRejected(transport)
