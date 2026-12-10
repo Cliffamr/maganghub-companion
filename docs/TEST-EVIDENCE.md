@@ -227,6 +227,11 @@ Run `48492684519`, source `31f7042`:
 - First candidate `f8fa058`, focused `48666987855`: **16native tests/0failures/0errors/0skipped**, parent XML read; it does not include the later two review regressions. Full `48666994747` failed two old tests which deliberately rejected uppercase `PESERTA`; first-party contract accepts it. The assertions now accept exact case-insensitive participant role while still rejecting mentor/operator/empty/null/`PESERTA_ADMIN`, with positive uppercase coverage. No broad role fallback.
 - `788d284` explicitly marks only transport/429/5xx failures retryable; all auth/role/shape/session failures invalidate displayed identity. Session-generation reconciliation clears obsolete loading/profile/Home before a new load and before processing an old callback; old callbacks cannot clear a new request. Optional clock sync cannot erase a verified profile. Source-safety10passed, diff-check clean; focused+full gates pending. No production API mutation/credentials used.
 
+## Account final focused GREEN and review
+
+- Independent bounded follow-up review `deleg_acc614cc` passed: explicit transient classification and session-generation reconciliation resolve both targeted findings; no new security/logic issue in that scoped review. Static review is not runtime proof.
+- Parent downloaded focused `48669205652`, exact `788d284`: **18native tests/0failures/0errors/0skipped**, actual AccountFailureInstrumentationTest/Home/Navigation classes. All5 account tests passed, including old-generation loading release/identity clearing and rejected-role invalidation, safe visible errors and same-session transient preservation. Full build `48669212537` pending; no real-account success inferred.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
