@@ -81,6 +81,13 @@ class NativeAttendanceInstrumentationTest {
                 assertNotNull(activity.findViewById<CheckBox>(AttendanceActivity.ID_CONFIRM))
                 assertTrue(activity.findViewById<Button>(AttendanceActivity.ID_SUBMIT).text.toString().contains("Simpan dan Kirim"))
                 assertNoWebView(activity.window.decorView)
+                assertFalse(activity.findViewById<Button>(AttendanceActivity.ID_SUBMIT).isEnabled)
+            }
+            scenario.recreate()
+            scenario.onActivity { activity ->
+                assertTrue("Rotation without a session must not reveal editable report fields", activity.findViewById<EditText>(AttendanceActivity.ID_ACTIVITY).visibility != View.VISIBLE)
+                assertFalse(activity.findViewById<Button>(AttendanceActivity.ID_SUBMIT).isEnabled)
+                activity.renderSnapshot(AttendanceSnapshot("2026-08-11", JSONObject().put("user_type", "peserta"), null, null, null, false, true, "", 1L))
             }
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             val file = File(context.getExternalFilesDir(null), "native-attendance.png")

@@ -149,7 +149,7 @@ class LoginActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Simpan sesi resmi di perangkat?")
-            .setMessage("Simpan token sesi resmi terenkripsi di perangkat untuk pemeriksaan latar. Password dan cookie tidak dibaca atau disimpan. Token-only memerlukan login ulang saat kedaluwarsa.")
+            .setMessage("Simpan token sesi resmi terenkripsi di perangkat untuk pemeriksaan latar dan form presensi native. Laporan dikirim hanya setelah Anda meninjau dan menekan Kirim. Password tidak dibaca; cookie refresh tidak disalin ke vault. WebView tetap dapat menyimpan cookie login resmi. Token-only memerlukan login ulang saat kedaluwarsa.")
             .setNegativeButton("Jangan simpan", null)
             .setPositiveButton("Simpan sesi") { _, _ -> captureSession(current) }
             .setOnCancelListener { }

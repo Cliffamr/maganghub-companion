@@ -105,7 +105,7 @@ class AttendanceActivity : Activity() {
         outState.putString("attendance.obstacles", obstaclesText.text.toString())
         outState.putString("attendance.leave", leaveReasonText.text.toString())
         outState.putBoolean("attendance.confirmed", confirmation.isChecked)
-        outState.putBoolean("attendance.uncertain", uncertainSubmission)
+        outState.putBoolean("attendance.uncertain", uncertainSubmission || submitting)
         super.onSaveInstanceState(outState)
     }
 
@@ -310,6 +310,7 @@ class AttendanceActivity : Activity() {
         findViewById<View>(ID_LOGIN).visibility = View.GONE
         setFormVisible(true)
         stateView.text = when {
+            uncertainSubmission -> "Pengiriman sebelumnya belum pasti. Periksa riwayat sebelum mencoba lagi."
             result.surveyBlocked -> "Pengisian dibatasi karena survei akhir program belum selesai."
             !result.editable -> result.blockReason.ifBlank { "Laporan ini tidak dapat diubah." }
             else -> "Isi laporan sesuai kegiatan hari ini."
@@ -361,11 +362,13 @@ class AttendanceActivity : Activity() {
     }
 
     private fun statusChanged() {
+        if (snapshot == null) return
         updateFieldVisibility()
         updateSubmitState()
     }
 
     private fun updateFieldVisibility() {
+        if (snapshot == null) { fieldGroups.values.flatten().forEach { it.visibility = View.GONE }; return }
         val present = statusCode() == "PRESENT"
         val leave = statusCode() == "ON_LEAVE"
         activityText.visibility = if (present) View.VISIBLE else View.GONE
