@@ -190,7 +190,9 @@ class AttendanceRepository private constructor(
         return objectData(ok(response), "Profil akun")
     }
 
-    fun history(): List<AttendanceDay> {
+    fun history(): List<AttendanceDay> = historySnapshot().days
+
+    fun historySnapshot(periodIndex: Int? = null): AttendanceHistorySnapshot {
         val session = session() ?: throw AttendanceRepositoryException("Login resmi diperlukan; riwayat belum dapat dimuat.")
         return try {
             val profile = objectData(ok(get("/users/me", session)), "Profil akun")
@@ -198,9 +200,12 @@ class AttendanceRepository private constructor(
                 require(it.isNotEmpty()) { "Profil akun tidak memiliki ID peserta." }
             }
             val clock = getClock(session, profile)
-            val today = LocalDate.parse(clock.today)
-            val start = today.withDayOfMonth(1)
-            val end = today
+            val periods = AttendanceHistoryPolicy.periods(profile.optString("internship_start_date"), profile.optString("internship_end_date"))
+            if (periods.isEmpty()) throw AttendanceRepositoryException("Periode magang belum dapat diverifikasi dari profil resmi.")
+            val index = periodIndex ?: AttendanceHistoryPolicy.index(periods, clock.today)
+            if (index !in periods.indices) throw AttendanceRepositoryException("Periode yang dipilih tidak valid.")
+            val start = LocalDate.parse(periods[index].start)
+            val end = LocalDate.parse(periods[index].end)
             val attendanceResponse = ok(get("/attendances", session, mapOf(
                 "participant_id" to participantId,
                 "start_date" to start.toString(),
@@ -210,7 +215,7 @@ class AttendanceRepository private constructor(
             rejectIncomplete(attendanceResponse, "Riwayat kehadiran")
             val attendances = ownRecords(arrayData(attendanceResponse, "Riwayat kehadiran"), participantId)
             val logs = ArrayList<JSONObject>()
-            var day = start
+            var day = start.withDayOfMonth(1)
             while (!day.isAfter(end)) {
                 val response = ok(get("/daily-logs", session, mapOf(
                     "participant_id" to participantId,
@@ -218,8 +223,10 @@ class AttendanceRepository private constructor(
                     "limit" to "100"
                 )))
                 rejectIncomplete(response, "Riwayat laporan harian")
-                logs += ownRecords(arrayData(response, "Riwayat laporan harian"), participantId).filter { it.optString("date").startsWith(day.toString()) }
-                day = day.plusDays(1)
+                logs += ownRecords(arrayData(response, "Riwayat laporan harian"), participantId).filter {
+                    it.optString("date").take(7) == day.toString().take(7)
+                }
+                day = day.plusMonths(1)
             }
             val byDate = LinkedHashMap<String, Pair<JSONObject?, JSONObject?>>()
             attendances.forEach { item ->
@@ -234,18 +241,23 @@ class AttendanceRepository private constructor(
                     byDate[itemDate] = byDate[itemDate]?.first to item
                 }
             }
-            byDate.entries.sortedByDescending { it.key }.map { (date, pair) ->
+            val days = byDate.entries.sortedByDescending { it.key }.map { (date, pair) ->
                 val attendance = pair.first
                 val log = pair.second
                 AttendanceDay(
                     date = date,
                     status = attendance?.optString("status").orEmpty().take(40),
                     logState = log?.optString("state").orEmpty().take(40),
-                    note = (log?.optString("reviewer_notes")?.takeIf { it.isNotBlank() }
+                    note = (attendance?.optString("reviewer_notes")?.takeIf { it.isNotBlank() }
+                        ?: log?.optString("reviewer_notes")?.takeIf { it.isNotBlank() }
                         ?: attendance?.optString("leave_reason")?.takeIf { it.isNotBlank() }
-                        ?: "").take(512)
+                        ?: "").take(512),
+                    approvalStatus = attendance?.optString("approval_status").orEmpty().take(40)
                 )
             }
+            val holidays = officialHolidayDates(session, profile)
+            if (!generationMatches(session.version)) throw AttendanceRepositoryException("Sesi berubah; riwayat tidak dipakai.")
+            AttendanceHistorySnapshot(periods, index, profile, clock.today, days, holidays, session.version)
         } catch (error: Exception) {
             if (error is AttendanceRepositoryException) throw error
             throw AttendanceRepositoryException(safeMessage(error), error)
@@ -520,11 +532,13 @@ class AttendanceRepository private constructor(
         return items
     }
 
-    private fun officialHoliday(session: Session, profile: JSONObject, date: String): Boolean {
+    private fun officialHoliday(session: Session, profile: JSONObject, date: String): Boolean = date in officialHolidayDates(session, profile)
+
+    private fun officialHolidayDates(session: Session, profile: JSONObject): Set<String> {
         fun code(value: String) = value.replace(".", "").trim()
         var page = 1
         var seen = 0
-        var matched = false
+        val matched = mutableSetOf<String>()
         while (page <= 20) {
             val response = ok(get("/holidays", session, mapOf("page" to page.toString(), "limit" to "100")))
             val records = arrayData(response, "Hari libur")
@@ -538,7 +552,7 @@ class AttendanceRepository private constructor(
                     "REGENCY" -> code(profile.optString("internship_location_regency_code")).let { it.isNotEmpty() && it == code(holiday.optString("regency_code")) }
                     else -> throw AttendanceRepositoryException("Cakupan hari libur tidak dikenal.")
                 }
-                matched = matched || (applicable && day.take(10) == date)
+                if (applicable) matched += day.take(10)
             }
             seen += records.size
             val root = JSONObject(response.body)

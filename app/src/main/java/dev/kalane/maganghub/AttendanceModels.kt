@@ -31,7 +31,18 @@ data class AttendanceDay(
     val date: String,
     val status: String,
     val logState: String,
-    val note: String
+    val note: String,
+    val approvalStatus: String = ""
+)
+
+data class AttendanceHistorySnapshot(
+    val periods: List<AttendancePeriod>,
+    val periodIndex: Int,
+    val profile: JSONObject,
+    val today: String,
+    val days: List<AttendanceDay>,
+    val holidays: Set<String>,
+    val sessionVersion: Long
 )
 
 data class SubmitResult(
