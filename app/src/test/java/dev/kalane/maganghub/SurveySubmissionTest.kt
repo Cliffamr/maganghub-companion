@@ -91,6 +91,16 @@ class SurveySubmissionTest {
             assertEquals(1, t.requests.count { it.method == "PUT" })
         }
     }
+    @Test fun uncertainMarkerCannotBeBypassedByNewSessionGenerationForSameVerifiedAccount() {
+        val t = Transport().apply { timeout = true; finish = false }
+        val first = ready(t)
+        assertEquals("UNCERTAIN", status(submit(first)))
+        val second = ready(t)
+        val api = second.javaClass.getDeclaredField("api").apply { isAccessible = true }.get(second)
+        api.javaClass.getDeclaredField("sessionVersion").apply { isAccessible = true }.setLong(api, 99L)
+        assertEquals("UNCERTAIN", status(submit(second)))
+        assertEquals("New login must not allow another PUT", 1, t.requests.count { it.method == "PUT" })
+    }
     @Test fun concurrentRecreatedRepositoryCannotDoubleSubmitSameSessionSchedule() {
         val t = Transport().apply { entered = CountDownLatch(1); release = CountDownLatch(1) }
         val first = ready(t); val second = ready(t)
