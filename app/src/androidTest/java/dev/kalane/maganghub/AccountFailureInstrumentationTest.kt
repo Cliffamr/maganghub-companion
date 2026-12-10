@@ -64,6 +64,32 @@ class AccountFailureInstrumentationTest {
             }
         }
     }
+    @Test fun rejectedRoleClearsPreviouslyVerifiedIdentity() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.renderProfile(JSONObject().put("id", "fixture-own").put("name", "Peserta Sintetis").put("user_type", "peserta"))
+                failAccount(activity, "Fitur ini hanya untuk akun peserta.")
+                account(activity)
+                assertFalse("Invalid role must invalidate the old profile, not look transient", "Peserta Sintetis" in labels(activity))
+            }
+        }
+    }
+    @Test fun oldGenerationFailureCannotLeaveLoadingLockedOrOldIdentityVisible() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val old = AppState(context).sessionVersion
+                activity.renderProfile(JSONObject().put("id", "fixture-old").put("name", "Identitas Lama").put("user_type", "peserta"))
+                val field = activity.javaClass.getDeclaredField("loading").apply { isAccessible = true }
+                field.setBoolean(activity, true)
+                AppState(context).bumpSessionVersion()
+                failAccount(activity, "Hasil sesi lama diabaikan.", old)
+                account(activity)
+                assertFalse("Old request must not lock the next synchronization", field.getBoolean(activity))
+                assertFalse("Old account cannot remain after session replacement", "Identitas Lama" in labels(activity))
+            }
+        }
+    }
+
     @Test fun expiredProfileRequiresLoginWithoutErasingLocalSessionSilently() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
