@@ -82,6 +82,12 @@ Run `48492684519`, source `31f7042`:
 - APK `magang-pengingat-0.3.0-test.apk`:4238396bytes, SHA256 `96d299ae2b57551a4afb0e46807513214dbf424c61e2ae252f90025c11fd8400`.
 - APK Signature Scheme v2 certificate SHA256:0.2=`876487e5e371376cac35bad2ac6384d28e6a57133b23a5eb4375676ed68f34c6`;0.3=`eb62900fb49fc07022467f2272cbedb3ac2bd80591b88a43087fbf0413578b39`. Certificates differ. Uninstall/reinstall loses local session/preferences/templates, not official server records; stable production signing remains needed.
 
+## Private prerelease readback
+
+- Final independent read-only review `deleg_0d1b7e39` found no new security/logical blocker on `49fd9d0..3d608fb`. This is static review, not live-account verification.
+- Published private prerelease `v0.3.0-test`, tag target `3d608fbfd2e47c8977309400be2f8b076131f17b`: https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.3.0-test . Readback confirms `isDraft=false`, `isPrerelease=true`, APK/checksum/status/screenshots present.
+- Downloaded the published APK again; actual SHA256 matches `96d299ae2b57551a4afb0e46807513214dbf424c61e2ae252f90025c11fd8400`,4238396bytes. Previous test releases retained.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
