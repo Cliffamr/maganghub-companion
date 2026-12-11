@@ -90,13 +90,27 @@ class LeaveConfirmationInstrumentationTest {
             }
             val size = device.executeShellCommand("stat -c %s /sdcard/Download/native-leave-confirmation.png").trim().toLongOrNull()
             assertTrue("Confirmation screenshot must exist", size != null && size > 0L)
+            val blocked = java.util.concurrent.CountDownLatch(1)
+            val release = java.util.concurrent.CountDownLatch(1)
             scenario.onActivity { activity ->
-                assertFalse("Waiting for confirmation cannot submit", submitting(activity))
-                assertFalse("No credentials: repository cannot contact the authenticated provider", SessionVault(context).hasSession())
-                dialog(activity).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-                assertTrue("Only explicit positive confirmation enters dispatch", submitting(activity))
-                assertFalse(activity.findViewById<View>(AttendanceActivity.ID_SUBMIT).isEnabled)
+                val executor = activity.javaClass.getDeclaredField("executor").apply { isAccessible = true }.get(activity)
+                    as java.util.concurrent.ExecutorService
+                executor.execute { blocked.countDown(); release.await(15, java.util.concurrent.TimeUnit.SECONDS) }
             }
+            assertTrue("Submission executor must be held before confirmation", blocked.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            try {
+                scenario.onActivity { activity ->
+                    assertFalse("Waiting for confirmation cannot submit", submitting(activity))
+                    assertFalse("No credentials: repository cannot contact the authenticated provider", SessionVault(context).hasSession())
+                    dialog(activity).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                }
+                // AlertDialog posts its button listener; observe only after that main-thread message runs.
+                instrumentation.waitForIdleSync()
+                scenario.onActivity { activity ->
+                    assertTrue("Only explicit positive confirmation enters dispatch", submitting(activity))
+                    assertFalse(activity.findViewById<View>(AttendanceActivity.ID_SUBMIT).isEnabled)
+                }
+            } finally { release.countDown() }
         }
     }
 
