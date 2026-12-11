@@ -246,6 +246,12 @@ Run `48492684519`, source `31f7042`:
 - Published https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.5.1-test; parent verified exacttag788d284, prerelease/non-draft, and all4assets by anonymous HTTPS download and byte/checksum comparison. Existing0.5.0 remains intact. v2signer `aca8ad7dabb400a773aa7ef7e6be1a59ffd5e5bb16f212aa35224cb6d85f5791` differs from0.5.0; release prominently warns local-data backup before uninstall/reinstall.
 - Actual user's failing HTTP/role remains unavailable; claim is reproduced parser/error/session fixes plus verified build, not guaranteed live-account resolution. Release asks for Akun > Sinkronkan akun, re-login/save only if HTTP401, and screenshot full safe error if unresolved. No credential request or production business mutation.
 
+## Exact attendance dropdown reference —0.5.2 candidate
+
+- Latest user reference supersedes earlier informal wording: exactly **Hadir**, **Tidak Hadir Dengan Keterangan**, **Tidak Hadir Tanpa Keterangan**, in that order. Scope is the form dropdown plus matching review/read-only attendance text; calendar legend/payment taxonomy not changed. User's screenshot does not authorize changing API values or existing server records.
+- RED `48688425393`, exact `f8f7797`: parent downloaded **2native tests/2expected failures/0errors/0skipped**, actual AttendanceLabelsInstrumentationTest. Dropdown shows `[Hadir, Izin, Tidak Hadir]` instead of reference; read-only ON_LEAVE still displays Izin. No real login/GPS/POST.
+- `c40a0b3` changes only those5 display strings and version0.5.2/code7. PRESENT/ON_LEAVE/ABSENT mapping, validation, submission endpoints/payload and persisted records remain unchanged. Python10passed/diffclean; focused actual-popup/codes/read-only tests and full exact-source gate dispatched, pending. Prior uncommitted test expecting `Izin tanpa keterangan` removed to follow the latest reference.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
