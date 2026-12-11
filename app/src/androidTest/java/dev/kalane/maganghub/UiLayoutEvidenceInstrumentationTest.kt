@@ -2,6 +2,7 @@ package dev.kalane.maganghub
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -45,10 +46,30 @@ class UiLayoutEvidenceInstrumentationTest {
                         AppState(context).sessionVersion, hasAttendance = false, offDay = false, surveyBlocked = false))
                 }
                 settle()
-                scenario.onActivity { a -> assertVisibleTextBounds(a.window.decorView) }
                 capture("ui-home-$suffix")
+                scenario.onActivity { a -> assertVisibleTextBounds(a.window.decorView) }
                 scenario.onActivity { a -> a.javaClass.getDeclaredMethod("select", String::class.java).apply { isAccessible = true }.invoke(a, "Akun") }
                 settle(); capture("ui-account-$suffix")
+                scenario.onActivity { a -> assertVisibleTextBounds(a.window.decorView) }
+            }
+            ActivityScenario.launch(HistoryActivity::class.java).use { scenario ->
+                scenario.onActivity { a ->
+                    a.renderHistorySnapshot(AttendanceHistorySnapshot(listOf(AttendancePeriod("2026-12-01", "2026-12-31")), 0,
+                        JSONObject().put("internship_start_date", "2026-12-01").put("internship_end_date", "2026-12-31"),
+                        "2026-12-11", emptyList(), emptySet(), AppState(context).sessionVersion))
+                }
+                settle(); capture("ui-history-$suffix")
+                scenario.onActivity { a ->
+                    assertVisibleTextBounds(a.window.decorView)
+                    fun inspect(view: View) {
+                        if (view.isClickable && view.contentDescription?.toString()?.matches(Regex("2026-12-\\d{2}, (Senin|Selasa|Rabu|Kamis|Jumat|Sabtu|Minggu),.*")) == true) {
+                            assertTrue("Calendar target width must remain44dp", view.width >= NativeUi.dp(a, 44))
+                            assertTrue("Calendar target height must remain44dp", view.height >= NativeUi.dp(a, 44))
+                        }
+                        if (view is ViewGroup) for (i in 0 until view.childCount) inspect(view.getChildAt(i))
+                    }
+                    inspect(a.window.decorView)
+                }
             }
             ActivityScenario.launch(AttendanceActivity::class.java).use { scenario ->
                 scenario.onActivity { a -> a.renderSnapshot(AttendanceSnapshot("2026-12-11", JSONObject().put("user_type", "peserta"), null, null, null, false, true, "", AppState(context).sessionVersion)) }
@@ -59,16 +80,38 @@ class UiLayoutEvidenceInstrumentationTest {
                     assertTrue("Input remains a real native editor", input.isEnabled)
                 }
                 capture("ui-attendance-$suffix")
+                scenario.onActivity { a ->
+                    assertVisibleTextBounds(a.window.decorView)
+                    a.findViewById<View>(AttendanceActivity.ID_SUBMIT).requestRectangleOnScreen(Rect(0, 0,
+                        a.findViewById<View>(AttendanceActivity.ID_SUBMIT).width, a.findViewById<View>(AttendanceActivity.ID_SUBMIT).height), true)
+                }
+                settle(); capture("ui-attendance-actions-$suffix")
+                if (requested == 360 && scale == 1f) {
+                    scenario.onActivity { a ->
+                        val field = a.findViewById<EditText>(AttendanceActivity.ID_OBSTACLES)
+                        field.requestFocus()
+                        a.getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        field.post { field.requestRectangleOnScreen(Rect(0, 0, field.width, field.height), true) }
+                    }
+                    settle(); Thread.sleep(700); settle(); capture("ui-attendance-ime-$suffix")
+                    scenario.onActivity { a ->
+                        val field = a.findViewById<EditText>(AttendanceActivity.ID_OBSTACLES)
+                        assertTrue("Actual software keyboard must be visible", field.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true)
+                        val visible = Rect(); assertTrue("Focused input must remain visible above keyboard", field.getGlobalVisibleRect(visible))
+                        assertTrue("Focused editor must retain typing area", visible.height() >= NativeUi.dp(a, 44))
+                        a.getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0)
+                    }
+                }
             }
             ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
                 settle()
-                scenario.onActivity { a -> assertVisibleTextBounds(a.window.decorView) }
                 capture("ui-templates-$suffix")
+                scenario.onActivity { a -> assertVisibleTextBounds(a.window.decorView) }
             }
             ActivityScenario.launch(DiagnosticsActivity::class.java).use { scenario ->
                 settle()
-                scenario.onActivity { a -> assertVisibleTextBounds(a.window.decorView) }
                 capture("ui-diagnostics-$suffix")
+                scenario.onActivity { a -> assertVisibleTextBounds(a.window.decorView) }
             }
             assertFalse("Layout fixtures must never install a session", SessionVault(context).hasSession())
         } finally {
