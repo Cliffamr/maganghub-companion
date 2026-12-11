@@ -1,7 +1,6 @@
 package dev.kalane.maganghub
 
 import android.Manifest
-import android.app.Activity
 import android.app.AlertDialog
 import android.app.AlarmManager
 import android.content.ActivityNotFoundException
@@ -38,7 +37,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /** One explicit, dated authorization for a user-authored PRESENT report. */
-class AutoSubmitActivity : Activity() {
+class AutoSubmitActivity : ThemedActivity() {
     companion object {
         private const val REQUEST_FOREGROUND_LOCATION = 2401
         private const val REQUEST_BACKGROUND_LOCATION = 2402
@@ -101,6 +100,7 @@ class AutoSubmitActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (themeRecreationPending) return
         if (!loading && SessionVault(this).hasSession() && snapshot == null) refreshAccountState()
         updatePermissionCopy()
     }

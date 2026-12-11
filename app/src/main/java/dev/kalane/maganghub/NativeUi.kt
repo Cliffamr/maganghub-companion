@@ -20,17 +20,21 @@ import android.widget.TextView
 
 /** First-party palette, with accessible secondary/control tokens from the approved UI audit. */
 object NativeUi {
-    val PAGE = Color.parseColor("#E9EEF5")
-    val SURFACE = Color.WHITE
-    val INK = Color.parseColor("#101828")
-    val MUTED = Color.parseColor("#596579")
-    val BLUE = Color.parseColor("#0759D8")
-    val BORDER = Color.parseColor("#DCE5F3")
-    val CONTROL_BORDER = Color.parseColor("#7B8799")
-    val BLUE_TINT = Color.parseColor("#EDF4FF")
-    val GREEN = Color.parseColor("#15803D")
-    val GREEN_TINT = Color.parseColor("#E9F8EE")
-    val DANGER = Color.parseColor("#B42318")
+    fun color(light: String, dark: String): Int = Color.parseColor(if (AppTheme.dark) dark else light)
+    val PAGE get() = color("#E9EEF5", "#111827")
+    val SURFACE get() = color("#FFFFFF", "#1B2535")
+    val INK get() = color("#101828", "#F1F5FB")
+    val MUTED get() = color("#596579", "#B4C0D2")
+    val BLUE get() = color("#0759D8", "#80B4FF")
+    val BRAND = Color.parseColor("#0759D8")
+    val ON_BLUE = Color.WHITE
+    val BORDER get() = color("#DCE5F3", "#3C4B61")
+    val CONTROL_BORDER get() = color("#7B8799", "#8292A8")
+    val BLUE_TINT get() = color("#EDF4FF", "#203550")
+    val GREEN get() = color("#15803D", "#72D9A1")
+    val GREEN_TINT get() = color("#E9F8EE", "#17392D")
+    val DANGER get() = color("#B42318", "#FF9A91")
+    val WARNING get() = color("#B44B0B", "#FFD18A")
     fun dp(context: Context, n: Int): Int = (context.resources.displayMetrics.density * n).toInt()
     fun text(context: Context, value: String, size: Int = 16, color: Int = INK, bold: Boolean = false): TextView = TextView(context).apply {
         text = value; textSize = size.toFloat(); setTextColor(color); includeFontPadding = false
@@ -63,9 +67,10 @@ object NativeUi {
         setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12))
         setTextColor(ColorStateList(
             arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-            intArrayOf(if (primary) Color.WHITE else MUTED, if (primary) Color.WHITE else BLUE)
+            intArrayOf(if (primary) ON_BLUE else MUTED, if (primary) ON_BLUE else BLUE)
         ))
-        background = background(if (primary) BLUE else SURFACE, 12, context, if (primary) null else BLUE)
+        background = background(if (primary) BRAND else SURFACE, 12, context, if (primary) null else BLUE)
+        backgroundTintList = null
         stateListAnimator = null
         elevation = 0f
         interactive(this)
@@ -75,15 +80,16 @@ object NativeUi {
     /** Foreground preserves the caller's status surface while exposing pressed/focused targets. */
     fun interactive(view: View, radius: Int = 12, role: String = Button::class.java.name) {
         val context = view.context
-        val focused = background(Color.TRANSPARENT, radius, context, Color.BLACK).apply { setStroke(dp(context, 2).coerceAtLeast(2), Color.BLACK) }
+        val focus = if (AppTheme.dark) Color.WHITE else Color.BLACK
+        val focused = background(Color.TRANSPARENT, radius, context, focus).apply { setStroke(dp(context, 2).coerceAtLeast(2), focus) }
         val states = StateListDrawable().apply {
             addState(intArrayOf(-android.R.attr.state_enabled), background(Color.TRANSPARENT, radius, context))
             addState(intArrayOf(android.R.attr.state_focused), focused)
-            addState(intArrayOf(android.R.attr.state_pressed), background(Color.parseColor("#1F000000"), radius, context))
-            addState(intArrayOf(android.R.attr.state_hovered), background(Color.parseColor("#14000000"), radius, context))
+            addState(intArrayOf(android.R.attr.state_pressed), background(color("#1F000000", "#33FFFFFF"), radius, context))
+            addState(intArrayOf(android.R.attr.state_hovered), background(color("#14000000", "#22FFFFFF"), radius, context))
             addState(intArrayOf(), background(Color.TRANSPARENT, radius, context))
         }
-        view.foreground = RippleDrawable(ColorStateList.valueOf(Color.parseColor("#260759D8")), states, background(Color.WHITE, radius, context))
+        view.foreground = RippleDrawable(ColorStateList.valueOf(color("#260759D8", "#3380B4FF")), states, background(Color.WHITE, radius, context))
         view.isFocusable = true
         view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         view.setAccessibilityDelegate(object : View.AccessibilityDelegate() {
@@ -93,6 +99,31 @@ object NativeUi {
                 info.isSelected = host.isSelected
             }
         })
+    }
+    /** Compact shared period navigation; callbacks receive the absolute zero-based index. */
+    fun periodSelector(context: Context, index: Int, total: Int, start: String, end: String, onSelect: (Int) -> Unit): LinearLayout = column(context).apply {
+        val valid = total > 0 && index in 0 until total
+        val controls = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        fun arrow(previous: Boolean): View = android.widget.FrameLayout(context).apply {
+            contentDescription = if (previous) "Periode sebelumnya" else "Periode berikutnya"
+            isEnabled = valid && if (previous) index > 0 else index < total - 1
+            alpha = if (isEnabled) 1f else .38f
+            background = background(SURFACE, 12, context, CONTROL_BORDER)
+            interactive(this)
+            addView(icon(context, if (previous) "back" else "chevron"), android.widget.FrameLayout.LayoutParams(dp(context, 20), dp(context, 20), Gravity.CENTER))
+            setOnClickListener { if (isEnabled) onSelect(index + if (previous) -1 else 1) }
+        }
+        controls.addView(arrow(true), LinearLayout.LayoutParams(dp(context, 48), dp(context, 48)))
+        controls.addView(text(context, "Periode ${if (valid) index + 1 else 0} dari $total", 16, INK, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(context, 8), 0, dp(context, 8), 0)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(arrow(false), LinearLayout.LayoutParams(dp(context, 48), dp(context, 48)))
+        addView(controls, LinearLayout.LayoutParams(-1, -2))
+        addView(text(context, "$start - $end", 14, MUTED).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(context, 8), 0, 0)
+        }, LinearLayout.LayoutParams(-1, -2))
     }
     fun space(context: Context, height: Int): View = View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(context, height)) }
     fun background(color: Int, radius: Int = 12, context: Context, border: Int? = null): GradientDrawable = GradientDrawable().apply {

@@ -1,7 +1,6 @@
 package dev.kalane.maganghub
 
 import android.Manifest
-import android.app.Activity
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.ClipData
@@ -20,7 +19,7 @@ import android.widget.TextView
 import java.util.concurrent.Executors
 
 /** Local inspection never requests permissions, opens login, or calls the network. */
-class DiagnosticsActivity : Activity() {
+class DiagnosticsActivity : ThemedActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var alive = true
     private lateinit var reportView: LinearLayout
@@ -54,6 +53,7 @@ class DiagnosticsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (themeRecreationPending) return
         refresh(false)
     }
 

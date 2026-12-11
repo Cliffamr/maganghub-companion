@@ -1,7 +1,6 @@
 package dev.kalane.maganghub
 
 import android.Manifest
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -37,7 +36,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-class AttendanceActivity : Activity() {
+class AttendanceActivity : ThemedActivity() {
     companion object {
         const val EXTRA_DATE = "date"
         const val ID_TITLE = 0x2301
@@ -217,6 +216,7 @@ class AttendanceActivity : Activity() {
         val filter = IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION)
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(providerChanges, filter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(providerChanges, filter)
+        if (themeRecreationPending) return
         refreshLocationState()
         if (!loading && snapshot == null) loadSnapshot()
     }
@@ -374,8 +374,8 @@ class AttendanceActivity : Activity() {
         }
         gatedViews += notice
         val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        heading.addView(NativeUi.icon(this, "location", Color.rgb(180, 75, 11), 22))
-        locationHeading = NativeUi.text(this, "", 16, Color.rgb(180, 75, 11), true).apply { setPadding(NativeUi.dp(this@AttendanceActivity, 10), 0, 0, 0) }
+        heading.addView(NativeUi.icon(this, "location", NativeUi.WARNING, 22))
+        locationHeading = NativeUi.text(this, "", 16, NativeUi.WARNING, true).apply { setPadding(NativeUi.dp(this@AttendanceActivity, 10), 0, 0, 0) }
         heading.addView(locationHeading)
         notice.addView(heading)
         locationView = NativeUi.text(this, "GPS diperlukan untuk kehadiran. Lokasi hanya dipakai untuk pengiriman laporan manual.", 14, NativeUi.INK).apply { setPadding(NativeUi.dp(this@AttendanceActivity, 32), NativeUi.dp(this@AttendanceActivity, 4), 0, 0) }

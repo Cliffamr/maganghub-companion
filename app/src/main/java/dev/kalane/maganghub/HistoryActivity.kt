@@ -1,10 +1,8 @@
 package dev.kalane.maganghub
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.os.Bundle
@@ -21,7 +19,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.Executors
 
-class HistoryActivity : Activity() {
+class HistoryActivity : ThemedActivity() {
     companion object {
         const val ID_TITLE = 0x2401
         const val ID_STATE = 0x2402
@@ -53,6 +51,7 @@ class HistoryActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (themeRecreationPending) return
         val credentials = SessionVault(this).credentials()
         if (credentials == null) {
             showLogin()
@@ -317,11 +316,11 @@ class HistoryActivity : Activity() {
             val label = date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale))
             contentDescription = "${date}, $label, ${status.label}${if (chosen) ", dipilih" else ""}${if (isToday) ", hari ini" else ""}. ${if (holiday) "Lihat keterangan hari libur." else "Buka detail laporan."}"
             addView(NativeUi.text(this@HistoryActivity, date.dayOfMonth.toString(), 14,
-                if (isToday) Color.WHITE else if (date > today && !holiday) NativeUi.MUTED else NativeUi.INK, true).apply {
+                if (isToday) NativeUi.ON_BLUE else if (date > today && !holiday) NativeUi.MUTED else NativeUi.INK, true).apply {
                 gravity = Gravity.CENTER
                 minimumHeight = dp(26)
                 minimumWidth = dp(26)
-                if (isToday) background = NativeUi.background(NativeUi.BLUE, 24, this@HistoryActivity)
+                if (isToday) background = NativeUi.background(NativeUi.BRAND, 24, this@HistoryActivity)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(-2, -2))
             addView(StatusMark(this@HistoryActivity, status), LinearLayout.LayoutParams(dp(14), dp(14)).apply { topMargin = dp(3) })

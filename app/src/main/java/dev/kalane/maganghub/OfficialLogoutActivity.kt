@@ -1,9 +1,7 @@
 package dev.kalane.maganghub
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.app.AlertDialog
-import android.graphics.Color
 import android.net.http.SslError
 import android.os.Bundle
 import android.os.Handler
@@ -23,7 +21,8 @@ import android.widget.TextView
 import java.io.ByteArrayInputStream
 
 /** Native account action. Only the optional official SSO termination crosses the authentication WebView boundary. */
-class OfficialLogoutActivity : Activity() {
+class OfficialLogoutActivity : ThemedActivity() {
+    override val allowThemeRecreation: Boolean get() = browser == null
     private class PendingLogout {
         @Volatile var result: OfficialLogoutResult? = null
         @Volatile var finished = false
@@ -47,7 +46,7 @@ class OfficialLogoutActivity : Activity() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 24, 24, 24)
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(NativeUi.SURFACE)
         }
         setContentView(root)
         label("Keluar akun resmi", 24f)
@@ -202,7 +201,7 @@ class OfficialLogoutActivity : Activity() {
         super.onDestroy()
     }
     private fun label(value: String, size: Float = 16f): TextView = TextView(this).apply {
-        text = value; textSize = size; setTextColor(Color.rgb(16, 24, 40)); setPadding(0, 12, 0, 12); root.addView(this)
+        text = value; textSize = size; setTextColor(NativeUi.INK); setPadding(0, 12, 0, 12); root.addView(this)
     }
     private fun button(value: String, action: () -> Unit) { root.addView(Button(this).apply { text = value; setOnClickListener { action() } }) }
 }

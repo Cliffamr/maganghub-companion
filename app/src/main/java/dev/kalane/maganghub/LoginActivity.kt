@@ -2,7 +2,6 @@ package dev.kalane.maganghub
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -30,7 +29,8 @@ internal object AuthTokenCodec {
     }
 }
 
-class LoginActivity : Activity() {
+class LoginActivity : ThemedActivity() {
+    override val allowThemeRecreation: Boolean get() = false // Do not restart an active hosted login.
     private lateinit var webView: WebView
     private var geoCallback: GeolocationPermissions.Callback? = null
     private var geoOrigin: String? = null

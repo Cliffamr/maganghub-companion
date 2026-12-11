@@ -1,11 +1,40 @@
 <resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="AppTheme" parent="AppThemeBase" />
+    <style name="DarkTheme" parent="DarkThemeBase" />
+    <style name="AppThemeBase" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#0759D8</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:textColorPrimary">#101828</item>
+        <item name="android:textColorSecondary">#596579</item>
+        <item name="android:textColorHint">#596579</item>
+        <item name="android:textColorLink">#0759D8</item>
+        <item name="android:colorControlNormal">#7B8799</item>
+        <item name="android:colorControlActivated">#0759D8</item>
+        <item name="android:colorControlHighlight">#260759D8</item>
+        <item name="android:colorButtonNormal">#FFFFFF</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">#E9EEF5</item>
         <item name="android:navigationBarColor">#E9EEF5</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">#E9EEF5</item>
+    </style>
+    <style name="DarkThemeBase" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#80B4FF</item>
+        <item name="android:colorBackground">#1B2535</item>
+        <item name="android:textColorPrimary">#F1F5FB</item>
+        <item name="android:textColorSecondary">#B4C0D2</item>
+        <item name="android:textColorHint">#B4C0D2</item>
+        <item name="android:textColorLink">#80B4FF</item>
+        <item name="android:colorControlNormal">#8292A8</item>
+        <item name="android:colorControlActivated">#80B4FF</item>
+        <item name="android:colorControlHighlight">#3380B4FF</item>
+        <item name="android:colorButtonNormal">#1B2535</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#111827</item>
+        <item name="android:navigationBarColor">#111827</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">#111827</item>
     </style>
 </resources>

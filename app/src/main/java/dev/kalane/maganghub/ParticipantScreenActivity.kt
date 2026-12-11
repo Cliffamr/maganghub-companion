@@ -1,6 +1,5 @@
 package dev.kalane.maganghub
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -9,7 +8,7 @@ import android.widget.ScrollView
 import java.util.concurrent.Executors
 
 /** Native feature screens share lifecycle/error handling, never credentials in intents or UI fixtures. */
-abstract class ParticipantScreenActivity : Activity() {
+abstract class ParticipantScreenActivity : ThemedActivity() {
     protected lateinit var body: LinearLayout
     private val executor = Executors.newSingleThreadExecutor()
     private var generation = 0
@@ -24,7 +23,7 @@ abstract class ParticipantScreenActivity : Activity() {
         scroll.addView(body)
         setContentView(scroll)
     }
-    override fun onResume() { super.onResume(); reload() }
+    override fun onResume() { super.onResume(); if (!themeRecreationPending) reload() }
     override fun onDestroy() { alive = false; generation++; executor.shutdownNow(); super.onDestroy() }
     protected fun dp(n: Int) = NativeUi.dp(this, n)
     protected fun heading() {
