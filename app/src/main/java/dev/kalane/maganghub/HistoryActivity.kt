@@ -232,7 +232,7 @@ class HistoryActivity : Activity() {
             val row = LinearLayout(this).apply { isBaselineAligned = false }
             for (column in 0..6) {
                 val cell = if ((firstWeek && column < offset) || date > end) {
-                    View(this).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+                    android.widget.Space(this).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
                 } else {
                     val day = date
                     date = date.plusDays(1)
