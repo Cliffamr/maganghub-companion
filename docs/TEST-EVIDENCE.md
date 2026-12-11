@@ -286,6 +286,14 @@ Run `48492684519`, source `31f7042`:
 - Public prerelease https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.5.3-test; exacttag1b05faa/prerelease/non-draft verified, all5assets downloaded through anonymous HTTPS and byte/checksummatched. Prior0.5.2 remains intact. APK7621615bytes; SHA256 `970f97d14e2b4a4f500a6ca28c3cb077c680ae6421b291a119a3f215d5481adc`.
 - v2signer `23fb15a72952e327c9f12fd68d47831ca01d09986f61494024ce3160f01b7491` differs from0.5.2; release warns local-template/data backup before uninstall/reinstall. Stable signing/backup/draft/diagnosis pack is not included. No production business mutation or live-account success claimed.
 
+## Priority0.6 signing — independent review, runtime pending
+
+- `395888c` introduces persistent PKCS12 release signing with fail-closed missing credentials, no debug fallback for release, public certificate pin and a two-phase emulator replacement test. Signing material stays outside source/artifacts; GitHub secret names were read back after provisioning (values never recorded).
+- Static RED: `scripts/test_stable_signing.py` initially failed two missing-signing contracts. After implementation all13Python source-safety tests passed; bash syntax and diff checks passed. These are not proof of an installed APK.
+- Independent read-only review `deleg_7584ab9a` passed `314005d..395888c`, no security/logic findings. Reviewed debug/release key agreement, non-debuggable release assertion, preferences/session/template decryption after `adb install -r`, runner key cleanup and artifact paths. Reviewer did not run a device or API.
+- Parent read full CI `48711321421` at exact `395888cc5a1fd026925abfad060ec1ea0be54e9c`: Kotlin/JVM/lint/APK assembly succeeded; emulator and replacement phases pending at this update. No0.6release or data-retention acceptance claimed.
+- Parent diagnostic-only check source contract observed RED then GREEN: the explicit read-only caller can disable auth-refresh POST; ordinary existing callers retain refresh behavior.14Python static tests pass on the current parent working tree. Feature integration/full exact-source gate still required.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
