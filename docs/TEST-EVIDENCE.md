@@ -251,6 +251,7 @@ Run `48492684519`, source `31f7042`:
 - Latest user reference supersedes earlier informal wording: exactly **Hadir**, **Tidak Hadir Dengan Keterangan**, **Tidak Hadir Tanpa Keterangan**, in that order. Scope is the form dropdown plus matching review/read-only attendance text; calendar legend/payment taxonomy not changed. User's screenshot does not authorize changing API values or existing server records.
 - RED `48688425393`, exact `f8f7797`: parent downloaded **2native tests/2expected failures/0errors/0skipped**, actual AttendanceLabelsInstrumentationTest. Dropdown shows `[Hadir, Izin, Tidak Hadir]` instead of reference; read-only ON_LEAVE still displays Izin. No real login/GPS/POST.
 - `c40a0b3` changes only those5 display strings and version0.5.2/code7. PRESENT/ON_LEAVE/ABSENT mapping, validation, submission endpoints/payload and persisted records remain unchanged. Python10passed/diffclean; focused actual-popup/codes/read-only tests and full exact-source gate dispatched, pending. Prior uncommitted test expecting `Izin tanpa keterangan` removed to follow the latest reference.
+- Independent read-only review `deleg_9d0d474b` passed: exact three reference labels in dropdown/review/read-only, unchanged API mapping/editor locks/calendar/payment; no security or logic finding in that scoped diff. Runtime acceptance still requires the separate exact-source CI results.
 
 ## Pending device/provider evidence
 
