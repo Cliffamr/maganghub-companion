@@ -260,6 +260,13 @@ Run `48492684519`, source `31f7042`:
 - APK manifest decoded: versionName0.5.2/versionCode7/package dev.kalane.maganghub; DEX contains both new labels and original PRESENT/ON_LEAVE/ABSENT values. APK7621615bytes, SHA256 `a3f4460444ef8b7396681a064984cf60a7a44f16428816aa24686051b7aca600`.
 - Public prerelease https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.5.2-test exacttagc40a0b3/non-draft verified. All5assets downloaded anonymously and byte/checksummatched, including actual dropdownPNG. 0.5.1 remains available. v2signer `88327b83f5d6c64fe9c3f0a795e0d10f91999f33029a7b0cfe87634a307f7d49` differs from0.5.1; release warns backup local templates/data before uninstall/reinstall. No live-account/API-success claim.
 
+## Explicit leave confirmation —0.5.3 candidate
+
+- Latest request prioritizes explicit consent before either leave option can be sent. Existing generic review dialog is replaced for ON_LEAVE/ABSENT with `Kirim izin ini?`, date/exact attendance label, `Batal` and `Ya, kirim izin`. Choosing a status, cancelling, Back or recreation must never dispatch. PRESENT retains its normal review; all server payload/validation/GPS gates remain unchanged.
+- Actual RED `48702690960`, exact `01ccd12`: parent downloaded **3native tests/3expected failures/0errors/0skipped**, missing the specific confirmation. No credentials were installed; even the future positive test reaches only the repository's no-session exit, not a live request.
+- `2e674e0` tracks a single reviewDialog, prevents stacked first-tap dialogs, dismisses on destroy, and requires explicit positive action. Outside tapping does not confirm. Version0.5.3/code8; Python10passed/diffclean. Focused actual consent/cancel/Back/recreation/positive-without-credentials tests and full gate dispatched; pending.
+- Signing/backup/draft/diagnosis priority pack was only inspected before this user correction; not implemented or silently included in0.5.3.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
