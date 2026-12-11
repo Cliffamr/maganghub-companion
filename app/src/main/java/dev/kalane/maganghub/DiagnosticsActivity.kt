@@ -1,0 +1,173 @@
+package dev.kalane.maganghub
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.widget.Button
+import android.widget.ScrollView
+import android.widget.TextView
+import java.util.concurrent.Executors
+
+/** Local inspection never requests permissions, opens login, or calls the network. */
+class DiagnosticsActivity : Activity() {
+    private val executor = Executors.newSingleThreadExecutor()
+    @Volatile private var alive = true
+    private lateinit var reportView: TextView
+    private lateinit var notice: TextView
+    private lateinit var refreshButton: Button
+    private lateinit var checkButton: Button
+    private var report = DiagnosticsReport.format(emptyMap())
+    private var loading = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        title = "Pusat diagnostik"
+        val content = NativeUi.column(this).apply {
+            val p = NativeUi.dp(this@DiagnosticsActivity, 20)
+            setPadding(p, p, p, p)
+        }
+        content.addView(NativeUi.button(this, "Kembali", false) { finish() }.apply { tag = "diagnostics-back" })
+        content.addView(NativeUi.text(this, "Pusat diagnostik", 24, NativeUi.INK, true))
+        notice = NativeUi.text(this, "Pemeriksaan lokal saja. Tidak ada login atau izin yang diminta otomatis.", 14, NativeUi.MUTED)
+        content.addView(notice)
+        refreshButton = NativeUi.button(this, "Segarkan lokal", false) { refresh(false) }.apply { tag = "diagnostics-refresh" }
+        checkButton = NativeUi.button(this, "Periksa status (GET saja)") { refresh(true) }.apply { tag = "diagnostics-check" }
+        content.addView(refreshButton)
+        content.addView(checkButton)
+        content.addView(NativeUi.button(this, "Salin diagnostik", false) { copyReport() }.apply { tag = "diagnostics-copy" })
+        reportView = NativeUi.text(this, report, 15).apply { tag = "diagnostics-report" }
+        content.addView(NativeUi.space(this, 16))
+        content.addView(NativeUi.card(this).apply { addView(reportView) })
+        setContentView(ScrollView(this).apply { setBackgroundColor(NativeUi.PAGE); addView(content) })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh(false)
+    }
+
+    private fun refresh(remote: Boolean) {
+        if (loading) return
+        loading = true
+        refreshButton.isEnabled = false
+        checkButton.isEnabled = false
+        notice.text = if (remote) "Memeriksa status melalui GET; tanpa pengiriman laporan atau refresh token…" else "Membaca status lokal…"
+        executor.execute {
+            var verified = false
+            var expectedGeneration: Long? = null
+            var resultNotice = "Status lokal diperbarui. Tidak ada permintaan API."
+            val values = try {
+                if (remote) {
+                    val state = AppState(applicationContext)
+                    val session = synchronized(SessionVault.SESSION_LOCK) {
+                        state.sessionVersion to SessionVault(applicationContext).hasSession()
+                    }
+                    expectedGeneration = session.first
+                    if (session.second && state.sessionVersion == session.first) {
+                        // Parent adds this GET-only option; default check() may POST /auth/refresh.
+                        verified = OfficialApi(applicationContext).check(refreshSession = false)
+                        resultNotice = if (verified) "Pemeriksaan status selesai; ini bukan verifikasi seluruh profil akun." else "Status belum dapat diverifikasi. Periksa sesi, jaringan, dan hak akun; profil terakhir bisa gagal terpisah."
+                    } else {
+                        resultNotice = "Sesi tidak tersedia atau berubah. Login resmi tidak dibuka otomatis."
+                    }
+                }
+                collect(expectedGeneration, verified)
+            } catch (_: Exception) {
+                resultNotice = "Status belum dapat dibaca. Tidak ada data akun ditampilkan."
+                emptyMap<String, Any?>()
+            }
+            val text = DiagnosticsReport.format(values)
+            if (alive) runOnUiThread {
+                if (!alive || isFinishing) return@runOnUiThread
+                report = text
+                reportView.text = text
+                notice.text = resultNotice
+                loading = false
+                refreshButton.isEnabled = true
+                checkButton.isEnabled = true
+            }
+        }
+    }
+
+    private fun collect(expectedGeneration: Long?, verified: Boolean): Map<String, Any?> {
+        val app = applicationContext
+        val values = mutableMapOf<String, Any?>()
+        synchronized(SessionVault.SESSION_LOCK) {
+            val state = AppState(app)
+            val generation = state.sessionVersion
+            val present = SessionVault(app).hasSession()
+            val clock = state.serverClock()
+            values["sessionPresent"] = present
+            values["verified"] = verified && present && generation == expectedGeneration
+            values["lastHttpStatus"] = state.lastHttpStatus
+            values["checkedAt"] = state.lastCheckedAt
+            values["clockAvailable"] = clock != null
+            values["serverNow"] = clock?.optLong("epoch_ms")
+            values["zone"] = clock?.optString("timezone")
+        }
+        fun <T> inspect(key: String, read: () -> T) { values[key] = try { read() } catch (_: Exception) { null } }
+        inspect("appVersion") { packageManager.getPackageInfo(packageName, 0).versionName }
+        inspect("versionCode") {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+        }
+        fun granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        inspect("fine") { granted(Manifest.permission.ACCESS_FINE_LOCATION) }
+        inspect("coarse") { granted(Manifest.permission.ACCESS_COARSE_LOCATION) }
+        inspect("background") { if (Build.VERSION.SDK_INT >= 29) granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION) }
+        inspect("gps") { getSystemService(LocationManager::class.java).isProviderEnabled(LocationManager.GPS_PROVIDER) }
+        inspect("notificationPermission") { Build.VERSION.SDK_INT < 33 || granted(Manifest.permission.POST_NOTIFICATIONS) }
+        inspect("notifications") { getSystemService(NotificationManager::class.java).areNotificationsEnabled() }
+        mapOf("reminderChannel" to "attendance_reminder", "alarmChannel" to "attendance_alarm",
+            "connectionChannel" to "connection_status", "resultChannel" to "scheduled_report_results", "reviewChannel" to "review_updates").forEach { (key, id) ->
+            inspect(key) {
+                val channel = getSystemService(NotificationManager::class.java).getNotificationChannel(id)
+                when { channel == null -> "missing"; channel.importance == NotificationManager.IMPORTANCE_NONE -> "blocked"; else -> "enabled" }
+            }
+        }
+        inspect("exactAlarm") { Build.VERSION.SDK_INT < 31 || getSystemService(AlarmManager::class.java).canScheduleExactAlarms() }
+        inspect("batteryExempt") { getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName) }
+        try {
+            val manager = getSystemService(ConnectivityManager::class.java)
+            val network = manager.activeNetwork
+            val caps = network?.let { manager.getNetworkCapabilities(it) }
+            values["internet"] = if (network == null) false else caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            values["validated"] = if (network == null) false else caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            values["networkTransport"] = when {
+                network == null -> "none"
+                caps == null -> null
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "vpn"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+                else -> "other"
+            }
+        } catch (_: Exception) { /* Unknown, not success. No SSID, address or coordinates collected. */ }
+        return values
+    }
+
+    private fun copyReport() {
+        try {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Diagnostik MagangHub", report))
+            notice.text = "Diagnostik tersalin. Token, identitas akun, lokasi, dan isi laporan tidak disertakan."
+        } catch (_: Exception) {
+            notice.text = "Diagnostik tidak dapat disalin."
+        }
+    }
+
+    override fun onDestroy() {
+        alive = false
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+}

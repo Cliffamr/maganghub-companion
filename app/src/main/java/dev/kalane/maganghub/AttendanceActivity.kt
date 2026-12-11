@@ -100,6 +100,97 @@ class AttendanceActivity : Activity() {
     private var requestGeneration = 0
     private val gatedViews = mutableListOf<View>()
     private val fieldGroups = mutableMapOf<Int, List<View>>()
+    private val draftStore by lazy { AttendanceDraftStore(applicationContext) }
+    private data class DraftBinding(val owner: String, val date: String, val session: Long, val credentials: SessionVault.Credentials?)
+    private var draftBinding: DraftBinding? = null
+    private var draftDialog: AlertDialog? = null
+    private var suppressDraft = false
+    private var draftDirty = false
+    private var draftRevision = 0L
+    private var draftPending: Runnable? = null
+    private var draftOffered = false
+    private var lastDraftStatus = "PRESENT"
+    private var restoredOwner: String? = null
+    private var restoredDate: String? = null
+    private var restoredSession = -1L
+    private fun ownerBoundary(owner: String): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(owner.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    private fun eligibleDraft(): Boolean = snapshot?.let {
+        it.editable && !it.surveyBlocked && !loading && !submitting && !uncertainSubmission && it.log == null && it.attendance == null
+    } == true
+
+    private fun draftSessionMatches(binding: DraftBinding): Boolean = synchronized(SessionVault.SESSION_LOCK) {
+        AppState(this).sessionVersion == binding.session && SessionVault(this).credentials() == binding.credentials
+    }
+
+    private fun draftChanged() {
+        if (suppressDraft || !eligibleDraft() || draftDialog?.isShowing == true) return
+        val binding = draftBinding ?: return
+        draftDirty = true
+        draftRevision = try { draftStore.revision(binding.owner, binding.date) } catch (_: Exception) { draftError(); return }
+        draftPending?.let { main.removeCallbacks(it) }
+        draftPending = Runnable { flushDraft() }.also { main.postDelayed(it, 600) }
+    }
+
+    private fun draftError() {
+        if (!alive) return
+        errorView.text = "Draft lokal tidak dapat dibuka/disimpan. Data terenkripsi tidak dihapus; salin isian sebelum menutup."
+        errorView.visibility = View.VISIBLE
+    }
+
+    private fun flushDraft() {
+        draftPending?.let { main.removeCallbacks(it) }
+        draftPending = null
+        val binding = draftBinding ?: return
+        if (!draftDirty || !eligibleDraft()) return
+        val text = input().copy(confirmed = false, latitude = null, longitude = null, locationElapsedMs = null)
+        val revision = draftRevision
+        draftDirty = false
+        AttendanceDraftStore.IO.execute {
+            try {
+                synchronized(SessionVault.SESSION_LOCK) {
+                    if (draftSessionMatches(binding)) draftStore.save(binding.owner, binding.date, text, revision)
+                }
+            } catch (_: Exception) { main.post { draftError() } }
+        }
+    }
+
+    private fun offerDraft() {
+        val binding = draftBinding ?: return
+        if (!eligibleDraft() || restored || draftOffered) return
+        draftOffered = true
+        AttendanceDraftStore.IO.execute {
+            try {
+                val saved = synchronized(SessionVault.SESSION_LOCK) {
+                    if (draftSessionMatches(binding)) draftStore.load(binding.owner, binding.date) else null
+                } ?: return@execute
+                main.post {
+                    if (!alive || draftBinding != binding || !eligibleDraft() || draftDirty) return@post
+                    draftDialog = AlertDialog.Builder(this)
+                        .setTitle("Pulihkan draft lokal?")
+                        .setMessage("Draft terenkripsi untuk tanggal ${binding.date} tersedia. Pulihkan hanya isian teks; lokasi dan persetujuan harus diberikan kembali.")
+                        .setNegativeButton("Abaikan") { _, _ -> }
+                        .setPositiveButton("Pulihkan") { _, _ ->
+                            // Credential checks stay on IO; the generation read here is nonblocking.
+                            if (draftBinding == binding && eligibleDraft() && AppState(this).sessionVersion == binding.session) {
+                                suppressDraft = true
+                                suppressStatus = true
+                                status.setSelection(statusIndex(saved.status))
+                                activityText.setText(saved.activity); lessonText.setText(saved.lesson)
+                                obstaclesText.setText(saved.obstacles); leaveReasonText.setText(saved.leaveReason)
+                                confirmation.isChecked = false
+                                cancelLocation(); clearLocationFix()
+                                lastDraftStatus = saved.status
+                                suppressStatus = false
+                                suppressDraft = false
+                                updateFieldVisibility(); refreshLocationState()
+                            }
+                        }.create().also { it.setOnDismissListener { draftDialog = null }; it.show() }
+                }
+            } catch (_: Exception) { main.post { draftError() } }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -125,6 +216,7 @@ class AttendanceActivity : Activity() {
     }
 
     override fun onPause() {
+        flushDraft()
         if (!::locationManager.isInitialized) { super.onPause(); return }
         unregisterReceiver(providerChanges)
         cancelLocation()
@@ -134,6 +226,9 @@ class AttendanceActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("attendance.loaded", restored || ((snapshot?.profile?.length() ?: 0) > 0 && !loading))
+        outState.putString("attendance.owner", snapshot?.profile?.optString("id")?.let { ownerBoundary(it) } ?: restoredOwner)
+        outState.putString("attendance.date", snapshot?.date ?: restoredDate)
+        outState.putLong("attendance.session", snapshot?.sessionVersion ?: restoredSession)
         outState.putString("attendance.status", status.selectedItemPosition.toString())
         outState.putString("attendance.activity", activityText.text.toString())
         outState.putString("attendance.lesson", lessonText.text.toString())
@@ -146,6 +241,8 @@ class AttendanceActivity : Activity() {
 
     override fun onDestroy() {
         alive = false
+        draftPending?.let { main.removeCallbacks(it) }
+        draftDialog?.dismiss()
         reviewDialog?.dismiss()
         reviewDialog = null
         cancelLocation()
@@ -299,7 +396,7 @@ class AttendanceActivity : Activity() {
             background = NativeUi.background(NativeUi.SURFACE, 12, this@AttendanceActivity, NativeUi.BORDER)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = updateSubmitState()
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { updateSubmitState(); draftChanged() }
                 override fun afterTextChanged(s: Editable?) = Unit
             })
         }
@@ -336,10 +433,14 @@ class AttendanceActivity : Activity() {
         val requestedDate = intent.getStringExtra(EXTRA_DATE)
         executor.execute {
             try {
+                val credentials = SessionVault(this).credentials()
                 val result = AttendanceRepository(this).load(requestedDate)
+                val verified = synchronized(SessionVault.SESSION_LOCK) {
+                    credentials != null && SessionVault(this).credentials() == credentials && AppState(this).sessionVersion == result.sessionVersion
+                }
                 if (!alive) return@execute
                 runOnUiThread {
-                    if (alive && generation == requestGeneration) applySnapshot(result)
+                    if (alive && generation == requestGeneration) applySnapshot(result, credentials, verified)
                 }
             } catch (_: Exception) {
                 if (!alive) return@execute
@@ -355,8 +456,19 @@ class AttendanceActivity : Activity() {
         }
     }
 
-    private fun applySnapshot(result: AttendanceSnapshot) {
+    private fun applySnapshot(result: AttendanceSnapshot, credentials: SessionVault.Credentials? = null, verifiedDraft: Boolean = false) {
         if (!alive) return
+        suppressDraft = true
+        val previousBinding = draftBinding
+        draftBinding = null
+        draftDirty = false
+        draftDialog?.dismiss()
+        if (previousBinding?.owner != result.profile.optString("id") || previousBinding?.date != result.date) draftOffered = false
+        if (restoredOwner != null && (restoredOwner != ownerBoundary(result.profile.optString("id")) || restoredDate != result.date || restoredSession != result.sessionVersion)) {
+            restored = false
+            confirmation.isChecked = false
+            cancelLocation(); clearLocationFix()
+        }
         loading = false
         snapshot = result
         if (result.profile.length() == 0 && result.attendance == null && result.log == null) {
@@ -413,6 +525,13 @@ class AttendanceActivity : Activity() {
         locationButton.alpha = if (locationButton.isEnabled) 1f else 0.5f
         updateFieldVisibility()
         refreshLocationState()
+        suppressDraft = false
+        val owner = result.profile.optString("id").trim()
+        lastDraftStatus = statusCode()
+        if (verifiedDraft && owner.isNotEmpty() && eligibleDraft()) {
+            draftBinding = DraftBinding(owner, result.date, result.sessionVersion, credentials)
+            offerDraft()
+        }
     }
 
     private fun showDetail(value: AttendanceSnapshot) {
@@ -492,6 +611,9 @@ class AttendanceActivity : Activity() {
         if (snapshot == null) return
         updateFieldVisibility()
         updateSubmitState()
+        val changed = lastDraftStatus != statusCode()
+        lastDraftStatus = statusCode()
+        if (changed) draftChanged()
     }
 
     private fun updateFieldVisibility() {
@@ -517,7 +639,7 @@ class AttendanceActivity : Activity() {
     internal fun renderSnapshot(fixture: AttendanceSnapshot) {
         if (!alive) return
         requestGeneration++
-        applySnapshot(fixture)
+        applySnapshot(fixture, verifiedDraft = true)
     }
 
     private fun updateSubmitState() {
@@ -610,6 +732,7 @@ class AttendanceActivity : Activity() {
             errorView.visibility = View.VISIBLE
             return
         }
+        flushDraft()
         submitting = true
         refreshLocationState()
         submitButton.isEnabled = false
@@ -622,6 +745,12 @@ class AttendanceActivity : Activity() {
             } catch (_: Exception) {
                 SubmitResult(false, true, "Hasil pengiriman belum pasti. Periksa riwayat sebelum mencoba lagi.")
             }
+            if (result.confirmed) {
+                val owner = current.profile.optString("id").trim()
+                if (owner.isNotEmpty()) AttendanceDraftStore.IO.execute {
+                    try { draftStore.remove(owner, current.date) } catch (_: Exception) { main.post { draftError() } }
+                }
+            }
             if (!alive) return@execute
             runOnUiThread { finishSubmit(result) }
         }
@@ -632,6 +761,9 @@ class AttendanceActivity : Activity() {
         submitButton.text = "Simpan dan Kirim"
         when {
             result.confirmed -> {
+                draftPending?.let { main.removeCallbacks(it) }
+                draftDirty = false
+                draftBinding = null
                 cancelLocation()
                 clearLocationFix()
                 snapshot = snapshot?.copy(editable = false)
@@ -856,6 +988,9 @@ class AttendanceActivity : Activity() {
         if (state == null) return
         uncertainSubmission = state.getBoolean("attendance.uncertain", false)
         restored = state.getBoolean("attendance.loaded", false)
+        restoredOwner = state.getString("attendance.owner")
+        restoredDate = state.getString("attendance.date")
+        restoredSession = state.getLong("attendance.session", -1L)
         if (!restored) return
         activityText.setText(state.getString("attendance.activity", ""))
         lessonText.setText(state.getString("attendance.lesson", ""))

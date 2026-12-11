@@ -1,0 +1,40 @@
+package dev.kalane.maganghub
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class DiagnosticsReportTest {
+    private fun format(values: Map<String, Any?>): String {
+        val type = try { Class.forName("dev.kalane.maganghub.DiagnosticsReport") }
+        catch (_: ClassNotFoundException) { fail("DiagnosticsReport formatter belum tersedia"); throw AssertionError() }
+        return type.getMethod("format", Map::class.java).invoke(type.getField("INSTANCE").get(null), values) as String
+    }
+
+    @Test fun laporanHanyaMemuatStatusAmanDanTidakMengarangVerifikasi() {
+        val secret = "eyJ-secret-password-profile-001-laporan-123-koordinat"
+        val text = format(mapOf("appVersion" to "0.5.3", "versionCode" to 8,
+            "sessionPresent" to true, "lastHttpStatus" to 403,
+            "lastMessage" to secret, "token" to secret, "profileId" to secret,
+            "report" to secret, "latitude" to secret, "zone" to secret,
+            "networkTransport" to secret))
+        assertTrue(text, text.contains("Versi aplikasi: 0.5.3 (8)"))
+        assertTrue(text, text.contains("Sesi lokal: Ada"))
+        assertTrue(text, text.contains("Verifikasi sesi: Belum diverifikasi"))
+        assertTrue(text, text.contains("HTTP terakhir: 403 — Akses ditolak; periksa sesi atau hak akun"))
+        assertTrue(text, text.contains("Usia sinkronisasi status: Belum diketahui"))
+        assertFalse(text, text.contains(secret))
+        listOf("Jam penempatan", "Zona penempatan", "Jaringan internet", "Jaringan tervalidasi", "Transport jaringan",
+            "Lokasi presisi", "Lokasi perkiraan", "Lokasi latar", "Provider GPS", "Izin notifikasi", "Notifikasi aplikasi",
+            "Kanal pengingat", "Kanal alarm", "Kanal koneksi", "Kanal hasil laporan", "Kanal tinjauan", "Alarm tepat", "Optimasi baterai")
+            .forEach { assertTrue("Label hilang: $it", text.contains("$it:")) }
+    }
+
+    @Test fun waktuTidakTersediaAtauMasaDepanTidakDianggapSinkron() {
+        assertTrue(format(mapOf("checkedAt" to 100L)).contains("Usia sinkronisasi status: Belum diketahui"))
+        assertTrue(format(mapOf("checkedAt" to 200L, "serverNow" to 100L)).contains("Usia sinkronisasi status: Belum diketahui"))
+        val text = format(mapOf("checkedAt" to 1000L, "serverNow" to 121000L, "zone" to "Asia/Jakarta", "clockAvailable" to true))
+        assertTrue(text, text.contains("Usia sinkronisasi status: 2 menit"))
+        assertTrue(text, text.contains("Zona penempatan: Asia/Jakarta"))
+        assertFalse(format(mapOf("lastHttpStatus" to 200, "sessionPresent" to true)).contains("Verifikasi sesi: Terverifikasi"))
+    }
+}
