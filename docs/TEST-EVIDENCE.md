@@ -273,6 +273,12 @@ Run `48492684519`, source `31f7042`:
 - First focused GREEN attempt `48703655589`, exact `2e674e0`: parent downloaded **5native tests/1failure/0errors/0skipped**. Cancellation/Back/recreation and both label tests pass; positive-button test checks submitting in the same callback as performClick, before AlertDialog's queued listener executes.
 - `1b05faa` changes only this test: hold the executor with a bounded latch, click the positive button, drain the actual main-thread button event, then assert submitting and disabled send before releasing the repository. No credentials are present; no API dispatch possible. Assertions and production flow retained. Final focused/full exact-source gates dispatched; pending.
 
+## Leave consent focused GREEN
+
+- Parent downloaded `48704451894`, exact `1b05faa`: **5native tests/0failures/0errors/0skipped**, actual LeaveConfirmationInstrumentationTest and AttendanceLabelsInstrumentationTest. Cancel/Back/recreation/status selection never enter submitting, repeat first tap does not stack dialogs, explicit positive enters dispatch with queued executor held; missing credentials prevent all external provider calls. API label mapping and read-only state remain verified.
+- Actual screenshot `native-leave-confirmation.png` inspected: title, date, exact attendance label and BATAL/YA,KIRIMIZIN readable/unclipped; no system ANR overlay. Fixture only, not real account or successful API write.
+- Final full gate `48704458835` still pending. No0.5.3release yet. Earlier full candidate `48703659344` is not final acceptance.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
