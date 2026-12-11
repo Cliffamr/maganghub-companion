@@ -64,7 +64,7 @@ class DiagnosticsActivityInstrumentationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         SessionVault(context).clear()
         val state = AppState(context)
-        state.sessionVersion = 101L
+        val generation = state.sessionVersion
         state.lastHttpStatus = 201
         state.lastMessage = "synthetic-no-api"
         ActivityScenario.launch(DiagnosticsActivity::class.java).use { scenario ->
@@ -75,7 +75,7 @@ class DiagnosticsActivityInstrumentationTest {
                 val collected = java.util.concurrent.CountDownLatch(1)
                 executor.execute { collected.countDown() }
                 assertTrue("IO complete while main callback blocked", collected.await(5, java.util.concurrent.TimeUnit.SECONDS))
-                synchronized(SessionVault.SESSION_LOCK) { state.sessionVersion = 102L; state.lastHttpStatus = 403 }
+                synchronized(SessionVault.SESSION_LOCK) { state.sessionVersion = generation + 1; state.lastHttpStatus = 403 }
             }
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             scenario.onActivity { activity ->
@@ -90,7 +90,7 @@ class DiagnosticsActivityInstrumentationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         SessionVault(context).clear()
         val state = AppState(context)
-        state.sessionVersion = 201L
+        val generation = state.sessionVersion
         state.lastMessage = "synthetic-no-api"
         ActivityScenario.launch(DiagnosticsActivity::class.java).use { scenario ->
             waitLoaded(scenario)
@@ -98,7 +98,7 @@ class DiagnosticsActivityInstrumentationTest {
                 val text = DiagnosticsReport.format(mapOf("sessionPresent" to true, "verified" to true))
                 DiagnosticsActivity::class.java.getDeclaredField("report").apply { isAccessible = true }.set(activity, text)
                 activity.window.decorView.findViewWithTag<TextView>("diagnostics-report").text = text
-                synchronized(SessionVault.SESSION_LOCK) { state.sessionVersion = 202L }
+                synchronized(SessionVault.SESSION_LOCK) { state.sessionVersion = generation + 1 }
                 activity.window.decorView.findViewWithTag<View>("diagnostics-copy").performClick()
                 val copied = activity.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
                 assertTrue("Stale verification must not reach clipboard", copied.contains("Verifikasi sesi: Belum diverifikasi"))
