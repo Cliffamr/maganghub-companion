@@ -42,7 +42,7 @@ class TemplateBackupInstrumentationTest {
         check(state.recordServerClock(JSONObject().put("data", JSONObject().put("datetime", "2026-12-10T15:00:00+00:00").put("timezone", "Asia/Jakarta")).toString(), elapsed, elapsed))
         store().arm(ScheduledReport("22222222-2222-4222-8222-222222222222", "2026-12-10", "33333333-3333-4333-8333-333333333333", 7L, template.id, template.activity, template.lesson, template.obstacles, "ARMED", ""))
         val plan = store().scheduled()
-        val unrelated = listOf("maganghub_session", APP_STATE_PREFERENCES).associateWith { context.getSharedPreferences(it, Context.MODE_PRIVATE).all.toMap() }
+        val unrelated = listOf("maganghub_session_vault", APP_STATE_PREFERENCES).associateWith { context.getSharedPreferences(it, Context.MODE_PRIVATE).all.toMap() }
         merge(listOf(template.copy(name = "Imported synthetic")))
         assertEquals(plan, store().scheduled())
         assertEquals(2, store().templates().size)
