@@ -61,14 +61,17 @@ class UiLayoutEvidenceInstrumentationTest {
                 settle(); capture("ui-history-$suffix")
                 scenario.onActivity { a ->
                     assertVisibleTextBounds(a.window.decorView)
+                    var dates = 0
                     fun inspect(view: View) {
                         if (view.isClickable && view.contentDescription?.toString()?.matches(Regex("2026-12-\\d{2}, (Senin|Selasa|Rabu|Kamis|Jumat|Sabtu|Minggu),.*")) == true) {
+                            dates++
                             assertTrue("Calendar target width must remain44dp", view.width >= NativeUi.dp(a, 44))
                             assertTrue("Calendar target height must remain44dp", view.height >= NativeUi.dp(a, 44))
                         }
                         if (view is ViewGroup) for (i in 0 until view.childCount) inspect(view.getChildAt(i))
                     }
                     inspect(a.window.decorView)
+                    assertEquals("Every calendar date must be measured", 31, dates)
                 }
             }
             ActivityScenario.launch(AttendanceActivity::class.java).use { scenario ->
@@ -93,7 +96,14 @@ class UiLayoutEvidenceInstrumentationTest {
                         a.getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
                         field.post { field.requestRectangleOnScreen(Rect(0, 0, field.width, field.height), true) }
                     }
-                    settle(); Thread.sleep(700); settle(); capture("ui-attendance-ime-$suffix")
+                    val deadline = android.os.SystemClock.elapsedRealtime() + 5000
+                    var keyboard = false
+                    while (!keyboard && android.os.SystemClock.elapsedRealtime() < deadline) {
+                        settle()
+                        scenario.onActivity { a -> keyboard = a.window.decorView.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true }
+                        if (!keyboard) Thread.sleep(50)
+                    }
+                    capture("ui-attendance-ime-$suffix")
                     scenario.onActivity { a ->
                         val field = a.findViewById<EditText>(AttendanceActivity.ID_OBSTACLES)
                         assertTrue("Actual software keyboard must be visible", field.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true)

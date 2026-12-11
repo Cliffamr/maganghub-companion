@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 set -eu
 mkdir -p artifacts/ui-matrix
+original_ime=$(timeout 10s adb shell settings get secure show_ime_with_hard_keyboard | tr -d '\r')
 restore() {
+    if [ "$original_ime" = null ]; then
+        timeout 10s adb shell settings delete secure show_ime_with_hard_keyboard || true
+    else
+        timeout 10s adb shell settings put secure show_ime_with_hard_keyboard "$original_ime" || true
+    fi
     timeout 10s adb shell settings put system font_scale 1.0 || true
     timeout 10s adb shell wm size reset || true
     timeout 10s adb shell wm density reset || true
@@ -11,6 +17,7 @@ restore() {
 trap restore EXIT
 # Actual display changes occur outside instrumentation; no test fakes a screen-width assertion.
 timeout 10s adb shell wm density 320
+timeout 10s adb shell settings put secure show_ime_with_hard_keyboard 1
 for item in 320:1.0 360:1.0 411:1.0 320:2.0 600:1.0; do
     width=${item%:*}
     scale=${item#*:}

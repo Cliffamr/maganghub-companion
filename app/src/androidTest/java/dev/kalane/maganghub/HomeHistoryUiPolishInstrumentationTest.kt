@@ -52,7 +52,7 @@ class HomeHistoryUiPolishInstrumentationTest {
                         for (cell in cells) {
                             val minimum = NativeUi.dp(activity, 44)
                             assertTrue("${cell.contentDescription}: target width ${cell.width} < $minimum at font $scale", cell.width >= minimum)
-                            assertTrue("Calendar targets need 44dp height", cell.height >= minimum)
+                            assertTrue("${cell.contentDescription}: target height ${cell.height}/${cell.measuredHeight} < $minimum at font $scale", cell.height >= minimum)
                             assertTrue("Calendar is keyboard reachable", cell.isFocusable)
                             assertEquals(Button::class.java.name, cell.createAccessibilityNodeInfo().className.toString())
                             val label = views(cell).filterIsInstance<TextView>().single()
@@ -124,6 +124,11 @@ class HomeHistoryUiPolishInstrumentationTest {
         val root = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
         val width = NativeUi.dp(activity, 320)
         val height = NativeUi.dp(activity, 900)
+        fun force(view: View) {
+            view.forceLayout()
+            if (view is ViewGroup) for (index in 0 until view.childCount) force(view.getChildAt(index))
+        }
+        force(root)
         root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, width, height)
     }
