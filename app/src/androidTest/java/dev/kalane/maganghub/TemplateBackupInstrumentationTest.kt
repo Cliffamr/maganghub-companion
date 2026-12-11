@@ -76,11 +76,11 @@ class TemplateBackupInstrumentationTest {
             } }
             preview()
             assertEquals(before, context.getSharedPreferences("maganghub_auto_submit", Context.MODE_PRIVATE).all)
-            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Batal")), 3000).click()
+            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Batal", java.util.regex.Pattern.CASE_INSENSITIVE))), 3000).click()
             instrumentation.waitForIdleSync()
             assertEquals(before, context.getSharedPreferences("maganghub_auto_submit", Context.MODE_PRIVATE).all)
             preview()
-            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Impor template")), 3000).click()
+            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Impor template", java.util.regex.Pattern.CASE_INSENSITIVE))), 3000).click()
             val deadline = SystemClock.elapsedRealtime() + 3000
             while (store().templates().size != 2 && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
             assertEquals(2, store().templates().size)
@@ -109,10 +109,10 @@ class TemplateBackupInstrumentationTest {
                     assertNotNull("Native export button missing", button); button!!.performClick()
                 }
                 assertEquals(0, creates)
-                device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Batal")), 3000).click()
+                device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Batal", java.util.regex.Pattern.CASE_INSENSITIVE))), 3000).click()
                 assertEquals(0, creates)
                 scenario.onActivity { activity -> (find(activity.window.decorView, "template_backup_export") as Button).performClick() }
-                device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Pilih berkas")), 3000).click()
+                device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Pilih berkas", java.util.regex.Pattern.CASE_INSENSITIVE))), 3000).click()
                 instrumentation.waitForIdleSync()
                 assertEquals(1, creates)
                 assertEquals(listOf(template), store().templates())
@@ -138,7 +138,7 @@ class TemplateBackupInstrumentationTest {
         try {
             ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
                 scenario.onActivity { activity -> (find(activity.window.decorView, "template_backup_export") as Button).performClick() }
-                device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Pilih berkas")), 3000).click()
+                device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Pilih berkas", java.util.regex.Pattern.CASE_INSENSITIVE))), 3000).click()
                 val exported = device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("Template diekspor sebagai JSON")), 5000)
                 assertTrue("Export must complete", exported)
                 val bytes = resolver.openInputStream(uri)!!.use { it.readBytes() }
@@ -147,7 +147,7 @@ class TemplateBackupInstrumentationTest {
                 scenario.onActivity { activity -> (find(activity.window.decorView, "template_backup_import") as Button).performClick() }
                 assertTrue(device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.text("Pratinjau impor template")), 5000))
                 assertEquals(before, context.getSharedPreferences("maganghub_auto_submit", Context.MODE_PRIVATE).all)
-                device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Impor template")), 3000).click()
+                device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Impor template", java.util.regex.Pattern.CASE_INSENSITIVE))), 3000).click()
                 val deadline = SystemClock.elapsedRealtime() + 3000
                 while (store().templates().size != 2 && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
                 assertEquals(2, store().templates().size)
