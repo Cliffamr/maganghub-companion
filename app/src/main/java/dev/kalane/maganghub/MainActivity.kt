@@ -107,7 +107,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
 
     override fun onResume() {
         super.onResume()
-        if (!::state.isInitialized) return
+        if (themeRecreationPending || !::state.isInitialized) return
         getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(this)
         handler.post(tick)
         synchronizeAccountSession()
@@ -492,7 +492,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             AlertDialog.Builder(this).setTitle("Tema aplikasi")
                 .setSingleChoiceItems(themeLabels, themeIndex) { dialog, choice ->
                     dialog.dismiss()
-                    if (AppTheme.setMode(this, themeModes[choice])) recreate()
+                    if (AppTheme.setMode(this, themeModes[choice])) { if (!refreshTheme()) render() }
                     else toast("Tema belum tersimpan. Coba lagi.")
                 }.setNegativeButton("Batal", null).show()
         }

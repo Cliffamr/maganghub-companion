@@ -19,9 +19,7 @@ class SharedUiPolishInstrumentationTest {
     }
 
     @Test fun controlBoundaryIsDistinctFromDecorativeDivider() {
-        val field = try { NativeUi::class.java.getDeclaredField("CONTROL_BORDER").apply { isAccessible = true } }
-        catch (_: NoSuchFieldException) { fail("A separate accessible control boundary token is missing"); return }
-        val border = field.getInt(NativeUi)
+        val border = NativeUi.CONTROL_BORDER
         assertTrue("Input boundary needs 3:1 against white", contrast(border, NativeUi.SURFACE) >= 3.0)
         assertNotEquals("Do not darken every decorative divider", border, NativeUi.BORDER)
     }

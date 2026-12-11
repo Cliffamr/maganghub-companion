@@ -66,6 +66,10 @@ class NightModeInstrumentationTest {
                     assertTrue("Primary text contrast", contrast(NativeUi.INK, NativeUi.PAGE) >= 4.5)
                     assertTrue("Secondary surface text contrast", contrast(NativeUi.MUTED, NativeUi.SURFACE) >= 4.5)
                     assertTrue("Input boundary contrast", contrast(NativeUi.CONTROL_BORDER, NativeUi.SURFACE) >= 3)
+                    assertTrue("Blue text contrast", contrast(NativeUi.BLUE, NativeUi.BLUE_TINT) >= 4.5)
+                    assertTrue("Positive status contrast", contrast(NativeUi.GREEN, NativeUi.GREEN_TINT) >= 4.5)
+                    assertTrue("Error contrast", contrast(NativeUi.DANGER, NativeUi.SURFACE) >= 4.5)
+                    assertTrue("Filled action text contrast", contrast(NativeUi.ON_BLUE, NativeUi.BRAND) >= 4.5)
                     val editor = EditText(activity).apply { hint = "Fixture editor" }
                     val dialog = AlertDialog.Builder(activity).setTitle("Fixture appearance").setView(editor).setPositiveButton("Tutup", null).create()
                     dialog.show()
@@ -106,6 +110,86 @@ class NightModeInstrumentationTest {
                 assertFalse(SessionVault(context).hasSession())
             }
         } finally { AutoSubmitStore(context).clear() }
+    }
+
+    @Test fun accountThemePickerChangesActualThemeAndKeepsAccountTab() {
+        choose("light")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            instrumentation.waitForIdleSync()
+            scenario.onActivity { activity ->
+                activity.javaClass.getDeclaredMethod("select", String::class.java).apply { isAccessible = true }.invoke(activity, "Akun")
+                fun text(view: View): TextView? {
+                    if (view is TextView && view.text.toString() == "Tema aplikasi") return view
+                    if (view is android.view.ViewGroup) for (i in 0 until view.childCount) text(view.getChildAt(i))?.let { return it }
+                    return null
+                }
+                var target: View? = text(activity.window.decorView)
+                while (target != null && !target.isClickable) target = target.parent as? View
+                assertNotNull("Theme menu remains reachable in Account", target)
+                assertTrue(target!!.performClick())
+            }
+            val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
+            val dark = androidx.test.uiautomator.By.text("Gelap")
+            assertTrue(device.wait(androidx.test.uiautomator.Until.hasObject(dark), 5000))
+            device.findObject(dark).click()
+            instrumentation.waitForIdleSync()
+            assertEquals("dark", mode())
+            scenario.onActivity { activity ->
+                assertEquals(Configuration.UI_MODE_NIGHT_YES, activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
+                assertEquals("Theme selection keeps the Account destination", "Akun",
+                    activity.javaClass.getDeclaredField("page").apply { isAccessible = true }.get(activity))
+            }
+            assertFalse(SessionVault(context).hasSession())
+            assertNull(AutoSubmitStore(context).scheduled())
+        }
+    }
+
+    @Test fun guideSearchHighlightRemainsReadableInDarkMode() {
+        choose("dark")
+        ActivityScenario.launch(ParticipantGuideActivity::class.java).use { scenario ->
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                activity.javaClass.getDeclaredField("query").apply { isAccessible = true }.set(activity, "fixture")
+                val highlighted = activity.javaClass.getDeclaredMethod("highlighted", String::class.java).apply { isAccessible = true }
+                    .invoke(activity, "Fixture highlight") as android.text.Spanned
+                val backgrounds = highlighted.getSpans(0, highlighted.length, android.text.style.BackgroundColorSpan::class.java)
+                val foregrounds = highlighted.getSpans(0, highlighted.length, android.text.style.ForegroundColorSpan::class.java)
+                assertTrue(backgrounds.isNotEmpty())
+                assertTrue("Highlight must define a readable foreground in both themes", foregrounds.isNotEmpty())
+                assertTrue(contrast(foregrounds.single().foregroundColor, backgrounds.single().backgroundColor) >= 4.5)
+                assertEquals(highlighted.getSpanStart(backgrounds.single()), highlighted.getSpanStart(foregrounds.single()))
+                assertEquals(highlighted.getSpanEnd(backgrounds.single()), highlighted.getSpanEnd(foregrounds.single()))
+            }
+        }
+    }
+
+    @Test fun systemChoiceTracksAndroidNightChangesWhileActivityIsAlive() {
+        choose("system")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        fun shell(command: String): String = instrumentation.uiAutomation.executeShellCommand(command).use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().readText()
+        }
+        val original = Regex("Night mode: (yes|no|auto|custom)").find(shell("cmd uimode night"))?.groupValues?.get(1)
+            ?: throw AssertionError("Cannot read Android night-mode setting for safe restoration")
+        try {
+            ActivityScenario.launch(DiagnosticsActivity::class.java).use { scenario ->
+                for ((setting, expected) in listOf("yes" to Configuration.UI_MODE_NIGHT_YES, "no" to Configuration.UI_MODE_NIGHT_NO)) {
+                    shell("cmd uimode night $setting")
+                    val deadline = android.os.SystemClock.elapsedRealtime() + 8000
+                    var actual = Configuration.UI_MODE_NIGHT_UNDEFINED
+                    while (actual != expected && android.os.SystemClock.elapsedRealtime() < deadline) {
+                        instrumentation.waitForIdleSync()
+                        scenario.onActivity { actual = it.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK }
+                        if (actual != expected) Thread.sleep(50)
+                    }
+                    assertEquals("System theme follows a live Android appearance change", expected, actual)
+                    assertEquals(expected == Configuration.UI_MODE_NIGHT_YES, luminance(NativeUi.PAGE) < .15)
+                    assertEquals("system", mode())
+                    assertFalse(SessionVault(context).hasSession())
+                }
+            }
+        } finally { shell("cmd uimode night $original") }
     }
 
     private fun luminance(c: Int): Double {

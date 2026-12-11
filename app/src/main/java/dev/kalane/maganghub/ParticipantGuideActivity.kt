@@ -128,6 +128,7 @@ class ParticipantGuideActivity : ParticipantScreenActivity() {
         val words = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
         if (words.isNotEmpty()) Regex(words.joinToString("|") { Regex.escape(it) }, RegexOption.IGNORE_CASE).findAll(value).forEach {
             setSpan(BackgroundColorSpan(Color.rgb(255, 231, 141)), it.range.first, it.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(android.text.style.ForegroundColorSpan(Color.BLACK), it.range.first, it.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 
