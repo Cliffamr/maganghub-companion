@@ -92,6 +92,52 @@ class TemplateBackupInstrumentationTest {
             assertEquals(2, store().templates().size)
         }
     }
+    @Test fun confirmedImportPreservesUnsavedEditorAndSelection() {
+        store().save(template)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
+        ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
+            fun field(activity: AutoSubmitActivity, name: String) = AutoSubmitActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.get(activity)
+            val deadline = SystemClock.elapsedRealtime() + 5000
+            var ready = false
+            while (!ready && SystemClock.elapsedRealtime() < deadline) {
+                scenario.onActivity { ready = (field(it, "templateSpinner") as android.widget.Spinner).count == 2 }
+                if (!ready) SystemClock.sleep(50)
+            }
+            assertTrue("Initial templates loaded", ready)
+            scenario.onActivity { (field(it, "templateSpinner") as android.widget.Spinner).setSelection(1) }
+            instrumentation.waitForIdleSync()
+            val edits = listOf("Unsaved B", "B".repeat(120), "L".repeat(130), "O".repeat(140))
+            val names = listOf("nameText", "activityText", "lessonText", "obstaclesText")
+            scenario.onActivity { activity ->
+                names.zip(edits).forEach { (name, text) -> (field(activity, name) as android.widget.EditText).apply { setText(text); setSelection(2, 5) } }
+                AutoSubmitActivity::class.java.getDeclaredMethod("previewTemplateImport", List::class.java).apply { isAccessible = true }
+                    .invoke(activity, listOf(template.copy(id = "44444444-4444-4444-8444-444444444444", name = "Imported C")))
+            }
+            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Impor template", java.util.regex.Pattern.CASE_INSENSITIVE))), 3000).click()
+            assertTrue(device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("1 template diimpor")), 5000))
+            val refreshed = SystemClock.elapsedRealtime() + 5000
+            var complete = false
+            while (!complete && SystemClock.elapsedRealtime() < refreshed) {
+                scenario.onActivity { complete = (field(it, "templateSpinner") as android.widget.Spinner).count == 3 }
+                if (!complete) SystemClock.sleep(50)
+            }
+            assertTrue("Import refresh read back", complete)
+            instrumentation.waitForIdleSync()
+            scenario.onActivity { activity ->
+                names.zip(edits).forEach { (name, text) ->
+                    val editor = field(activity, name) as android.widget.EditText
+                    assertEquals("Unsaved editor $name", text, editor.text.toString())
+                    assertEquals(2, editor.selectionStart); assertEquals(5, editor.selectionEnd)
+                }
+                assertEquals(template.id, field(activity, "selectedTemplateId"))
+                assertEquals(1, (field(activity, "templateSpinner") as android.widget.Spinner).selectedItemPosition)
+            }
+            assertEquals(listOf(template.name, "Imported C"), store().templates().map { it.name })
+            assertNull("Import cannot authorize a schedule", store().scheduled())
+            assertEquals(0L, AppState(context).lastCheckedAt)
+        }
+    }
     @Test fun exportWarningMustBeConfirmedBeforeNativeCreateDocument() {
         store().save(template)
         val instrumentation = InstrumentationRegistry.getInstrumentation()

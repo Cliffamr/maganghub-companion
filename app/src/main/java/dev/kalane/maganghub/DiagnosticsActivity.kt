@@ -27,6 +27,7 @@ class DiagnosticsActivity : Activity() {
     private lateinit var refreshButton: Button
     private lateinit var checkButton: Button
     private var report = DiagnosticsReport.format(emptyMap())
+    private var reportGeneration: Long? = null
     private var loading = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,6 +58,8 @@ class DiagnosticsActivity : Activity() {
     }
 
     private fun refresh(remote: Boolean) {
+        val expectedGeneration = AppState(applicationContext).sessionVersion
+        if (reportGeneration != null && reportGeneration != expectedGeneration) invalidateReport()
         if (loading) return
         loading = true
         refreshButton.isEnabled = false
@@ -64,7 +67,6 @@ class DiagnosticsActivity : Activity() {
         notice.text = if (remote) "Memeriksa status melalui GET; tanpa pengiriman laporan atau refresh token…" else "Membaca status lokal…"
         executor.execute {
             var verified = false
-            var expectedGeneration: Long? = null
             var resultNotice = "Status lokal diperbarui. Tidak ada permintaan API."
             val values = try {
                 if (remote) {
@@ -72,8 +74,7 @@ class DiagnosticsActivity : Activity() {
                     val session = synchronized(SessionVault.SESSION_LOCK) {
                         state.sessionVersion to SessionVault(applicationContext).hasSession()
                     }
-                    expectedGeneration = session.first
-                    if (session.second && state.sessionVersion == session.first) {
+                    if (session.second && session.first == expectedGeneration && state.sessionVersion == expectedGeneration) {
                         // Parent adds this GET-only option; default check() may POST /auth/refresh.
                         verified = OfficialApi(applicationContext).check(refreshSession = false)
                         resultNotice = if (verified) "Pemeriksaan status selesai; ini bukan verifikasi seluruh profil akun." else "Status belum dapat diverifikasi. Periksa sesi, jaringan, dan hak akun; profil terakhir bisa gagal terpisah."
@@ -89,10 +90,16 @@ class DiagnosticsActivity : Activity() {
             val text = DiagnosticsReport.format(values)
             if (alive) runOnUiThread {
                 if (!alive || isFinishing) return@runOnUiThread
+                loading = false
+                if (AppState(applicationContext).sessionVersion != expectedGeneration) {
+                    invalidateReport()
+                    refresh(false)
+                    return@runOnUiThread
+                }
                 report = text
+                reportGeneration = expectedGeneration
                 reportView.text = text
                 notice.text = resultNotice
-                loading = false
                 refreshButton.isEnabled = true
                 checkButton.isEnabled = true
             }
@@ -156,7 +163,18 @@ class DiagnosticsActivity : Activity() {
         return values
     }
 
+    private fun invalidateReport() {
+        reportGeneration = null
+        report = DiagnosticsReport.format(emptyMap())
+        reportView.text = report
+        notice.text = "Sesi berubah. Status lama dibatalkan; membaca ulang status lokal tanpa API."
+    }
+
     private fun copyReport() {
+        if (reportGeneration != AppState(applicationContext).sessionVersion) {
+            invalidateReport()
+            refresh(false)
+        }
         try {
             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Diagnostik MagangHub", report))
             notice.text = "Diagnostik tersalin. Token, identitas akun, lokasi, dan isi laporan tidak disertakan."

@@ -26,7 +26,7 @@ class AttendanceDraftStore(context: Context) {
     }
 
     internal fun save(owner: String, date: String, input: AttendanceInput, revision: Long) = synchronized(LOCK) {
-        if (epoch != generation || revision < (latest[id(owner, date)] ?: 0L)) return@synchronized
+        if (epoch != generation || revision < (latest[id(owner, date)] ?: 0L)) return@synchronized false
         validate(input)
         val id = id(owner, date)
         // Authenticate every retained record before replacing/evicting anything: key loss is not an empty store.
@@ -44,6 +44,7 @@ class AttendanceDraftStore(context: Context) {
         others.take((others.size - 19).coerceAtLeast(0)).forEach { editor.remove(it.key) }
         check(editor.commit()) { "Draft tidak dapat disimpan." }
         latest.merge(id, revision) { old, new -> maxOf(old, new) }
+        true
     }
 
     internal fun remove(owner: String, date: String) = synchronized(LOCK) {

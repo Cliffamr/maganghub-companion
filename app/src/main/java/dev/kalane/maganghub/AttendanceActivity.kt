@@ -146,11 +146,13 @@ class AttendanceActivity : Activity() {
         if (!draftDirty || !eligibleDraft()) return
         val text = input().copy(confirmed = false, latitude = null, longitude = null, locationElapsedMs = null)
         val revision = draftRevision
-        draftDirty = false
         AttendanceDraftStore.IO.execute {
             try {
-                synchronized(SessionVault.SESSION_LOCK) {
-                    if (draftSessionMatches(binding)) draftStore.save(binding.owner, binding.date, text, revision)
+                val saved = synchronized(SessionVault.SESSION_LOCK) {
+                    draftSessionMatches(binding) && draftStore.save(binding.owner, binding.date, text, revision)
+                }
+                main.post {
+                    if (saved && draftBinding == binding && draftRevision == revision) draftDirty = false
                 }
             } catch (_: Exception) { main.post { draftError() } }
         }
@@ -160,20 +162,22 @@ class AttendanceActivity : Activity() {
         val binding = draftBinding ?: return
         if (!eligibleDraft() || restored || draftOffered) return
         draftOffered = true
+        val revision = draftRevision
+        val generation = requestGeneration
         AttendanceDraftStore.IO.execute {
             try {
                 val saved = synchronized(SessionVault.SESSION_LOCK) {
                     if (draftSessionMatches(binding)) draftStore.load(binding.owner, binding.date) else null
                 } ?: return@execute
                 main.post {
-                    if (!alive || draftBinding != binding || !eligibleDraft() || draftDirty) return@post
+                    if (!alive || draftBinding != binding || !eligibleDraft() || draftDirty || draftRevision != revision || requestGeneration != generation) return@post
                     draftDialog = AlertDialog.Builder(this)
                         .setTitle("Pulihkan draft lokal?")
                         .setMessage("Draft terenkripsi untuk tanggal ${binding.date} tersedia. Pulihkan hanya isian teks; lokasi dan persetujuan harus diberikan kembali.")
                         .setNegativeButton("Abaikan") { _, _ -> }
                         .setPositiveButton("Pulihkan") { _, _ ->
                             // Credential checks stay on IO; the generation read here is nonblocking.
-                            if (draftBinding == binding && eligibleDraft() && AppState(this).sessionVersion == binding.session) {
+                            if (draftBinding == binding && eligibleDraft() && !draftDirty && draftRevision == revision && requestGeneration == generation && AppState(this).sessionVersion == binding.session) {
                                 suppressDraft = true
                                 suppressStatus = true
                                 status.setSelection(statusIndex(saved.status))
@@ -646,6 +650,9 @@ class AttendanceActivity : Activity() {
         if (!::submitButton.isInitialized) return
         val current = snapshot
         if (::leaveReasonText.isInitialized) {
+            val editable = current?.editable == true && !current.surveyBlocked && !submitting
+            status.isEnabled = editable && !statusLocked
+            listOf(activityText, lessonText, obstaclesText, leaveReasonText, confirmation).forEach { it.isEnabled = editable }
             for (field in listOf(activityText, lessonText, obstaclesText, leaveReasonText)) {
                 val invalid = current?.editable == true && field.text.toString().trim().length < MIN_TEXT
                 setFieldBorder(field, if (invalid) NativeUi.DANGER else NativeUi.BORDER)
