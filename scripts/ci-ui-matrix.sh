@@ -12,6 +12,8 @@ restore() {
     timeout 10s adb shell wm size reset || true
     timeout 10s adb shell wm density reset || true
     timeout 20s adb pull /sdcard/Download/ artifacts/screenshots || true
+    timeout 10s adb logcat -d > artifacts/ui-logcat.txt || true
+    timeout 10s adb shell dumpsys window > artifacts/ui-windows.txt || true
     timeout 10s adb logcat -d -s AndroidRuntime > artifacts/android-runtime.log || true
 }
 trap restore EXIT

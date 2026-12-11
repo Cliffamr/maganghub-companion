@@ -117,7 +117,8 @@ class UiLayoutEvidenceInstrumentationTest {
                         val field = a.findViewById<EditText>(AttendanceActivity.ID_OBSTACLES)
                         assertTrue("Actual software keyboard must be visible", field.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true)
                         val visible = Rect(); assertTrue("Focused input must remain visible above keyboard", field.getGlobalVisibleRect(visible))
-                        assertTrue("Focused editor must retain typing area", visible.height() >= NativeUi.dp(a, 44))
+                        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+                        assertTrue("Focused editor must retain typing area: visible=$visible; field=${field.width}x${field.height}; root=${root.width}x${root.height}; padding=${root.paddingTop}/${root.paddingBottom}; scroll=${root.scrollY}; ime=${root.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.ime())}", visible.height() >= NativeUi.dp(a, 44))
                         a.getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0)
                     }
                 }
