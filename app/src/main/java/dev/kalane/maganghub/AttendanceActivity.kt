@@ -113,6 +113,8 @@ class AttendanceActivity : Activity() {
     private var restoredOwner: String? = null
     private var restoredDate: String? = null
     private var restoredSession = -1L
+    private fun ownerBoundary(owner: String): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(owner.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
 
     private fun eligibleDraft(): Boolean = snapshot?.let {
         it.editable && !it.surveyBlocked && !loading && !submitting && !uncertainSubmission && it.log == null && it.attendance == null
@@ -224,7 +226,7 @@ class AttendanceActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("attendance.loaded", restored || ((snapshot?.profile?.length() ?: 0) > 0 && !loading))
-        outState.putString("attendance.owner", snapshot?.profile?.optString("id") ?: restoredOwner)
+        outState.putString("attendance.owner", snapshot?.profile?.optString("id")?.let { ownerBoundary(it) } ?: restoredOwner)
         outState.putString("attendance.date", snapshot?.date ?: restoredDate)
         outState.putLong("attendance.session", snapshot?.sessionVersion ?: restoredSession)
         outState.putString("attendance.status", status.selectedItemPosition.toString())
@@ -457,11 +459,12 @@ class AttendanceActivity : Activity() {
     private fun applySnapshot(result: AttendanceSnapshot, credentials: SessionVault.Credentials? = null, verifiedDraft: Boolean = false) {
         if (!alive) return
         suppressDraft = true
+        val previousBinding = draftBinding
         draftBinding = null
         draftDirty = false
         draftDialog?.dismiss()
-        if (draftBinding?.owner != result.profile.optString("id")) draftOffered = false
-        if (restoredOwner != null && (restoredOwner != result.profile.optString("id") || restoredDate != result.date || restoredSession != result.sessionVersion)) {
+        if (previousBinding?.owner != result.profile.optString("id") || previousBinding?.date != result.date) draftOffered = false
+        if (restoredOwner != null && (restoredOwner != ownerBoundary(result.profile.optString("id")) || restoredDate != result.date || restoredSession != result.sessionVersion)) {
             restored = false
             confirmation.isChecked = false
             cancelLocation(); clearLocationFix()
