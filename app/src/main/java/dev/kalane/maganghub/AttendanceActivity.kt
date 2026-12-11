@@ -261,7 +261,6 @@ class AttendanceActivity : Activity() {
         val scroll = ScrollView(this).apply {
             setBackgroundColor(NativeUi.PAGE)
             isFillViewport = true
-            fitsSystemWindows = true
         }
         val body = NativeUi.column(this).apply {
             setPadding(NativeUi.dp(this@AttendanceActivity, 12), NativeUi.dp(this@AttendanceActivity, 18), NativeUi.dp(this@AttendanceActivity, 12), NativeUi.dp(this@AttendanceActivity, 24))
@@ -361,7 +360,10 @@ class AttendanceActivity : Activity() {
         }
         gatedViews += footer
         card.addView(footer)
-        setContentView(scroll)
+        setContentView(android.widget.FrameLayout(this).apply {
+            fitsSystemWindows = true
+            addView(scroll, android.widget.FrameLayout.LayoutParams(-1, -1))
+        })
     }
 
     private fun locationNotice(): View {
