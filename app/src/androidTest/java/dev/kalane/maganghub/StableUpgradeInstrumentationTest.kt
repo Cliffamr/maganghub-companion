@@ -1,0 +1,41 @@
+package dev.kalane.maganghub
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Only explicit two-phase CI runs touch fixture state; no network, activities or business writes. */
+@RunWith(AndroidJUnit4::class)
+class StableUpgradeInstrumentationTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val template = ReportTemplate("66666666-6666-4666-8666-666666666666", "Upgrade fixture", "a".repeat(100), "b".repeat(100), "c".repeat(100))
+
+    @Test fun encryptedStateSurvivesReleaseReplacement() {
+        val phase = InstrumentationRegistry.getArguments().getString("upgrade_phase")
+        assumeTrue(phase in setOf("seed", "verify"))
+        if (phase == "seed") {
+            AutoSubmitStore(context).clear()
+            AutoSubmitStore(context).save(template)
+            SessionVault(context).save("fixture-stable-upgrade-only", "")
+            assertTrue(context.getSharedPreferences("stable_upgrade_fixture", Context.MODE_PRIVATE).edit().putBoolean("persisted", true).commit())
+            assertEquals(template, AutoSubmitStore(context).templates().single())
+            return
+        }
+        try {
+            assertEquals("Published variant must not be debuggable", 0, context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE)
+            assertTrue("Update must preserve preferences without uninstall", context.getSharedPreferences("stable_upgrade_fixture", Context.MODE_PRIVATE).getBoolean("persisted", false))
+            assertEquals("Update must preserve the encrypted template and Keystore", template, AutoSubmitStore(context).templates().single())
+            assertEquals("Update must preserve encrypted session", "fixture-stable-upgrade-only", SessionVault(context).credentials()?.accessToken)
+        } finally {
+            SessionVault(context).clear()
+            AutoSubmitStore(context).clear()
+            context.getSharedPreferences("stable_upgrade_fixture", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+}

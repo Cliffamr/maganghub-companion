@@ -32,6 +32,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - name: Prepare persistent release signing
+        if: '!inputs.red_ui'
+        env:
+          MAGANG_RELEASE_KEYSTORE_BASE64: ${{ secrets.MAGANG_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.MAGANG_RELEASE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.MAGANG_RELEASE_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MAGANG_RELEASE_KEY_ALIAS }}
+        run: |
+          set -eu
+          umask 077
+          test -n "$MAGANG_RELEASE_KEYSTORE_BASE64"
+          test -n "$STORE_PASSWORD"
+          test -n "$KEY_PASSWORD"
+          test -n "$KEY_ALIAS"
+          printf '%s' "$MAGANG_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/magang-release.p12"
+          printf '%s\n' "MAGANG_SIGNING_STORE_FILE=$RUNNER_TEMP/magang-release.p12" >> "$GITHUB_ENV"
+          printf '%s\n' "MAGANG_SIGNING_STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+          printf '%s\n' "MAGANG_SIGNING_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          printf '%s\n' "MAGANG_SIGNING_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
       - name: Prepare isolated RED UI baseline
         if: inputs.red_ui
         run: |
@@ -70,7 +89,9 @@ jobs:
           "$NDK/llvm-readelf" -l app/src/main/jniLibs/arm64-v8a/libmaganghub_core.so
       - name: Unit tests, lint, APK
         if: '!inputs.red_ui'
-        run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+        run: |
+          gradle --no-daemon testDebugUnitTest lintDebug lintRelease assembleDebug assembleDebugAndroidTest assembleRelease
+          gradle --no-daemon -PmagangReleaseSmoke=true assembleReleaseAndroidTest
       - name: Release disposable CI build outputs before emulator
         if: '!inputs.red_ui'
         run: |
@@ -94,9 +115,10 @@ jobs:
           emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
-          script: |
-            mkdir -p artifacts
-            gradle --no-daemon connectedDebugAndroidTest; result=$?; timeout 15s adb pull /sdcard/Download/ artifacts/screenshots || true; timeout 10s adb logcat -d -s AndroidRuntime > artifacts/android-runtime.log || true; exit $result
+          script: bash scripts/ci-android-smoke.sh ${{ inputs.red_ui || false }}
+      - name: Remove runner signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/magang-release.p12"
       - name: Collect screenshot
         if: always()
         timeout-minutes: 1
@@ -111,13 +133,17 @@ jobs:
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 app/build/outputs/apk/debug/app-debug.apk
-          sha256sum app/build/outputs/apk/debug/app-debug.apk > artifacts/SHA256SUMS
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk > artifacts/SIGNING-CERTIFICATE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 app/build/outputs/apk/release/app-release.apk
+          python3 -c 'from pathlib import Path; import re; text=Path("artifacts/SIGNING-CERTIFICATE.txt").read_text(); actual=re.search(r"certificate SHA-256 digest: ([0-9a-f]+)", text).group(1); assert actual == "fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c", "Unexpected release signer"; print("Persistent release signer verified:",actual)'
+          sha256sum app/build/outputs/apk/release/app-release.apk > artifacts/SHA256SUMS
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: maganghub-native-${{ github.run_number }}
           path: |
             app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
             app/build/outputs/androidTest-results/**
             app/build/test-results/**
             app/build/reports/**
