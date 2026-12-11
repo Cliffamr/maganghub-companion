@@ -44,8 +44,15 @@ class AllowanceReferenceInstrumentationTest {
             val range = label(all, "2030-02-28 - 2030-03-30")
             assertTrue("Rentang periode harus boleh membungkus", range.maxLines > 1)
             assertNull("Rentang periode tidak boleh dipotong", range.ellipsize)
-            assertTrue("Rentang tetap lengkap pada320dp/font2", range.lineCount >= 2)
-            for (line in 0 until range.lineCount) assertEquals(0, range.layout.getEllipsisCount(line))
+            // Detached construction does not apply an Activity's real display/font override.
+            // Actual320dp/font200% reflow is verified by UiLayoutEvidenceInstrumentationTest.
+            assertTrue("Full range must be laid out", range.lineCount > 0)
+            assertEquals("No range characters may be omitted", range.text.length, range.layout.getLineEnd(range.lineCount - 1))
+            assertTrue("Full range height", range.layout.height <= range.height - range.compoundPaddingTop - range.compoundPaddingBottom + 2)
+            for (line in 0 until range.lineCount) {
+                assertEquals(0, range.layout.getEllipsisCount(line))
+                assertTrue("Range must fit its measured width", range.layout.getLineWidth(line) <= range.width - range.compoundPaddingLeft - range.compoundPaddingRight + 2)
+            }
             val window = label(all, "Jendela pengajuan")
             val readiness = rows.dropLast(1).flatMap { listOf(label(all, it.title), label(all, it.detail)) }
             val section = ancestors(heading).firstOrNull { group ->

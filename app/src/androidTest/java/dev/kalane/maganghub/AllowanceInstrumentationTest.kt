@@ -63,7 +63,7 @@ class AllowanceInstrumentationTest {
             assertTrue(text.contains("BANK-FIXTURE")); assertTrue(text.contains("5678"))
             assertFalse(text.contains("000012345678")); assertFalse(text.contains("999999"))
             assertFalse(text.contains("uang diterima", true)); assertFalse(text.contains("Rp"))
-            assertTrue(text.contains("Hari dibayar")); assertTrue(text.contains("Periode berikutnya"))
+            assertTrue(text.contains("Hari dibayar")); assertTrue(views.any { it.contentDescription?.toString() == "Periode berikutnya" })
             assertFalse(views.any { it is WebView || it is EditText })
             assertFalse(views.filterIsInstance<android.widget.Button>().any { it.text.toString().contains("Ajukan") || it.text.toString().contains("Preview") })
         }

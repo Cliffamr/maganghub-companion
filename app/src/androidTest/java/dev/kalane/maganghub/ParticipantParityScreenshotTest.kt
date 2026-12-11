@@ -80,7 +80,7 @@ class ParticipantParityScreenshotTest {
             scenario.onActivity { activity ->
                 activity.renderCurriculum(snapshot)
                 assertLabels(activity, "Kurikulum Magang", "Materi sintetis", "Fokus Pembelajaran · Opsional", "Fokus pembelajaran sintetis")
-                assertTrue(labels(activity).any { it.contains("Teori") && it.contains("2 hari") })
+                assertTrue(labels(activity).contains("Teori")); assertTrue(labels(activity).any { it.contains("2 hari") })
                 assertFalse(views(activity.window.decorView).any { it is EditText })
                 fixtureBanner(activity)
             }
