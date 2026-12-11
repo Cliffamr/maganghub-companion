@@ -1,27 +1,32 @@
 package dev.kalane.maganghub
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Tokens measured from official first-party MagangHub CSS, not an alternative design. */
+/** First-party palette, with accessible secondary/control tokens from the approved UI audit. */
 object NativeUi {
     val PAGE = Color.parseColor("#E9EEF5")
     val SURFACE = Color.WHITE
     val INK = Color.parseColor("#101828")
-    val MUTED = Color.parseColor("#667085")
+    val MUTED = Color.parseColor("#596579")
     val BLUE = Color.parseColor("#0759D8")
     val BORDER = Color.parseColor("#DCE5F3")
+    val CONTROL_BORDER = Color.parseColor("#7B8799")
     val BLUE_TINT = Color.parseColor("#EDF4FF")
     val GREEN = Color.parseColor("#15803D")
     val GREEN_TINT = Color.parseColor("#E9F8EE")
@@ -35,19 +40,47 @@ object NativeUi {
     fun column(context: Context): LinearLayout = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     fun card(context: Context): LinearLayout = column(context).apply {
         val p = dp(context, 18); setPadding(p, p, p, p)
-        background = background(SURFACE, 18, context, BORDER)
+        background = background(SURFACE, 16, context, BORDER)
         layoutParams = LinearLayout.LayoutParams(-1, -2)
-        elevation = dp(context, 1).toFloat()
+        elevation = 0f
     }
     fun button(context: Context, label: String, primary: Boolean = true, action: () -> Unit): Button = Button(context).apply {
         text = label; isAllCaps = false; textSize = 16f
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
         minHeight = dp(context, 48); minimumHeight = dp(context, 48)
         setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12))
-        setTextColor(if (primary) Color.WHITE else BLUE)
+        setTextColor(ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(if (primary) Color.WHITE else MUTED, if (primary) Color.WHITE else BLUE)
+        ))
         background = background(if (primary) BLUE else SURFACE, 12, context, if (primary) null else BLUE)
+        stateListAnimator = null
+        elevation = 0f
+        interactive(this)
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 10) }
         setOnClickListener { action() }
+    }
+    /** Foreground preserves the caller's status surface while exposing pressed/focused targets. */
+    fun interactive(view: View, radius: Int = 12, role: String = Button::class.java.name) {
+        val context = view.context
+        val focused = background(Color.TRANSPARENT, radius, context, Color.BLACK).apply { setStroke(dp(context, 2).coerceAtLeast(2), Color.BLACK) }
+        val states = StateListDrawable().apply {
+            addState(intArrayOf(-android.R.attr.state_enabled), background(Color.TRANSPARENT, radius, context))
+            addState(intArrayOf(android.R.attr.state_focused), focused)
+            addState(intArrayOf(android.R.attr.state_pressed), background(Color.parseColor("#1F000000"), radius, context))
+            addState(intArrayOf(android.R.attr.state_hovered), background(Color.parseColor("#14000000"), radius, context))
+            addState(intArrayOf(), background(Color.TRANSPARENT, radius, context))
+        }
+        view.foreground = RippleDrawable(ColorStateList.valueOf(Color.parseColor("#260759D8")), states, background(Color.WHITE, radius, context))
+        view.isFocusable = true
+        view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        view.setAccessibilityDelegate(object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = role
+                info.isSelected = host.isSelected
+            }
+        })
     }
     fun space(context: Context, height: Int): View = View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(context, height)) }
     fun background(color: Int, radius: Int = 12, context: Context, border: Int? = null): GradientDrawable = GradientDrawable().apply {
