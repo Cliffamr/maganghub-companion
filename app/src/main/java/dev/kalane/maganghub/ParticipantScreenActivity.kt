@@ -29,9 +29,7 @@ abstract class ParticipantScreenActivity : Activity() {
     protected fun dp(n: Int) = NativeUi.dp(this, n)
     protected fun heading() {
         body.removeAllViews()
-        body.addView(NativeUi.button(this, "Kembali", false) { finish() })
-        body.addView(NativeUi.space(this, 18))
-        body.addView(NativeUi.text(this, screenTitle, 26, bold = true))
+        body.addView(NativeUi.pageHeader(this, screenTitle) { finish() })
         body.addView(NativeUi.space(this, 16))
     }
     protected fun message(text: String) { body.addView(NativeUi.text(this, text, 15, NativeUi.MUTED)) }

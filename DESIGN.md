@@ -21,6 +21,7 @@ ENERGY1 / RHYTHM2 / MOTION1. Calm headings; varied grouping follows task importa
 - Error information sits by the field plus an announced summary. Neutral fields before interaction, error after invalid input interaction/attempt, existing validation remains authoritative.
 - All touch actions minimum44dp, prefer48dp, wrap text and reflow horizontal actions on narrow/large-font layouts. System/IME safe areas reserve actual room; footer/last action remains reachable.
 - Native ripple/pressed state and visible focus are information that an action is targeted, not decoration. Custom native action containers expose correct role/name/selected state.
+- Back navigation uses the existing left-arrow icon beside the page title, no full-width or outlined text button. Keep an accessible48dp touch target and native focus/pressed feedback; the visual must not compete with the primary action. Explicit user correction after0.6.1.
 - Date, attendance symbols, report status and real placement time provide identity. They stay tied to verified data; no fake metrics, sample identities or testimonial assets enter production.
 
 ## Preserved boundaries

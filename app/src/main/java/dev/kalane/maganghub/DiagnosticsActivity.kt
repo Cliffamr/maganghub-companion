@@ -38,10 +38,7 @@ class DiagnosticsActivity : Activity() {
             val p = NativeUi.dp(this@DiagnosticsActivity, 16)
             setPadding(p, p, p, p)
         }
-        content.addView(NativeUi.button(this, "Kembali", false) { finish() }.apply {
-            tag = "diagnostics-back"; layoutParams.width = LinearLayout.LayoutParams.WRAP_CONTENT
-        })
-        content.addView(NativeUi.text(this, "Pusat diagnostik", 24, NativeUi.INK, true))
+        content.addView(NativeUi.pageHeader(this, "Pusat diagnostik", "diagnostics-back") { finish() })
         notice = NativeUi.text(this, "Pemeriksaan lokal saja. Tidak ada login atau izin yang diminta otomatis.", 14, NativeUi.MUTED)
         content.addView(notice)
         reportView = NativeUi.column(this).apply { tag = "diagnostics-report" }

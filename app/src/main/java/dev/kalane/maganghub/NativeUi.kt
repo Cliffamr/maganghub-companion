@@ -38,6 +38,18 @@ object NativeUi {
         setLineSpacing(dp(context, 3).toFloat(), 1.05f)
     }
     fun column(context: Context): LinearLayout = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    fun pageHeader(context: Context, title: String, backTag: String = "screen-back", onBack: () -> Unit): LinearLayout = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(android.widget.FrameLayout(context).apply {
+            tag = backTag
+            contentDescription = "Kembali"
+            isClickable = true
+            interactive(this)
+            addView(icon(context, "back", INK), android.widget.FrameLayout.LayoutParams(dp(context, 24), dp(context, 24), Gravity.CENTER))
+            setOnClickListener { onBack() }
+        }, LinearLayout.LayoutParams(dp(context, 48), dp(context, 48)).apply { rightMargin = dp(context, 8) })
+        addView(text(context, title, 24, INK, true), LinearLayout.LayoutParams(0, -2, 1f))
+    }
     fun card(context: Context): LinearLayout = column(context).apply {
         val p = dp(context, 18); setPadding(p, p, p, p)
         background = background(SURFACE, 16, context, BORDER)

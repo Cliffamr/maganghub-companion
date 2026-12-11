@@ -146,7 +146,12 @@ class UiLayoutEvidenceInstrumentationTest {
             ActivityScenario.launch(DiagnosticsActivity::class.java).use { scenario ->
                 settle()
                 capture("ui-diagnostics-$suffix")
-                scenario.onActivity { a -> assertVisibleTextBounds(a.window.decorView) }
+                scenario.onActivity { a -> assertVisibleTextBounds(a.window.decorView); assertCompactHeader(a) }
+            }
+            ActivityScenario.launch(ParticipantGuideActivity::class.java).use { scenario ->
+                settle()
+                capture("ui-guide-$suffix")
+                scenario.onActivity { a -> assertCompactHeader(a) }
             }
             assertFalse("Layout fixtures must never install a session", SessionVault(context).hasSession())
         } finally {
@@ -157,6 +162,25 @@ class UiLayoutEvidenceInstrumentationTest {
     }
 
     private fun settle() { instrumentation.waitForIdleSync(); Thread.sleep(150); instrumentation.waitForIdleSync() }
+    private fun assertCompactHeader(activity: android.app.Activity) {
+        val root = activity.window.decorView
+        fun find(view: View): View? {
+            if (view.contentDescription?.toString() == "Kembali" && view.isClickable) return view
+            if (view is ViewGroup) for (i in 0 until view.childCount) find(view.getChildAt(i))?.let { return it }
+            return null
+        }
+        val back = find(root) ?: throw AssertionError("Accessible back icon missing")
+        assertEquals("Back target width", NativeUi.dp(activity, 48), back.width)
+        assertEquals("Back target height", NativeUi.dp(activity, 48), back.height)
+        val row = back.parent as ViewGroup
+        val title = (0 until row.childCount).map { row.getChildAt(it) }.filterIsInstance<TextView>().single()
+        assertTrue("Heading stays beside back", title.left >= back.right && title.right <= row.width)
+        assertTrue("Heading wraps without clipping", title.layout.height <= title.height - title.compoundPaddingTop - title.compoundPaddingBottom + 2)
+        val box = Rect()
+        assertTrue("Back stays in visible header", back.getGlobalVisibleRect(box))
+        assertEquals(back.height, box.height())
+        assertEquals(android.widget.Button::class.java.name, back.createAccessibilityNodeInfo().className.toString())
+    }
     private fun capture(name: String) {
         for (command in listOf("mkdir -p /sdcard/Download", "screencap -p /sdcard/Download/$name.png")) {
             instrumentation.uiAutomation.executeShellCommand(command).use { ParcelFileDescriptor.AutoCloseInputStream(it).readBytes() }
