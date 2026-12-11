@@ -26,6 +26,7 @@
         <activity android:name=".HistoryActivity" android:exported="false" />
         <activity android:name=".ParticipantAnnouncementsActivity" android:exported="false" />
         <activity android:name=".OfficialLogoutActivity" android:exported="false" />
+        <activity android:name=".DiagnosticsActivity" android:exported="false" />
         <activity android:name=".CurriculumActivity" android:exported="false" />
         <activity android:name=".EvaluationActivity" android:exported="false" />
         <activity android:name=".AllowanceActivity" android:exported="false" />

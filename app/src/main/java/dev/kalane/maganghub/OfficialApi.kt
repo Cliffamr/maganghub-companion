@@ -19,7 +19,7 @@ class OfficialApi(context: Context) {
     private val state = AppState(appContext)
     private val vault = SessionVault(appContext)
 
-    fun check(): Boolean {
+    fun check(refreshSession: Boolean = true): Boolean {
         val (version, initialCredentials) = synchronized(SessionVault.SESSION_LOCK) {
             state.sessionVersion to vault.credentials()
         }
@@ -31,7 +31,7 @@ class OfficialApi(context: Context) {
         var response: HttpResponse? = null
         try {
             response = request("/users/me/home", "GET", credentials)
-            if (response.status == 401 && response.authenticationRequired && refresh(version, credentials)) {
+            if (response.status == 401 && response.authenticationRequired && refreshSession && refresh(version, credentials)) {
                 credentials = synchronized(SessionVault.SESSION_LOCK) {
                     if (state.sessionVersion == version) vault.credentials() else null
                 }

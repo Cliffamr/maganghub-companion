@@ -49,6 +49,10 @@ class AttendanceDraftInstrumentationTest {
                 val prompt = dialog(a)
                 assertNotNull("Fresh verified matching snapshot must offer native restore", prompt)
                 prompt!!.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+            }
+            // AlertDialog posts the positive listener to the main queue after performClick returns.
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { a ->
                 assertEquals("Draft pendek milik peserta", a.findViewById<EditText>(AttendanceActivity.ID_ACTIVITY).text.toString())
                 assertFalse(a.findViewById<android.widget.CheckBox>(AttendanceActivity.ID_CONFIRM).isChecked)
                 assertNull(AttendanceActivity::class.java.getDeclaredField("locationFix").apply { isAccessible = true }.get(a))

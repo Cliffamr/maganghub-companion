@@ -465,6 +465,10 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         content.addView(NativeUi.space(this, 12))
         addMenu(content, "Pengingat perangkat", "Interval 30 menit, alarm dan izin Android.", "bell") { select("Pengingat") }
         content.addView(NativeUi.space(this, 12))
+        addMenu(content, "Diagnosis aplikasi", "Periksa sesi, API, waktu server, GPS dan notifikasi tanpa data pribadi.", "document") {
+            startActivity(Intent().setClassName(this, "$packageName.DiagnosticsActivity"))
+        }
+        content.addView(NativeUi.space(this, 12))
         addMenu(content, "Privasi & tentang aplikasi", "Pendamping tidak resmi; tidak berafiliasi dengan Kemnaker.", "warning") { privacy() }
         content.addView(NativeUi.button(this, "Keluar akun resmi", false) {
             startActivity(Intent(this, OfficialLogoutActivity::class.java))
