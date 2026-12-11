@@ -32,7 +32,7 @@ class DiagnosticsReportTest {
         assertTrue(text, text.contains("Versi aplikasi: 0.5.3 (8)"))
         assertTrue(text, text.contains("Sesi lokal: Ada"))
         assertTrue(text, text.contains("Verifikasi sesi: Belum diverifikasi"))
-        assertTrue(text, text.contains("HTTP terakhir: 403 — Akses ditolak; periksa sesi atau hak akun"))
+        assertTrue(text, text.contains("HTTP terakhir: 403: Akses ditolak; periksa sesi atau hak akun"))
         assertTrue(text, text.contains("Usia sinkronisasi status: Belum diketahui"))
         assertFalse(text, text.contains(secret))
         listOf("Jam penempatan", "Zona penempatan", "Jaringan internet", "Jaringan tervalidasi", "Transport jaringan",

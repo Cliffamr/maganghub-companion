@@ -4,7 +4,11 @@ import java.time.ZoneId
 
 /** Allowlisted scalars only: never pass a response body, message, account ID or credentials. */
 object DiagnosticsReport {
-    fun format(values: Map<String, Any?>): String {
+    fun format(values: Map<String, Any?>): String = sections(values).joinToString("\n\n") { (title, lines) ->
+        title + "\n" + lines.joinToString("\n")
+    }
+
+    fun sections(values: Map<String, Any?>): List<Pair<String, List<String>>> {
         val unknown = "Belum diketahui"
         fun number(key: String) = (values[key] as? Number)?.toLong()
         fun flag(key: String, yes: String = "Diizinkan", no: String = "Tidak diizinkan") = when (values[key]) {
@@ -32,14 +36,15 @@ object DiagnosticsReport {
         } else unknown
         val zone = (values["zone"] as? String)?.takeIf { it in ZoneId.getAvailableZoneIds() } ?: unknown
         fun channel(key: String) = when (values[key]) { "enabled" -> "Aktif"; "blocked" -> "Diblokir"; "missing" -> "Belum dibuat"; else -> unknown }
-        return listOf(
+        return listOf("Akun & server" to listOf(
             "Versi aplikasi: ${if (version != null && code != null) "$version ($code)" else unknown}",
             "Sesi lokal: ${flag("sessionPresent", "Ada", "Tidak ada")}",
             "Verifikasi sesi: ${if (values["sessionPresent"] == true && values["verified"] == true) "Terverifikasi pada pemeriksaan eksplisit terakhir" else "Belum diverifikasi"}",
-            "HTTP terakhir: ${if (http == null) message else "$http — $message"}",
+            "HTTP terakhir: ${if (http == null) message else "$http: $message"}",
             "Jam penempatan: ${flag("clockAvailable", "Tersedia", "Tidak tersedia")}",
             "Zona penempatan: $zone",
-            "Usia sinkronisasi status: $age",
+            "Usia sinkronisasi status: $age"
+        ), "Perangkat & izin" to listOf(
             "Jaringan internet: ${flag("internet", "Tersedia", "Tidak tersedia")}",
             "Jaringan tervalidasi: ${flag("validated", "Ya", "Tidak")}",
             "Transport jaringan: ${when(values["networkTransport"]) { "wifi" -> "Wi-Fi"; "cellular" -> "Seluler"; "ethernet" -> "Ethernet"; "vpn" -> "VPN"; "other" -> "Lainnya"; "none" -> "Tidak ada"; else -> unknown }}",
@@ -57,6 +62,6 @@ object DiagnosticsReport {
             "Alarm tepat: ${flag("exactAlarm")}",
             "Optimasi baterai: ${flag("batteryExempt", "Dikecualikan", "Tidak dikecualikan")}",
             "Catatan: Sesi lokal bukan bukti akun aktif. HTTP terakhir dapat berasal dari cache beranda, bukan permintaan profil terakhir. Profil gagal belum dapat dipastikan dari status ini. Jam penempatan tidak membuktikan GPS siap. Tidak ada data akun atau isi laporan disalin."
-        ).joinToString("\n")
+        ))
     }
 }

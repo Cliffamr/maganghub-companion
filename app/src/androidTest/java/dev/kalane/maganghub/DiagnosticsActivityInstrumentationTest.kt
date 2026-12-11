@@ -47,7 +47,7 @@ class DiagnosticsActivityInstrumentationTest {
             var loaded = false
             while (!loaded && android.os.SystemClock.elapsedRealtime() < deadline) {
                 scenario.onActivity { activity ->
-                    loaded = activity.window.decorView.findViewWithTag<TextView>("diagnostics-report")?.text?.contains("403 —") == true
+                    loaded = reportText(activity.window.decorView).contains("403:")
                 }
                 if (!loaded) Thread.sleep(50)
             }
@@ -55,7 +55,7 @@ class DiagnosticsActivityInstrumentationTest {
             scenario.onActivity { activity ->
                 val root = activity.window.decorView
                 assertFalse("WebView tidak diizinkan", descendants(root).any { it is WebView })
-                val text = root.findViewWithTag<TextView>("diagnostics-report").text.toString()
+                val text = reportText(root)
                 listOf("Versi aplikasi", "Sesi lokal", "Verifikasi sesi", "HTTP terakhir", "Jam penempatan", "Zona penempatan",
                     "Usia sinkronisasi status", "Jaringan internet", "Jaringan tervalidasi", "Transport jaringan", "Lokasi presisi",
                     "Lokasi perkiraan", "Lokasi latar", "Provider GPS", "Izin notifikasi", "Notifikasi aplikasi", "Kanal pengingat",
@@ -94,8 +94,8 @@ class DiagnosticsActivityInstrumentationTest {
             }
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             scenario.onActivity { activity ->
-                val text = activity.window.decorView.findViewWithTag<TextView>("diagnostics-report").text.toString()
-                assertFalse("Previous generation HTTP result must not publish", text.contains("201 —"))
+                val text = reportText(activity.window.decorView)
+                assertFalse("Previous generation HTTP result must not publish", text.contains("HTTP terakhir: 201:"))
                 assertTrue(text.contains("Verifikasi sesi: Belum diverifikasi"))
             }
             assertEquals("synthetic-no-api", state.lastMessage)
@@ -110,14 +110,14 @@ class DiagnosticsActivityInstrumentationTest {
         ActivityScenario.launch(DiagnosticsActivity::class.java).use { scenario ->
             waitLoaded(scenario)
             scenario.onActivity { activity ->
-                val text = DiagnosticsReport.format(mapOf("sessionPresent" to true, "verified" to true))
-                DiagnosticsActivity::class.java.getDeclaredField("report").apply { isAccessible = true }.set(activity, text)
-                activity.window.decorView.findViewWithTag<TextView>("diagnostics-report").text = text
+                DiagnosticsActivity::class.java.getDeclaredMethod("renderReport", Map::class.java).apply { isAccessible = true }
+                    .invoke(activity, mapOf("sessionPresent" to true, "verified" to true))
+                assertTrue(reportText(activity.window.decorView).contains("Terverifikasi pada pemeriksaan eksplisit terakhir"))
                 synchronized(SessionVault.SESSION_LOCK) { state.sessionVersion = generation + 1 }
                 activity.window.decorView.findViewWithTag<View>("diagnostics-copy").performClick()
                 val copied = activity.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
                 assertTrue("Stale verification must not reach clipboard", copied.contains("Verifikasi sesi: Belum diverifikasi"))
-                assertFalse(activity.window.decorView.findViewWithTag<TextView>("diagnostics-report").text.contains("Terverifikasi pada"))
+                assertFalse(reportText(activity.window.decorView).contains("Terverifikasi pada"))
             }
             assertEquals("synthetic-no-api", state.lastMessage)
         }
@@ -130,6 +130,12 @@ class DiagnosticsActivityInstrumentationTest {
             if (!ready) Thread.sleep(25)
         }
         assertTrue("Initial local snapshot loaded", ready)
+    }
+    private fun reportText(root: View): String {
+        val report = root.findViewWithTag<ViewGroup>("diagnostics-report")
+        return (0 until report.childCount).joinToString("\n\n") { index ->
+            descendants(report.getChildAt(index)).filterIsInstance<TextView>().joinToString("\n") { it.text.toString() }
+        }
     }
     private fun descendants(view: View): List<View> = listOf(view) +
         if (view is ViewGroup) (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
