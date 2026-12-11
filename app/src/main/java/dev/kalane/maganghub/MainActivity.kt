@@ -474,7 +474,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             startActivity(Intent(this, OfficialLogoutActivity::class.java))
         })
         content.addView(NativeUi.button(this, "Putus tautan akun", false) {
-            AlertDialog.Builder(this).setTitle("Hapus sesi lokal?").setMessage("Sesi lokal dan data login WebView dibersihkan. Akun, laporan dan data MagangHub tidak dihapus.")
+            AlertDialog.Builder(this).setTitle("Hapus sesi lokal?").setMessage("Sesi lokal, draft pribadi dan data login WebView dibersihkan; jadwal kirim dicabut. Template lokal tetap tersimpan. Akun, laporan dan data MagangHub tidak dihapus.")
                 .setNegativeButton("Batal", null).setPositiveButton("Putus tautan") { _, _ ->
                     toast("Memutus sesi; menunggu pengiriman aktif selesai bila ada.")
                     executor.execute { OfficialApi(this).disconnect(); runOnUiThread { if (!isDestroyed) { profile = null; participantHome = null; render() } } }

@@ -20,3 +20,6 @@ for variant in debug release; do
     timeout 60s adb shell am instrument -w -e class dev.kalane.maganghub.StableUpgradeInstrumentationTest -e upgrade_phase "$phase" dev.kalane.maganghub.test/androidx.test.runner.AndroidJUnitRunner > "artifacts/upgrade-$phase.txt"
     python3 -c 'from pathlib import Path; import sys; assert "OK (1 test)" in Path(sys.argv[1]).read_text(), "Encrypted upgrade fixture failed"' "artifacts/upgrade-$phase.txt"
 done
+# Exercise the actual non-debuggable release after the preservation fixture is cleaned up.
+timeout 240s adb shell am instrument -w -e class dev.kalane.maganghub.PriorityAccountIntegrationTest,dev.kalane.maganghub.DiagnosticsActivityInstrumentationTest,dev.kalane.maganghub.AttendanceDraftStoreInstrumentationTest,dev.kalane.maganghub.TemplateBackupInstrumentationTest,dev.kalane.maganghub.LeaveConfirmationInstrumentationTest dev.kalane.maganghub.test/androidx.test.runner.AndroidJUnitRunner > artifacts/release-native-smoke.txt
+python3 -c 'from pathlib import Path; import re; text=Path("artifacts/release-native-smoke.txt").read_text(); assert re.search(r"OK \([1-9][0-9]* tests?\)",text) and "FAILURES!!!" not in text, "Published release native smoke failed"'

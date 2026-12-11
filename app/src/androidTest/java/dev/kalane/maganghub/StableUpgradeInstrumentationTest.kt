@@ -23,6 +23,10 @@ class StableUpgradeInstrumentationTest {
             AutoSubmitStore(context).clear()
             AutoSubmitStore(context).save(template)
             SessionVault(context).save("fixture-stable-upgrade-only", "")
+            AttendanceDraftStore(context).clear()
+            val drafts = AttendanceDraftStore(context)
+            val partial = AttendanceInput("PRESENT", "Upgrade partial fixture", "", "", "", false)
+            drafts.save("upgrade-owner", "2026-12-10", partial, drafts.revision("upgrade-owner", "2026-12-10"))
             assertTrue(context.getSharedPreferences("stable_upgrade_fixture", Context.MODE_PRIVATE).edit().putBoolean("persisted", true).commit())
             assertEquals(template, AutoSubmitStore(context).templates().single())
             return
@@ -32,9 +36,11 @@ class StableUpgradeInstrumentationTest {
             assertTrue("Update must preserve preferences without uninstall", context.getSharedPreferences("stable_upgrade_fixture", Context.MODE_PRIVATE).getBoolean("persisted", false))
             assertEquals("Update must preserve the encrypted template and Keystore", template, AutoSubmitStore(context).templates().single())
             assertEquals("Update must preserve encrypted session", "fixture-stable-upgrade-only", SessionVault(context).credentials()?.accessToken)
+            assertEquals("Update must preserve encrypted partial drafts", "Upgrade partial fixture", AttendanceDraftStore(context).load("upgrade-owner", "2026-12-10")?.activity)
         } finally {
             SessionVault(context).clear()
             AutoSubmitStore(context).clear()
+            AttendanceDraftStore(context).clear()
             context.getSharedPreferences("stable_upgrade_fixture", Context.MODE_PRIVATE).edit().clear().commit()
         }
     }

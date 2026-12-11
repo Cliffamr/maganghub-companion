@@ -79,7 +79,7 @@ class OfficialLogoutActivity : Activity() {
         if (attempted) return
         confirmation = AlertDialog.Builder(this)
             .setTitle("Keluar dari Monev dan SSO?")
-            .setMessage("Permintaan logout resmi akan dikirim. Sesi lokal dan jadwal latar dihentikan walaupun jaringan gagal. Anda dapat melanjutkan ke situs resmi untuk mengakhiri SSO.")
+            .setMessage("Permintaan logout resmi akan dikirim. Sesi lokal dan draft pribadi dibersihkan; jadwal latar dihentikan walaupun jaringan gagal. Template lokal tetap tersimpan. Anda dapat melanjutkan ke situs resmi untuk mengakhiri SSO.")
             .setNegativeButton("Batal", null)
             .setPositiveButton("Ya, keluar") { _, _ ->
                 if (attempted) return@setPositiveButton

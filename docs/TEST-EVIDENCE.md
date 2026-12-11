@@ -294,6 +294,15 @@ Run `48492684519`, source `31f7042`:
 - Parent read full CI `48711321421` at exact `395888cc5a1fd026925abfad060ec1ea0be54e9c`: Kotlin/JVM/lint/APK assembly succeeded; emulator and replacement phases pending at this update. No0.6release or data-retention acceptance claimed.
 - Parent diagnostic-only check source contract observed RED then GREEN: the explicit read-only caller can disable auth-refresh POST; ordinary existing callers retain refresh behavior.14Python static tests pass on the current parent working tree. Feature integration/full exact-source gate still required.
 
+## Priority0.6 integration — exact artifacts and review blockers
+
+- Backup `a01635a`: parent downloaded latest native `48713121024` **6tests/0failures/0errors/0skipped**, unit `48713124494` **191/0/0/0**. Earlier codec RED `48709267506` was189unit/1expected failure; strict codec GREEN plus SAF privacy/cancel/fixture round-trip/preview/atomic merge were read from XML. No live provider writes.
+- Draft child native `48711173540` failed1of18: positive-dialog test asserted text before Android's posted listener. Parent corrected test timing only. Final child unit `48711328950`188pass; this is not draft native acceptance.
+- Diagnostics formatter actual RED `48711040575`190unit/2missing formatter failures, GREEN `48711410195`190unit/0failure. Screen RED `48711415328`1missing Activity failure. Parent integrated Activity/manifest/account route and GET-only refresh option.
+- Integration `48713785597`, exact`c190253`, actual17native/2failures/0errors/0skipped: logout erased templates; navigation test clicked nonclickable TextView instead of its native target. All other15cases (draft/backup/diagnostics) passed. `ad851ad` uses clearSchedule() plus draft clear at logout; navigation harness now clicks actual clickable ancestor. Focused logout `48714761913` pending; no GREEN inferred yet.
+- Signing full first attempt `48711321421`188unit passed,157native/8failures; parent inspected screenshot showing **Pixel Launcher isn't responding**, stealing focus from unrelated UI tests. Same-source rerun dispatched without weakened assertions. No upgrade-data-preservation result existed on first attempt because it failed before that phase.
+- Independent review `deleg_edd8fa5d` found draft stale recovery after newer edits, edits lost during in-flight submission, dirty state cleared before successful persistence; backup import refresh replacing unsaved editor; diagnostics stale verified snapshot after session change. Logout integration gap already covered by actual RED above. These are release blockers, not a completed0.6release; fixes/regression gates pending.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
