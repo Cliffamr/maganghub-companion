@@ -2,8 +2,10 @@ package dev.kalane.maganghub
 
 import android.graphics.Color
 import android.view.View
+import android.view.KeyEvent
 import android.widget.Button
 import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.*
 import org.junit.Test
@@ -26,22 +28,30 @@ class SharedUiPolishInstrumentationTest {
 
     @Test fun nativeButtonHasVisibleFocusPressedAndDisabledStates() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            var clicked = 0
+            lateinit var button: Button
             scenario.onActivity { activity ->
-                var clicked = 0
-                val button = NativeUi.button(activity, "Fixture action") { clicked++ }
+                button = NativeUi.button(activity, "Fixture action") { clicked++ }
                 activity.setContentView(button)
                 assertTrue("Native button must keep its accessible action role", button.createAccessibilityNodeInfo().className == Button::class.java.name)
                 assertTrue("A shared foreground must paint focus and pressed feedback", button.foreground?.isStateful == true)
                 button.isFocusableInTouchMode = true
                 assertTrue(button.requestFocus())
                 assertTrue(button.hasFocus())
-                assertTrue(button.performClick())
+            }
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+            instrumentation.waitForIdleSync()
+            scenario.onActivity {
                 assertEquals(1, clicked)
                 button.isEnabled = false
                 assertFalse(button.isEnabled)
                 assertTrue(button.currentTextColor != Color.TRANSPARENT)
                 assertTrue(button.textColors.isStateful)
             }
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+            instrumentation.waitForIdleSync()
+            assertEquals("Disabled keyboard action must never dispatch", 1, clicked)
         }
     }
 
