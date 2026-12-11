@@ -32,6 +32,13 @@ class AutoSubmitStore(context: Context) {
         writeLocked(Root(updated, root.scheduled?.copy()))
     }
 
+    /** One validated encrypted commit; an existing dated authorization is never changed. */
+    fun importTemplates(incoming: List<ReportTemplate>) = synchronized(SessionVault.SESSION_LOCK) {
+        val root = readLocked()
+        val merged = TemplateBackup.merge(root.templates, incoming)
+        if (incoming.isNotEmpty()) writeLocked(Root(merged, root.scheduled?.copy()))
+    }
+
     fun delete(id: String) = synchronized(SessionVault.SESSION_LOCK) {
         require(AutoSubmitPolicy.validUuid(id)) { "ID template tidak valid." }
         val root = readLocked()

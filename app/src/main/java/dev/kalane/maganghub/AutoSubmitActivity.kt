@@ -41,6 +41,9 @@ class AutoSubmitActivity : Activity() {
         private const val REQUEST_FOREGROUND_LOCATION = 2401
         private const val REQUEST_BACKGROUND_LOCATION = 2402
         private const val REQUEST_NOTIFICATIONS = 2403
+        private const val REQUEST_TEMPLATE_EXPORT = 2410
+        private const val REQUEST_TEMPLATE_IMPORT = 2411
+        private const val KEY_BACKUP_REQUEST = "template_backup.request"
         private const val MAX_NAME = 80
         private const val MAX_TEXT = 5_000
         private const val MIN_TEXT = 100
@@ -53,6 +56,8 @@ class AutoSubmitActivity : Activity() {
 
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private var alive = true
+    private var backupRequest = 0
+    private var backupBusy = false
     private var loading = false
     private var templatesLoading = false
     private var suppressTemplateSelection = false
@@ -82,6 +87,7 @@ class AutoSubmitActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildUi()
+        backupRequest = savedInstanceState?.getInt(KEY_BACKUP_REQUEST, 0) ?: 0
         restoreDraft(savedInstanceState)
         refreshTemplates()
         refreshScheduled()
@@ -95,6 +101,7 @@ class AutoSubmitActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt(KEY_BACKUP_REQUEST, backupRequest)
         outState.putString(KEY_NAME, nameText.text.toString())
         outState.putString(KEY_ACTIVITY, activityText.text.toString())
         outState.putString(KEY_LESSON, lessonText.text.toString())
@@ -164,6 +171,8 @@ class AutoSubmitActivity : Activity() {
         templateCard.addView(NativeUi.text(this, "Pilih template tersimpan, lalu sesuaikan isian dengan kegiatan yang benar-benar dilakukan hari ini.", 13, NativeUi.MUTED).apply {
             setPadding(NativeUi.dp(this@AutoSubmitActivity, 4), NativeUi.dp(this@AutoSubmitActivity, 8), 0, 0)
         })
+        templateCard.addView(NativeUi.button(this, "Ekspor template", false) { confirmTemplateExport() }.apply { tag = "template_backup_export" })
+        templateCard.addView(NativeUi.button(this, "Impor template", false) { openTemplateDocument(REQUEST_TEMPLATE_IMPORT) }.apply { tag = "template_backup_import" })
         body.addView(templateCard)
         body.addView(NativeUi.space(this, 12))
 
@@ -220,6 +229,85 @@ class AutoSubmitActivity : Activity() {
         setContentView(scroll)
         updateTemplateButtons()
         updatePermissionCopy()
+    }
+
+    private fun confirmTemplateExport() {
+        if (backupBusy || backupRequest != 0) return
+        AlertDialog.Builder(this).setTitle("Ekspor template lokal?")
+            .setMessage("Berkas JSON tidak terenkripsi: nama, aktivitas, pembelajaran, kendala, dan ID template dapat dibaca siapa pun yang memiliki berkas. Simpan di perangkat, bukan cloud. Token, akun, profil, jadwal, persetujuan, dan GPS tidak diekspor.")
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Pilih berkas") { _, _ -> openTemplateDocument(REQUEST_TEMPLATE_EXPORT) }.show()
+    }
+
+    private fun openTemplateDocument(request: Int) {
+        if (backupBusy || backupRequest != 0) return
+        val action = if (request == REQUEST_TEMPLATE_EXPORT) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT
+        val intent = Intent(action).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+            .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        if (request == REQUEST_TEMPLATE_EXPORT) intent.putExtra(Intent.EXTRA_TITLE, "maganghub-templates.json")
+        backupRequest = request
+        try { startActivityForResult(intent, request) }
+        catch (_: Exception) { backupRequest = 0; showError("Pemilih berkas tidak tersedia; template dan jadwal tidak berubah.") }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode !in setOf(REQUEST_TEMPLATE_EXPORT, REQUEST_TEMPLATE_IMPORT) || backupRequest != requestCode) return
+        backupRequest = 0
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        if (uri.scheme != "content" || backupBusy) { showError("Berkas tidak dapat diakses."); return }
+        backupBusy = true
+        executor.execute {
+            var preview: List<ReportTemplate>? = null
+            val failure = try {
+                if (requestCode == REQUEST_TEMPLATE_EXPORT) {
+                    val bytes = TemplateBackup.encode(AutoSubmitStore(this).templates())
+                    (contentResolver.openOutputStream(uri, "wt") ?: error("Tidak ada stream")).use { it.write(bytes); it.flush() }
+                } else {
+                    preview = (contentResolver.openInputStream(uri) ?: error("Tidak ada stream")).use { TemplateBackup.read(it) }
+                }
+                null
+            } catch (_: Exception) { "Berkas gagal dibaca atau disimpan. Periksa format dan batas 1 MiB; template dan jadwal tidak berubah. Ekspor gagal dapat meninggalkan berkas tidak lengkap." }
+            if (!alive) return@execute
+            runOnUiThread {
+                backupBusy = false
+                if (failure != null) showError(failure)
+                else if (preview != null) previewTemplateImport(preview!!)
+                else showStatus("Template diekspor sebagai JSON tidak terenkripsi. Simpan berkas dengan aman.", NativeUi.GREEN)
+            }
+        }
+    }
+
+    private fun previewTemplateImport(items: List<ReportTemplate>) {
+        if (backupBusy || items.isEmpty()) { showError("Tidak ada template untuk diimpor."); return }
+        val body = NativeUi.column(this)
+        body.setPadding(NativeUi.dp(this, 16), 0, NativeUi.dp(this, 16), 0)
+        body.addView(NativeUi.text(this, "${items.size} template akan ditambahkan, tanpa menimpa template lama. ID bentrok diganti. Jadwal dan persetujuan tidak diimpor atau diubah. Tinjau isi sebelum konfirmasi.", 14, NativeUi.MUTED))
+        items.forEach { item ->
+            body.addView(NativeUi.text(this, item.name, 17, NativeUi.INK, true))
+            body.addView(NativeUi.text(this, "Aktivitas\n${item.activity}\n\nPembelajaran\n${item.lesson}\n\nKendala\n${item.obstacles}\n", 14, NativeUi.INK))
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Pratinjau impor template")
+            .setView(ScrollView(this).apply { addView(body) }).setNegativeButton("Batal", null)
+            .setPositiveButton("Impor template") { _, _ ->
+                if (!backupBusy) {
+                    backupBusy = true
+                    executor.execute {
+                        val failure = try { AutoSubmitStore(this).importTemplates(items); null }
+                        catch (_: Exception) { "Impor ditolak; periksa batas gabungan 20 template. Template dan jadwal tidak berubah." }
+                        if (!alive) return@execute
+                        runOnUiThread {
+                            backupBusy = false
+                            if (failure != null) showError(failure) else {
+                                showStatus("${items.size} template diimpor. Jadwal dan persetujuan tetap tidak berubah.", NativeUi.GREEN)
+                                refreshTemplates()
+                            }
+                        }
+                    }
+                }
+            }.create()
+        dialog.show()
     }
 
     private fun singleLineField(parent: LinearLayout, labelText: String, maxLength: Int, hintText: String): EditText {
