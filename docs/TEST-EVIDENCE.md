@@ -279,6 +279,13 @@ Run `48492684519`, source `31f7042`:
 - Actual screenshot `native-leave-confirmation.png` inspected: title, date, exact attendance label and BATAL/YA,KIRIMIZIN readable/unclipped; no system ANR overlay. Fixture only, not real account or successful API write.
 - Final full gate `48704458835` still pending. No0.5.3release yet. Earlier full candidate `48703659344` is not final acceptance.
 
+## Leave confirmation0.5.3 — full GREEN and public release
+
+- Full `48704458835`, exact source **`1b05faaf6bbb42979550c5ff614f034a3bc3cf05`**, completed/success. Parent downloaded **188JVMtests/0failures/0errors/0skipped**, **157native tests/0failures/0errors/0skipped**; all3 LeaveConfirmationInstrumentationTest cases present/pass. Python10/Rust8 plus fmt/clippy, JNIARM64/x86_64, signaturev2/ZIP16KBalignment passed; lint0error/0fatal/157warnings.
+- Final full-artifact confirmation screenshot inspected: title/date/exact status/BATAL/YA,KIRIMIZIN readable, no ANR overlay. Manifest decoded0.5.3/code8; DEX contains confirmation copy plus unchanged API enums. Earlier full candidate `48703659344` had188JVMpass and157native/1failure on the already-corrected asynchronous positive-button test, not a releasable build.
+- Public prerelease https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.5.3-test; exacttag1b05faa/prerelease/non-draft verified, all5assets downloaded through anonymous HTTPS and byte/checksummatched. Prior0.5.2 remains intact. APK7621615bytes; SHA256 `970f97d14e2b4a4f500a6ca28c3cb077c680ae6421b291a119a3f215d5481adc`.
+- v2signer `23fb15a72952e327c9f12fd68d47831ca01d09986f61494024ce3160f01b7491` differs from0.5.2; release warns local-template/data backup before uninstall/reinstall. Stable signing/backup/draft/diagnosis pack is not included. No production business mutation or live-account success claimed.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
