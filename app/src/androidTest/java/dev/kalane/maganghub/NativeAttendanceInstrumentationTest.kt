@@ -99,8 +99,8 @@ class NativeAttendanceInstrumentationTest {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
             }
             scenario.onActivity { activity ->
-                val content = activity.findViewById<ViewGroup>(android.R.id.content)
-                (content.getChildAt(0) as android.widget.ScrollView).fullScroll(View.FOCUS_DOWN)
+                generateSequence(activity.findViewById<View>(AttendanceActivity.ID_ACTIVITY)) { it.parent as? View }
+                    .filterIsInstance<android.widget.ScrollView>().single().fullScroll(View.FOCUS_DOWN)
             }
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("screencap -p /sdcard/Download/native-attendance-bottom.png").use {
@@ -207,8 +207,8 @@ class NativeAttendanceInstrumentationTest {
                     )
                     assertFalse("Complete, confirmed text without GPS must not enable submission", activity.findViewById<Button>(AttendanceActivity.ID_SUBMIT).isEnabled)
                     assertNoWebView(activity.window.decorView)
-                    val content = activity.findViewById<ViewGroup>(android.R.id.content)
-                    (content.getChildAt(0) as android.widget.ScrollView).fullScroll(View.FOCUS_DOWN)
+                    generateSequence(activity.findViewById<View>(AttendanceActivity.ID_ACTIVITY)) { it.parent as? View }
+                        .filterIsInstance<android.widget.ScrollView>().single().fullScroll(View.FOCUS_DOWN)
                 }
                 if (participantStatus == "null") {
                     instrumentation.waitForIdleSync()
