@@ -80,11 +80,11 @@ class HistoryActivity : Activity() {
             isFillViewport = true
             fitsSystemWindows = true
         }
-        val body = NativeUi.column(this).apply { setPadding(dp(16), dp(24), dp(16), dp(24)) }
+        val body = NativeUi.column(this).apply { setPadding(dp(4), dp(16), dp(4), dp(16)) }
         root.addView(body)
-        body.addView(NativeUi.text(this, "Riwayat Kehadiran", 28, NativeUi.INK, true).apply { id = ID_TITLE })
-        body.addView(NativeUi.text(this, "Lihat catatan kehadiran dan laporan harian Anda.", 16, NativeUi.MUTED).apply {
-            setPadding(0, dp(8), 0, dp(24))
+        body.addView(NativeUi.text(this, "Riwayat Kehadiran", 24, NativeUi.INK, true).apply { id = ID_TITLE; setPadding(dp(12), 0, dp(12), 0) })
+        body.addView(NativeUi.text(this, "Lihat catatan kehadiran dan laporan harian Anda.", 14, NativeUi.MUTED).apply {
+            setPadding(dp(12), dp(6), dp(12), dp(12))
         })
         calendar = NativeUi.column(this).apply { visibility = View.GONE }
         body.addView(calendar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
@@ -99,7 +99,7 @@ class HistoryActivity : Activity() {
             visibility = View.GONE
         }
         body.addView(retryButton)
-        rows = NativeUi.column(this).apply { id = ID_ROWS }
+        rows = NativeUi.column(this).apply { id = ID_ROWS; setPadding(dp(12), 0, dp(12), 0) }
         body.addView(rows)
         setContentView(root)
     }
@@ -202,8 +202,8 @@ class HistoryActivity : Activity() {
         retryButton.visibility = View.GONE
         calendar.visibility = View.VISIBLE
         calendar.addView(periodSwitcher(snapshot, start, end))
-        val panel = NativeUi.card(this).apply { setPadding(dp(10), dp(10), dp(10), dp(16)) }
-        calendar.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        val panel = NativeUi.card(this).apply { setPadding(0, dp(6), 0, dp(10)) }
+        calendar.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         val byDate = snapshot.days.associateBy { it.date }
         val offDays = snapshot.profile.optJSONArray("off_days")
         val offDayNames = if (offDays == null) emptySet() else (0 until offDays.length())
@@ -215,14 +215,13 @@ class HistoryActivity : Activity() {
         }
         val grid = NativeUi.column(this).apply {
             background = NativeUi.background(NativeUi.SURFACE, 10, this@HistoryActivity, NativeUi.BORDER)
-            clipToOutline = true
             setPadding(dp(1), dp(1), dp(1), dp(1))
         }
         panel.addView(grid)
         val header = LinearLayout(this)
         listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min").forEach { label ->
-            header.addView(NativeUi.text(this, label, 13, NativeUi.MUTED, true).apply { gravity = Gravity.CENTER },
-                LinearLayout.LayoutParams(0, dp(46), 1f))
+            header.addView(NativeUi.text(this, label, 11, NativeUi.MUTED, true).apply { gravity = Gravity.CENTER; minimumHeight = dp(36) },
+                LinearLayout.LayoutParams(0, -2, 1f))
         }
         grid.addView(header)
         val offset = start.dayOfWeek.value - 1
@@ -242,7 +241,7 @@ class HistoryActivity : Activity() {
                         renderHistorySnapshot(snapshot)
                     }
                 }
-                row.addView(cell, LinearLayout.LayoutParams(0, dp(54), 1f))
+                row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
             }
             grid.addView(row)
             firstWeek = false
@@ -272,6 +271,8 @@ class HistoryActivity : Activity() {
                 isFocusable = isEnabled
                 alpha = if (isEnabled) 1f else 0.35f
                 contentDescription = if (previous) "Periode sebelumnya" else "Periode berikutnya"
+                NativeUi.interactive(this)
+                isFocusable = isEnabled
                 addView(NativeUi.icon(this@HistoryActivity, "chevron", NativeUi.INK, 20).apply {
                     if (previous) rotation = 180f
                 }, android.widget.FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
@@ -306,6 +307,9 @@ class HistoryActivity : Activity() {
             isClickable = true
             isFocusable = true
             isSelected = chosen
+            minimumHeight = dp(54)
+            setPadding(0, dp(5), 0, dp(5))
+            NativeUi.interactive(this, 0)
             background = NativeUi.background(
                 if (chosen) NativeUi.BLUE_TINT else if (holiday) NativeUi.PAGE else NativeUi.SURFACE,
                 0, this@HistoryActivity, if (chosen) NativeUi.BLUE else null
@@ -315,9 +319,11 @@ class HistoryActivity : Activity() {
             addView(NativeUi.text(this@HistoryActivity, date.dayOfMonth.toString(), 14,
                 if (isToday) Color.WHITE else if (date > today && !holiday) NativeUi.MUTED else NativeUi.INK, true).apply {
                 gravity = Gravity.CENTER
+                minimumHeight = dp(26)
+                minimumWidth = dp(26)
                 if (isToday) background = NativeUi.background(NativeUi.BLUE, 24, this@HistoryActivity)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(dp(26), dp(26)))
+            }, LinearLayout.LayoutParams(-2, -2))
             addView(StatusMark(this@HistoryActivity, status), LinearLayout.LayoutParams(dp(14), dp(14)).apply { topMargin = dp(3) })
             setOnClickListener {
                 if (currentSession(version)) {
@@ -342,12 +348,12 @@ class HistoryActivity : Activity() {
             group.forEachIndexed { index, status ->
                 val item = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
                 item.addView(StatusMark(this, status), LinearLayout.LayoutParams(dp(10), dp(12)).apply { rightMargin = dp(5) })
-                item.addView(NativeUi.text(this, status.label, 12, NativeUi.INK, true), LinearLayout.LayoutParams(0, -2, 1f))
+                item.addView(NativeUi.text(this, status.label, 12, NativeUi.INK), LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(item, LinearLayout.LayoutParams(0, -2, status.label.length.toFloat()).apply {
                     if (index < group.lastIndex) rightMargin = dp(10)
                 })
             }
-            panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+            panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); leftMargin = dp(8); rightMargin = dp(8) })
         }
     }
 
@@ -356,6 +362,7 @@ class HistoryActivity : Activity() {
             isClickable = true
             isFocusable = true
             contentDescription = "$date, ${status.label}. Buka detail laporan."
+            NativeUi.interactive(this, 16)
             setOnClickListener { if (currentSession(version)) openDate(date.toString()) }
         }
         val pattern = if (holiday == null) "EEEE, d MMMM yyyy" else "d MMMM yyyy"
