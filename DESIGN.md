@@ -1,0 +1,34 @@
+# Magang Pengingat: native UI direction
+
+Approved scope: correct audit `anti-slop/audit-001-2026-12-11.md` findings1-9, following the user's "gas perbaiki". Anti-slop mode remains AFTER; this is the approved correction phase, not an unapproved new theme.
+
+Source filter: miqdadbadjuber/anti-slop `aff9f88931fd0b168d4d350e6a94c17cd9682c7e`, core/UI/layoutmobile/human. Palette/reference identity comes from existing first-party MagangHub screenshots and `NativeUi`. No new logo, avatar, photography, generic illustration, route or external font.
+
+## Design read and dials
+
+Android daily internship reporting for participants, a calm administrative notebook centered on today's verified status and the user's next safe action.
+
+ENERGY1 / RHYTHM2 / MOTION1. Calm headings; varied grouping follows task importance; native pressed/focus feedback only, no decorative loops or transitions.
+
+## Reasons and tokens
+
+- Keep primary blue `#0759D8`: established first-party reference and primary-action identity, not a generic gradient. Restrict filled emphasis to the job of the current screen.
+- Keep page `#E9EEF5`, white surfaces and ink `#101828`: preserve visual continuity with the working native app. Darken secondary text and input/focus boundaries where measured contrast requires it. Separate control borders from decorative dividers.
+- System sans-serif in sp: offline, respects Android accessibility sizing, no new download or dependency. Page title about24sp, section18sp, body15-16sp, helpers13sp. Scale layout with content, not clipping or tiny font fallback.
+- Outer mobile gutters12-16dp, small field gaps8dp, section gaps16-20dp: related content stays together, unrelated tasks visibly separate. Calendar may reduce nested gutters to preserve44dp targets on320dp rather than squeeze text.
+- Radius: inputs/buttons10-12dp, grouped surfaces14-16dp, real avatar/status geometry retained. Cards group related information, not every secondary menu action. No universal floating elevation.
+- One focal point: today's status/action on Home; entered report on Attendance; editor on Templates; selected date on History; readable account/server/device status on Diagnostics.
+- Error information sits by the field plus an announced summary. Neutral fields before interaction, error after invalid input interaction/attempt, existing validation remains authoritative.
+- All touch actions minimum44dp, prefer48dp, wrap text and reflow horizontal actions on narrow/large-font layouts. System/IME safe areas reserve actual room; footer/last action remains reachable.
+- Native ripple/pressed state and visible focus are information that an action is targeted, not decoration. Custom native action containers expose correct role/name/selected state.
+- Date, attendance symbols, report status and real placement time provide identity. They stay tied to verified data; no fake metrics, sample identities or testimonial assets enter production.
+
+## Preserved boundaries
+
+No change to API payload/status enums, credentials, authenticated time/placement zones, GPS acquisition/freshness, draft/template encryption/ownership, scheduled authorization, uncertainty/no-retry, explicit send/import/delete/logout confirmation. Existing exact functional labels and routes remain unless a scoped copy punctuation fix requires an assertion update. All feature rendering native except hosted SSO authentication.
+
+## Acceptance
+
+Observe focused RED before production UI correction; verify source-specific GREEN, screenshot ordinary/narrow320dp/font2.0 states, native keyboard focus and input/IME reachability. Existing full JVM/native/release/upgrade gates remain required. Reuse stable signing; version0.6.1/code10 intended. Upgrade data retention must not require uninstall from0.6.0. Device/provider/OEM acceptance remains separate.
+
+Delivery includes before/after native screenshots, an element-action evidence list, correction mapping for findings1-9, and all four anti-slop Delivery Gate blocks. Mark any scope not run honestly; no claim of pixel identity or full real-account acceptance from fixtures.
