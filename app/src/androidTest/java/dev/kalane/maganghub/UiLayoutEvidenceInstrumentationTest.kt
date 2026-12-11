@@ -232,6 +232,30 @@ class UiLayoutEvidenceInstrumentationTest {
             label.requestRectangleOnScreen(Rect(0, 0, label.width, label.height), true)
         }
         settle()
+        // Reachability is a user gesture contract, not a promise that every nested container
+        // implements requestChildRectangleOnScreen. Keep full visibility assertions below.
+        val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
+        for (attempt in 0 until 10) {
+            var complete = false
+            var below = true
+            val viewport = Rect()
+            scenario.onActivity { a ->
+                val label = text(a.window.decorView, value)
+                val visible = Rect()
+                complete = label.getGlobalVisibleRect(visible) && visible.height() >= label.height - 1 && visible.width() >= label.width - 1
+                var parent = label.parent
+                while (parent is View && parent !is android.widget.ScrollView) parent = parent.parent
+                assertTrue("Fixture belongs to a visible native scroll container", (parent as? View)?.getGlobalVisibleRect(viewport) == true)
+                val xy = IntArray(2); label.getLocationOnScreen(xy)
+                below = xy[1] + label.height > viewport.bottom
+            }
+            if (complete) break
+            val x = viewport.centerX()
+            val top = viewport.top + viewport.height() / 4
+            val bottom = viewport.bottom - viewport.height() / 4
+            assertTrue("Native scroll gesture dispatch", device.swipe(x, if (below) bottom else top, x, if (below) top else bottom, 20))
+            settle()
+        }
         scenario.onActivity { a ->
             assertVisibleTextBounds(a.window.decorView)
             val label = text(a.window.decorView, value)
