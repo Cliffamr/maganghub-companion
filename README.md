@@ -15,6 +15,10 @@ Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak ber
 - Jaringan/error/sesi berakhir/data lama adalah **status tidak diketahui**, bukan belum presensi.
 - Alarm kritis dapat memberi peringatan aman saat status belum dapat diperiksa; bunyi maksimal 60 detik. Ini bukan klaim peserta belum hadir.
 
+## Rilis0.5.2 — label Kehadiran
+
+[Unduh0.5.2 dan catatan instalasi](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.5.2-test). Dropdown: Hadir / Tidak Hadir Dengan Keterangan / Tidak Hadir Tanpa Keterangan; mapping API tetap. Exactc40a0b3:188JVM+154emulator lulus. Sertifikat berbeda dari0.5.1; simpan template/data lokal sebelum memilih uninstall. Screenshot dropdown terverifikasi tersedia pada rilis.
+
 ## Hotfix0.5.1 — profil akun
 
 [Unduh hotfix dan catatan instalasi](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.5.1-test). Parser role mengikuti kapitalisasi resmi, pesan gagal akun lengkap, identitas lama tidak terbawa pergantian sesi. Exact788d284:188JVM+152emulator lulus. Penyebab respons akun pengguna belum diketahui; akun nyata tetap perlu dicoba. Sertifikat berbeda dari0.5.0: simpan template/data lokal sebelum memilih uninstall.

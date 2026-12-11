@@ -253,6 +253,13 @@ Run `48492684519`, source `31f7042`:
 - `c40a0b3` changes only those5 display strings and version0.5.2/code7. PRESENT/ON_LEAVE/ABSENT mapping, validation, submission endpoints/payload and persisted records remain unchanged. Python10passed/diffclean; focused actual-popup/codes/read-only tests and full exact-source gate dispatched, pending. Prior uncommitted test expecting `Izin tanpa keterangan` removed to follow the latest reference.
 - Independent read-only review `deleg_9d0d474b` passed: exact three reference labels in dropdown/review/read-only, unchanged API mapping/editor locks/calendar/payment; no security or logic finding in that scoped diff. Runtime acceptance still requires the separate exact-source CI results.
 
+## Attendance label0.5.2 — verified and released
+
+- Focused GREEN `48689306948`, exact `c40a0b3`: parent downloaded **2native tests/0failures/0errors/0skipped**, actual AttendanceLabelsInstrumentationTest. Actual opened-popup screenshot inspected: all3 labels exactly match latest reference, single-line/unclipped. API selection codes, review copy and read-only lock asserted; no GPS/auth/POST.
+- Full `48689311723`, exact source **`c40a0b3687e631b59f714d1abb1c8cd4c9709069`**, completed/success. Parent downloaded **188JVMtests/0failures/0errors/0skipped**, **154native tests/0failures/0errors/0skipped**; both new label tests present. Python10/Rust8 plus fmt/clippy, JNIARM64/x86_64, lint0error/0fatal/157warnings, signaturev2 and ZIP16KBalignment passed. Screenshot from this exact full artifact re-inspected, no ANR overlay and labels untruncated.
+- APK manifest decoded: versionName0.5.2/versionCode7/package dev.kalane.maganghub; DEX contains both new labels and original PRESENT/ON_LEAVE/ABSENT values. APK7621615bytes, SHA256 `a3f4460444ef8b7396681a064984cf60a7a44f16428816aa24686051b7aca600`.
+- Public prerelease https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.5.2-test exacttagc40a0b3/non-draft verified. All5assets downloaded anonymously and byte/checksummatched, including actual dropdownPNG. 0.5.1 remains available. v2signer `88327b83f5d6c64fe9c3f0a795e0d10f91999f33029a7b0cfe87634a307f7d49` differs from0.5.1; release warns backup local templates/data before uninstall/reinstall. No live-account/API-success claim.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
