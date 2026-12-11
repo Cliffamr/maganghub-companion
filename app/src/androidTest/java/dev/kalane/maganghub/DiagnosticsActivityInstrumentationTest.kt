@@ -60,6 +60,62 @@ class DiagnosticsActivityInstrumentationTest {
             assertEquals(0L, state.lastCheckedAt)
         }
     }
+    @Test fun queuedLocalResultCannotPublishPreviousSession() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        SessionVault(context).clear()
+        val state = AppState(context)
+        state.sessionVersion = 101L
+        state.lastHttpStatus = 201
+        state.lastMessage = "synthetic-no-api"
+        ActivityScenario.launch(DiagnosticsActivity::class.java).use { scenario ->
+            waitLoaded(scenario)
+            scenario.onActivity { activity ->
+                activity.window.decorView.findViewWithTag<View>("diagnostics-refresh").performClick()
+                val executor = DiagnosticsActivity::class.java.getDeclaredField("executor").apply { isAccessible = true }.get(activity) as java.util.concurrent.ExecutorService
+                val collected = java.util.concurrent.CountDownLatch(1)
+                executor.execute { collected.countDown() }
+                assertTrue("IO complete while main callback blocked", collected.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                synchronized(SessionVault.SESSION_LOCK) { state.sessionVersion = 102L; state.lastHttpStatus = 403 }
+            }
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                val text = activity.window.decorView.findViewWithTag<TextView>("diagnostics-report").text.toString()
+                assertFalse("Previous generation HTTP result must not publish", text.contains("201 —"))
+                assertTrue(text.contains("Verifikasi sesi: Belum diverifikasi"))
+            }
+            assertEquals("synthetic-no-api", state.lastMessage)
+        }
+    }
+    @Test fun copyingVerifiedReportAfterSessionChangeInvalidatesIt() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        SessionVault(context).clear()
+        val state = AppState(context)
+        state.sessionVersion = 201L
+        state.lastMessage = "synthetic-no-api"
+        ActivityScenario.launch(DiagnosticsActivity::class.java).use { scenario ->
+            waitLoaded(scenario)
+            scenario.onActivity { activity ->
+                val text = DiagnosticsReport.format(mapOf("sessionPresent" to true, "verified" to true))
+                DiagnosticsActivity::class.java.getDeclaredField("report").apply { isAccessible = true }.set(activity, text)
+                activity.window.decorView.findViewWithTag<TextView>("diagnostics-report").text = text
+                synchronized(SessionVault.SESSION_LOCK) { state.sessionVersion = 202L }
+                activity.window.decorView.findViewWithTag<View>("diagnostics-copy").performClick()
+                val copied = activity.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
+                assertTrue("Stale verification must not reach clipboard", copied.contains("Verifikasi sesi: Belum diverifikasi"))
+                assertFalse(activity.window.decorView.findViewWithTag<TextView>("diagnostics-report").text.contains("Terverifikasi pada"))
+            }
+            assertEquals("synthetic-no-api", state.lastMessage)
+        }
+    }
+    private fun waitLoaded(scenario: ActivityScenario<DiagnosticsActivity>) {
+        val deadline = android.os.SystemClock.elapsedRealtime() + 5000
+        var ready = false
+        while (!ready && android.os.SystemClock.elapsedRealtime() < deadline) {
+            scenario.onActivity { ready = it.window.decorView.findViewWithTag<View>("diagnostics-refresh").isEnabled }
+            if (!ready) Thread.sleep(25)
+        }
+        assertTrue("Initial local snapshot loaded", ready)
+    }
     private fun descendants(view: View): List<View> = listOf(view) +
         if (view is ViewGroup) (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
 }
