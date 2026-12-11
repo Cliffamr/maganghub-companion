@@ -17,6 +17,21 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DiagnosticsActivityInstrumentationTest {
+    @Test fun statusDikelompokkanPadaDuaBagianNative() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        SessionVault(context).clear()
+        AppState(context).lastHttpStatus = 403
+        ActivityScenario.launch(DiagnosticsActivity::class.java).use { scenario ->
+            waitLoaded(scenario)
+            scenario.onActivity { activity ->
+                val textViews = descendants(activity.window.decorView).filterIsInstance<TextView>()
+                assertEquals(1, textViews.count { it.text.toString() == "Akun & server" })
+                assertEquals(1, textViews.count { it.text.toString() == "Perangkat & izin" })
+                assertTrue(textViews.any { it.text.contains("HTTP terakhir: 403: Akses ditolak; periksa sesi atau hak akun") })
+            }
+        }
+    }
+
     @Test fun layarNativeDanSalinanAmanTanpaPermintaanOtomatis() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         SessionVault(context).clear()
