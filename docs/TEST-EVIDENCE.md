@@ -267,6 +267,12 @@ Run `48492684519`, source `31f7042`:
 - `2e674e0` tracks a single reviewDialog, prevents stacked first-tap dialogs, dismisses on destroy, and requires explicit positive action. Outside tapping does not confirm. Version0.5.3/code8; Python10passed/diffclean. Focused actual consent/cancel/Back/recreation/positive-without-credentials tests and full gate dispatched; pending.
 - Signing/backup/draft/diagnosis priority pack was only inspected before this user correction; not implemented or silently included in0.5.3.
 
+## Leave consent review and asynchronous test boundary
+
+- Independent bounded review `deleg_6ada6f0a` passed the minimal consent diff: positive-only submission, no stacked dialog, cancellation/Back/outside/recreation do not send, unchanged API mapping. Static review did not execute tests.
+- First focused GREEN attempt `48703655589`, exact `2e674e0`: parent downloaded **5native tests/1failure/0errors/0skipped**. Cancellation/Back/recreation and both label tests pass; positive-button test checks submitting in the same callback as performClick, before AlertDialog's queued listener executes.
+- `1b05faa` changes only this test: hold the executor with a bounded latch, click the positive button, drain the actual main-thread button event, then assert submitting and disabled send before releasing the repository. No credentials are present; no API dispatch possible. Assertions and production flow retained. Final focused/full exact-source gates dispatched; pending.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
