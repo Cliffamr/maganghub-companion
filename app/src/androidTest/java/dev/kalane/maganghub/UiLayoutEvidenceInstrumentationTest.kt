@@ -104,6 +104,14 @@ class UiLayoutEvidenceInstrumentationTest {
                         if (!keyboard) Thread.sleep(50)
                     }
                     settle()
+                    scenario.onActivity { a ->
+                        val field = a.findViewById<EditText>(AttendanceActivity.ID_OBSTACLES)
+                        val visible = Rect(); field.getGlobalVisibleRect(visible)
+                        val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+                        println("IME geometry: root=${root.width}x${root.height} padding=${root.paddingTop}/${root.paddingBottom} scroll=${root.scrollY}; field=${field.width}x${field.height} visible=$visible; insets=${root.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.ime())}; focus=${a.hasWindowFocus()}/${field.hasFocus()}")
+                        println("IME explicit rectangle changed scroll: ${field.requestRectangleOnScreen(Rect(0, 0, field.width, field.height), true)}")
+                    }
+                    settle()
                     capture("ui-attendance-ime-$suffix")
                     scenario.onActivity { a ->
                         val field = a.findViewById<EditText>(AttendanceActivity.ID_OBSTACLES)

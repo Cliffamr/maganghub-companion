@@ -115,6 +115,10 @@ class TemplateBackupInstrumentationTest {
                     .invoke(activity, listOf(template.copy(id = "44444444-4444-4444-8444-444444444444", name = "Imported C")))
             }
             device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Impor template", java.util.regex.Pattern.CASE_INSENSITIVE))), 3000).click()
+            scenario.onActivity { activity ->
+                val status = field(activity, "statusView") as android.widget.TextView
+                status.requestRectangleOnScreen(android.graphics.Rect(0, 0, status.width, status.height), true)
+            }
             assertTrue(device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("1 template diimpor")), 5000))
             val refreshed = SystemClock.elapsedRealtime() + 5000
             var complete = false

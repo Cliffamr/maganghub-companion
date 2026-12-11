@@ -40,6 +40,13 @@ class SharedUiPolishInstrumentationTest {
                 assertTrue(button.hasFocus())
             }
             val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val deadline = android.os.SystemClock.elapsedRealtime() + 5000
+            var focused = false
+            while (!focused && android.os.SystemClock.elapsedRealtime() < deadline) {
+                scenario.onActivity { focused = it.hasWindowFocus() && button.hasFocus() && button.isLaidOut }
+                if (!focused) Thread.sleep(25)
+            }
+            assertTrue("Real key injection requires a laid-out, focused app window", focused)
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
             instrumentation.waitForIdleSync()
             scenario.onActivity {
