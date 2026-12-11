@@ -92,6 +92,7 @@ class AttendanceActivity : Activity() {
     private var uncertainSubmission = false
     private var loading = false
     private var submitting = false
+    private var reviewDialog: AlertDialog? = null
     private var alive = true
     private var suppressStatus = false
     private var statusLocked = false
@@ -145,6 +146,8 @@ class AttendanceActivity : Activity() {
 
     override fun onDestroy() {
         alive = false
+        reviewDialog?.dismiss()
+        reviewDialog = null
         cancelLocation()
         clearLocationFix()
         executor.shutdownNow()
@@ -553,6 +556,7 @@ class AttendanceActivity : Activity() {
     )
 
     private fun reviewBeforeSubmit() {
+        if (submitting || !alive || reviewDialog?.isShowing == true) return
         val current = snapshot ?: return
         refreshLocationState()
         if (!statusLocked && statusCode() == "PRESENT" && !validFix(locationFix)) return
@@ -570,14 +574,22 @@ class AttendanceActivity : Activity() {
             return
         }
         errorView.visibility = View.GONE
-        val summary = "Tanggal: ${current.date}\nKehadiran: ${statusLabel(value.status)}\n\nIsian akan dikirim ke akun resmi kamu. Tidak ada pengiriman otomatis."
-        AlertDialog.Builder(this)
-            .setTitle("Tinjau laporan")
+        val leave = value.status in setOf("ON_LEAVE", "ABSENT")
+        val summary = "Tanggal: ${current.date}\nKehadiran: ${statusLabel(value.status)}\n\n" +
+            if (leave) "Kirim izin untuk tanggal dan status di atas? Pilih Batal jika belum yakin. Izin hanya dikirim setelah Anda memilih Ya, kirim izin."
+            else "Isian akan dikirim ke akun resmi kamu. Tidak ada pengiriman otomatis."
+        reviewDialog = AlertDialog.Builder(this)
+            .setTitle(if (leave) "Kirim izin ini?" else "Tinjau laporan")
             .setMessage(summary)
             .setNegativeButton("Batal", null)
-            .setPositiveButton("Kirim") { _, _ -> submit(value, current) }
+            .setPositiveButton(if (leave) "Ya, kirim izin" else "Kirim") { _, _ -> submit(value, current) }
             .setOnCancelListener { }
-            .show()
+            .create().also { dialog ->
+                dialog.setOnDismissListener { if (reviewDialog === dialog) reviewDialog = null }
+                // Back, outside tap, cancellation and recreation never authorize a send.
+                dialog.setCanceledOnTouchOutside(false)
+            }
+        reviewDialog?.show()
     }
 
     private fun showValidationBorders(value: AttendanceInput) {
