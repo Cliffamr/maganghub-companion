@@ -73,7 +73,8 @@ class OfficialApi(context: Context) {
             appContext.getSharedPreferences("maganghub_review_monitor", Context.MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
             ReviewNotificationStore(appContext).clear()
             ReviewNotifications(appContext).cancelAll()
-            try { AutoSubmitStore(appContext).clear() } catch (_: Exception) { /* Revoked session generation still invalidates any remaining encrypted plan. */ }
+            try { AutoSubmitStore(appContext).clearSchedule() } catch (_: Exception) { /* Revoked session generation still invalidates any remaining encrypted plan. */ }
+            try { AttendanceDraftStore(appContext).clear() } catch (_: Exception) { /* Credential and generation guards still prevent queued writes after logout. */ }
             state.clearStatus()
             state.lastMessage = "Sesi lokal terputus; pembersihan WebView sedang berlangsung."
             state.sessionVersion

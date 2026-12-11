@@ -57,7 +57,10 @@ class PriorityAccountIntegrationTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
-                    views(activity.window.decorView).filterIsInstance<TextView>().first { it.text.toString() == "Akun" }.performClick()
+                    var account: View? = views(activity.window.decorView).filterIsInstance<TextView>().first { it.text.toString() == "Akun" }
+                    while (account != null && !account.isClickable) account = account.parent as? View
+                    assertNotNull(account)
+                    assertTrue(account!!.performClick())
                     assertEquals(0, monitor.hits)
                     var view: View? = views(activity.window.decorView).filterIsInstance<TextView>().first { it.text.toString() == "Diagnosis aplikasi" }
                     while (view != null && !view.isClickable) view = view.parent as? View
