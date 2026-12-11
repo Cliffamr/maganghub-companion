@@ -15,6 +15,12 @@ Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak ber
 - Jaringan/error/sesi berakhir/data lama adalah **status tidak diketahui**, bukan belum presensi.
 - Alarm kritis dapat memberi peringatan aman saat status belum dapat diperiksa; bunyi maksimal 60 detik. Ini bukan klaim peserta belum hadir.
 
+## Rilis0.6.0 — perlindungan data lokal
+
+[Unduh0.6.0 dan peringatan instalasi](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.6.0-test). Signing tetap, backup–restore template melalui SAF, draft terenkripsi dengan pemulihan eksplisit, diagnosis native aman. Logout mempertahankan template dan mencabut jadwal/draft pribadi. Exacte4db6dd:193JVM+180native lulus;20tes tambahan pada APK release dan penggantian tanpa uninstall mempertahankan fixture terenkripsi.
+
+Sertifikat tetap baru berbeda dari0.5.x. Jangan uninstall sebelum menyalin template/isian penting; backup JSON baru tidak tersedia pada APK lama. Backup tidak membawa kredensial atau persetujuan kirim. Uji akun nyata/GPSfisik/background OEM tetap diperlukan.
+
 ## Rilis0.5.3 — konfirmasi izin
 
 [Unduh0.5.3 dan catatan instalasi](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.5.3-test). Kedua pilihan izin memerlukan dialog Kirim izin ini? dengan Batal/Ya, kirim izin. Ketukan awal, pembatalan, Back dan rotasi tidak mengirim. Exact1b05faa:188JVM+157emulator lulus. Sertifikat berbeda dari0.5.2; simpan template/data lokal sebelum memilih uninstall. Paket signing tetap/backup/draf/diagnosis belum termasuk.

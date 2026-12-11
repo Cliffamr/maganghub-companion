@@ -320,6 +320,15 @@ Run `48492684519`, source `31f7042`:
 
 - Read-only `deleg_d12261d1` passed the six targeted corrections in `c190253..1a92071`: revision guard on restore, submit-time editor lock, matching successful persistence acknowledgement, import editor preservation, diagnostic UI/clipboard generation checks, logout preserving templates while clearing plan/drafts. No security or logic findings; no device/API/build execution by reviewer. Final exact-source emulator and release gates remain required.
 
+## Priority0.6.0 — integrated full GREEN and public release
+
+- Parent downloaded full **`48717152884`**, exact **`e4db6dda662c1fa9d16a15e1de98f722f4866966`**: **193JVM +180native/0failures/0errors/0skipped**. Native includes11draft lifecycle/store/revision,7backup,3diagnostics and2priority account cases alongside existing modules. Focused `48717149703` sameSHA10native/0failure independently parsed.
+- Actual `upgrade-seed.txt` and `upgrade-verify.txt` both `OK (1 test)`: same-signer `adb install -r` preserved preferences, session, template and partial draft/Keystore; non-debuggable release asserted. Actual `release-native-smoke.txt`: **OK (20 tests)** on released variant, including local logout/diagnostics/store/backup/leave confirmation. No external business mutations.
+-14Python safety checks/Rust tests/fmt/clippy/JNIARM64+x86_64/signaturev2/ZIP16KBalignment passed. Debug and release lint each0error/0fatal/164warnings. Manifest decoded from releaseAPK:dev.kalane.maganghub/0.6.0/code9, non-debuggable, Androidbackup+cleartextdisabled. Secrets history scan26commits passed; no keymaterial found in downloaded artifacts.
+- Parent inspected exact-build backup screenshot and leave-confirmation screenshot: actions/readable date/status, no system ANR. Screenshots prove fixture rendering, not real-account/provider acceptance. Earlier full `48716610885` failed and is superseded by corrected test-generation exactsource, never declared GREEN.
+- Public prerelease https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.6.0-test verified non-draft/prerelease; tagtarget exacte4db6dd. All5assets anonymously downloaded and compared byte-for-byte+SHA256SUMS. APK6709985bytes/SHA256`2be65a59b14557b89e85d9e0ac94dd11d66b33c793fbd56f3d817fe9caf76fb7`; prior0.5.3 remains available.
+- Persistent signer`fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c` differs from0.5.x; install warning explicitly requires saving localtemplate/text before uninstall. Newbackup is plaintextJSON template-only; noauth/profile/GPS/schedule/approval. SSO/GPSphysical/liveaccount/OEM acceptance remains pending; survey subset/avatar limitations unchanged.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
