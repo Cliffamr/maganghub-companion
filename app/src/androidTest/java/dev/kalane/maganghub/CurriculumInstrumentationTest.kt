@@ -52,7 +52,8 @@ class CurriculumInstrumentationTest {
                 val labels = all.filterIsInstance<TextView>().map { it.text.toString() }
                 assertTrue(labels.contains("Kurikulum Magang"))
                 assertTrue(labels.any { it == "<b>Materi sintetis</b>" })
-                assertTrue(labels.any { it.contains("Teori") && it.contains("2 hari") })
+                assertTrue(labels.contains("Teori"))
+                assertTrue(labels.any { it.contains("2 hari") })
                 assertTrue(labels.any { it.contains("Fokus sintetis") })
                 assertFalse(all.any { it is WebView || it is EditText })
                 assertFalse(labels.any { it.contains("Simpan") || it.contains("Unduh") })

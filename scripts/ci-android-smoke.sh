@@ -17,7 +17,7 @@ gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunner
 timeout 20s adb uninstall dev.kalane.maganghub.test || true
 timeout 20s adb uninstall dev.kalane.maganghub || true
 for phase in seed verify; do
-    apk="$RUNNER_TEMP/magang-0.6.1.apk"
+    apk="$RUNNER_TEMP/magang-0.6.2.apk"
     [ "$phase" = seed ] || apk=app/build/outputs/apk/release/app-release.apk
     timeout 30s adb install -r "$apk"
     timeout 30s adb install -r app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
@@ -25,5 +25,5 @@ for phase in seed verify; do
     python3 -c 'from pathlib import Path; import sys; assert "OK (1 test)" in Path(sys.argv[1]).read_text(), "Encrypted upgrade fixture failed"' "artifacts/upgrade-$phase.txt"
 done
 # Exercise the actual non-debuggable release after the preservation fixture is cleaned up.
-timeout 240s adb shell am instrument -w -e class dev.kalane.maganghub.PriorityAccountIntegrationTest,dev.kalane.maganghub.DiagnosticsActivityInstrumentationTest,dev.kalane.maganghub.AttendanceDraftStoreInstrumentationTest,dev.kalane.maganghub.TemplateBackupInstrumentationTest,dev.kalane.maganghub.LeaveConfirmationInstrumentationTest,dev.kalane.maganghub.CompactBackInstrumentationTest dev.kalane.maganghub.test/androidx.test.runner.AndroidJUnitRunner > artifacts/release-native-smoke.txt
+timeout 240s adb shell am instrument -w -e class dev.kalane.maganghub.PriorityAccountIntegrationTest,dev.kalane.maganghub.DiagnosticsActivityInstrumentationTest,dev.kalane.maganghub.AttendanceDraftStoreInstrumentationTest,dev.kalane.maganghub.TemplateBackupInstrumentationTest,dev.kalane.maganghub.LeaveConfirmationInstrumentationTest,dev.kalane.maganghub.CompactBackInstrumentationTest,dev.kalane.maganghub.NightModeInstrumentationTest,dev.kalane.maganghub.AccountReferenceInstrumentationTest,dev.kalane.maganghub.AllowanceReferenceInstrumentationTest,dev.kalane.maganghub.EvaluationReferenceInstrumentationTest,dev.kalane.maganghub.CurriculumReferenceInstrumentationTest dev.kalane.maganghub.test/androidx.test.runner.AndroidJUnitRunner > artifacts/release-native-smoke.txt
 python3 -c 'from pathlib import Path; import re; text=Path("artifacts/release-native-smoke.txt").read_text(); assert re.search(r"OK \([1-9][0-9]* tests?\)",text) and "FAILURES!!!" not in text, "Published release native smoke failed"'

@@ -21,13 +21,13 @@ internal class EvaluationActivity : ParticipantScreenActivity() {
         if (snapshot.periods.isEmpty()) { message("Periode belum tersedia"); return }
         period = "${snapshot.selectedIndex + 1}"
         val selected = snapshot.periods[snapshot.selectedIndex]
-        message("Periode $period dari ${snapshot.periods.size}: ${selected.start} - ${selected.end}")
+        body.addView(NativeUi.periodSelector(this, snapshot.selectedIndex, snapshot.periods.size, selected.start, selected.end) { index ->
+            if (index in snapshot.periods.indices) repository?.let { source ->
+                loadData({ source.select(snapshot, index) }, ::renderEvaluation); message("Memuat evaluasi...")
+            }
+        })
+        body.addView(NativeUi.space(this, 16))
         if (snapshot.today.isEmpty()) message("Waktu server belum tersedia; periode pertama dipilih jika periode belum ditentukan.")
-        listOf(-1 to "Periode sebelumnya", 1 to "Periode berikutnya").forEach { (delta, label) ->
-            body.addView(NativeUi.button(this, label, false) {
-                repository?.let { source -> loadData({ source.select(snapshot, snapshot.selectedIndex + delta) }, ::renderEvaluation); message("Memuat evaluasi...") }
-            }.apply { contentDescription = label; isEnabled = snapshot.selectedIndex + delta in snapshot.periods.indices })
-        }
         if (snapshot.finalState != "HIDDEN") {
             val content = when (snapshot.finalState) {
                 "ERROR" -> "Evaluasi akhir gagal dimuat. ${snapshot.finalError}"
@@ -49,8 +49,25 @@ internal class EvaluationActivity : ParticipantScreenActivity() {
             if (snapshot.reminder.isNotEmpty()) message(snapshot.reminder)
             return
         }
-        card("Penilaian Mentor", report.statusLabel + if (report.completion.isEmpty()) "" else "\n${report.completion}")
-        report.gradeLabels.forEachIndexed { i, value -> card(EvaluationText.gradeTitles[i], "${EvaluationText.gradeTitles[i]}: $value") }
+        val assessment = card("Penilaian Mentor")
+        assessment.addView(NativeUi.space(this, 10))
+        assessment.addView(NativeUi.text(this, report.statusLabel, 14,
+            if (report.statusLabel == "Selesai") NativeUi.GREEN else NativeUi.MUTED, true).apply {
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = NativeUi.background(if (report.statusLabel == "Selesai") NativeUi.GREEN_TINT else NativeUi.PAGE, 8, this@EvaluationActivity)
+        }, android.widget.LinearLayout.LayoutParams(-2, -2))
+        if (report.completion.isNotEmpty()) {
+            assessment.addView(NativeUi.space(this, 10))
+            assessment.addView(NativeUi.text(this, report.completion, 14, NativeUi.MUTED))
+        }
+        report.gradeLabels.forEachIndexed { i, value ->
+            val indicator = card(EvaluationText.gradeTitles[i])
+            indicator.addView(NativeUi.space(this, 10))
+            indicator.addView(NativeUi.text(this, value, 15, NativeUi.BLUE, true).apply {
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = NativeUi.background(NativeUi.BLUE_TINT, 8, this@EvaluationActivity)
+            })
+        }
         val curriculum = card("Capaian Kurikulum")
         if (report.curriculum.isEmpty()) curriculum.addView(NativeUi.text(this, "Nilai belum tersedia"))
         report.curriculum.forEach { curriculum.addView(NativeUi.text(this, "${it.subject}: ${it.gradeLabel}")) }

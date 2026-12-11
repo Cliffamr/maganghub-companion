@@ -41,6 +41,17 @@ class NightModeInstrumentationTest {
             assertEquals("Theme preference must not mutate authorization or business settings", before, state.all)
             assertFalse(SessionVault(context).hasSession())
         }
+        // Corrupt/legacy appearance data cannot override the default or touch business state.
+        context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putString("mode", "not-a-theme").commit()
+        assertEquals("system", mode())
+        choose("system")
+        ActivityScenario.launch(DiagnosticsActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertEquals("System choice follows the unmodified application configuration",
+                    context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK,
+                    activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
+            }
+        }
     }
 
     @Test fun nativeEditorsDialogsAndContrastFollowDarkAndLightWithoutFakeInvert() {
@@ -67,6 +78,34 @@ class NightModeInstrumentationTest {
                 }
             }
         }
+    }
+
+    @Test fun themeRecreationKeepsUnsavedTemplateEditorWithoutCreatingSendAuthorization() {
+        choose("light")
+        AutoSubmitStore(context).clear()
+        try {
+            ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                val values = linkedMapOf("nameText" to "Fixture belum disimpan", "activityText" to "a".repeat(110),
+                    "lessonText" to "b".repeat(120), "obstaclesText" to "c".repeat(130))
+                scenario.onActivity { activity -> values.forEach { (field, value) ->
+                    (activity.javaClass.getDeclaredField(field).apply { isAccessible = true }.get(activity) as EditText).setText(value)
+                } }
+                choose("dark")
+                scenario.recreate()
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                scenario.onActivity { activity ->
+                    assertEquals(Configuration.UI_MODE_NIGHT_YES, activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
+                    values.forEach { (field, value) ->
+                        assertEquals("Unsaved editor survives theme recreation: $field", value,
+                            (activity.javaClass.getDeclaredField(field).apply { isAccessible = true }.get(activity) as EditText).text.toString())
+                    }
+                }
+                assertTrue("Recreation must not save an unapproved template", AutoSubmitStore(context).templates().isEmpty())
+                assertNull("Recreation must not authorize a schedule", AutoSubmitStore(context).scheduled())
+                assertFalse(SessionVault(context).hasSession())
+            }
+        } finally { AutoSubmitStore(context).clear() }
     }
 
     private fun luminance(c: Int): Double {

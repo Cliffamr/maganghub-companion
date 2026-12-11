@@ -52,7 +52,8 @@ class EvaluationInstrumentationTest {
                 val labels = all.filterIsInstance<TextView>().map { it.text.toString() }
                 assertTrue(labels.contains("Evaluasi Bulanan"))
                 assertTrue(labels.any { it.contains("Selesai") })
-                assertTrue(labels.any { it.contains("Kehadiran dan disiplin") && it.contains("Sangat Baik / SB") })
+                assertTrue(labels.contains("Kehadiran dan disiplin"))
+                assertTrue(labels.contains("Sangat Baik / SB"))
                 assertTrue(labels.any { it.contains("<b>Fokus sintetis</b>") })
                 assertTrue(labels.any { it.contains("Komentar sintetis") })
                 assertFalse(all.any { it is WebView || it is EditText })

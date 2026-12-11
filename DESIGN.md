@@ -24,6 +24,14 @@ ENERGY1 / RHYTHM2 / MOTION1. Calm headings; varied grouping follows task importa
 - Back navigation uses the existing left-arrow icon beside the page title, no full-width or outlined text button. Keep an accessible48dp touch target and native focus/pressed feedback; the visual must not compete with the primary action. Explicit user correction after0.6.1.
 - Date, attendance symbols, report status and real placement time provide identity. They stay tied to verified data; no fake metrics, sample identities or testimonial assets enter production.
 
+## Approved follow-up: combined UI003
+
+The user's additional references cover Akun, Uang Saku, Evaluasi Bulanan and Kurikulum; the explicit night-mode request adds Sistem/Terang/Gelap. Keep the first-party blue identity and ENERGY1/RHYTHM2/MOTION1. Light mode retains current colors; dark mode uses neutral dark surfaces, readable secondary text/statuses and native themed dialogs/editors. Theme follows the system by default and stores only a local appearance preference.
+
+Separate identity, placement and connection groups; group stipend readiness separately from its submission window; use compact48dp accessible period arrows and full wrapping dates across all three period screens; give each curriculum/assessment item a nonduplicated heading, metadata and value. Preserve unknown states and all source content rather than copying live values from reference images. No new remote photo support is implied.
+
+Build cadence: batch the approved changes, run focused tests internally, then one final full/matrix/upgrade gate and one release. Do not send or publish an APK for each minor correction. Candidate0.7.0/code12 replaces public0.6.2 without uninstall; persistent signer and encrypted data must survive. Failed tests can require another internal verification, never an automatic public release.
+
 ## Preserved boundaries
 
 No change to API payload/status enums, credentials, authenticated time/placement zones, GPS acquisition/freshness, draft/template encryption/ownership, scheduled authorization, uncertainty/no-retry, explicit send/import/delete/logout confirmation. Existing exact functional labels and routes remain unless a scoped copy punctuation fix requires an assertion update. All feature rendering native except hosted SSO authentication.
