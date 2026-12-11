@@ -267,6 +267,10 @@ class AttendanceActivity : Activity() {
             setPadding(NativeUi.dp(this@AttendanceActivity, 12), NativeUi.dp(this@AttendanceActivity, 18), NativeUi.dp(this@AttendanceActivity, 12), NativeUi.dp(this@AttendanceActivity, 24))
         }
         scroll.addView(body)
+        scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val focused = currentFocus as? EditText ?: return@addOnLayoutChangeListener
+            focused.post { if (alive && focused.hasFocus()) focused.requestRectangleOnScreen(android.graphics.Rect(0, 0, focused.width, focused.height), true) }
+        }
         val card = NativeUi.card(this)
         body.addView(card, LinearLayout.LayoutParams(-1, -2))
 

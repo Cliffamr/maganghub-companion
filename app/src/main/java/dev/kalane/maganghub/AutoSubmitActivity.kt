@@ -131,6 +131,10 @@ class AutoSubmitActivity : Activity() {
             setPadding(NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 18), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 28))
         }
         scroll.addView(body)
+        scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val focused = currentFocus as? EditText ?: return@addOnLayoutChangeListener
+            focused.post { if (alive && focused.hasFocus()) focused.requestRectangleOnScreen(android.graphics.Rect(0, 0, focused.width, focused.height), true) }
+        }
 
         val header = NativeUi.card(this).apply { setPadding(NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 12)) }
         header.addView(NativeUi.text(this, "Kegiatan & Kirim Otomatis", 24, NativeUi.INK, true))

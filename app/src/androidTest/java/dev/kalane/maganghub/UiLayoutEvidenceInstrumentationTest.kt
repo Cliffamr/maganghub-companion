@@ -103,6 +103,7 @@ class UiLayoutEvidenceInstrumentationTest {
                         scenario.onActivity { a -> keyboard = a.window.decorView.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true }
                         if (!keyboard) Thread.sleep(50)
                     }
+                    settle()
                     capture("ui-attendance-ime-$suffix")
                     scenario.onActivity { a ->
                         val field = a.findViewById<EditText>(AttendanceActivity.ID_OBSTACLES)

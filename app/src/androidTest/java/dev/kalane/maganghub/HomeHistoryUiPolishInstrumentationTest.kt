@@ -32,39 +32,38 @@ class HomeHistoryUiPolishInstrumentationTest {
     }
     @After fun cleanup() = reset()
 
-    @Test fun calendarTargetsFit320dpAtNormalAndDoubleFontWithoutClippingDates() {
-        for (scale in listOf(1f, 2f)) {
-            ActivityScenario.launch(HistoryActivity::class.java).use { scenario ->
-                scenario.onActivity { activity ->
-                    configured(activity, scale) {
-                        activity.javaClass.getDeclaredMethod("buildUi").apply { isAccessible = true }.invoke(activity)
-                        val profile = JSONObject().put("internship_start_date", "2026-12-01")
-                            .put("internship_end_date", "2026-12-31").put("off_days", JSONArray(listOf("FRIDAY")))
-                        activity.renderHistorySnapshot(AttendanceHistorySnapshot(
-                            listOf(AttendancePeriod("2026-12-01", "2026-12-31")), 0, profile,
-                            "2026-12-10", emptyList(), setOf("2026-12-25"), AppState(context).sessionVersion))
-                        measure320(activity)
-                        capture(activity, "native-history-320-font$scale-fixture.png")
-                        val cells = views(activity.window.decorView).filter {
-                            it.isClickable && it.contentDescription?.toString()?.matches(Regex("2026-12-\\d{2}, (Senin|Selasa|Rabu|Kamis|Jumat|Sabtu|Minggu),.*")) == true
-                        }
-                        assertEquals("Every date remains available", 31, cells.size)
-                        for (cell in cells) {
-                            val minimum = NativeUi.dp(activity, 44)
-                            assertTrue("${cell.contentDescription}: target width ${cell.width} < $minimum at font $scale", cell.width >= minimum)
-                            assertTrue("${cell.contentDescription}: target height ${cell.height}/${cell.measuredHeight} < $minimum at font $scale", cell.height >= minimum)
-                            assertTrue("Calendar is keyboard reachable", cell.isFocusable)
-                            assertEquals(Button::class.java.name, cell.createAccessibilityNodeInfo().className.toString())
-                            val label = views(cell).filterIsInstance<TextView>().single()
-                            assertTrue("Date glyphs must fit at font $scale", label.height >= label.layout.height + label.compoundPaddingTop + label.compoundPaddingBottom)
-                            assertTrue("Date text must fit horizontally", label.paint.measureText(label.text.toString()) <= label.width - label.compoundPaddingLeft - label.compoundPaddingRight)
-                        }
-                        assertTrue(cells.single { it.contentDescription.toString().startsWith("2026-12-11,") }.contentDescription.toString().contains("Hari Libur"))
-                        val labels = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
-                        for (label in listOf("Hadir disetujui", "Izin disetujui", "Tidak Hadir", "Kehadiran Ditolak", "Perlu Tindakan Anda", "Menunggu Tindakan Mentor", "Belum Diisi", "Hari Libur")) {
-                            assertTrue("Legend retained: $label", label in labels)
-                        }
-                    }
+    @Test fun calendarTargetsAndLabelsSurviveActualWindowLayout() {
+        // Real320dp/font2 system configurations run in UiLayoutEvidenceInstrumentationTest.
+        // Do not replace an attached ScrollView and synchronously measure it during a callback.
+        ActivityScenario.launch(HistoryActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val profile = JSONObject().put("internship_start_date", "2026-12-01")
+                    .put("internship_end_date", "2026-12-31").put("off_days", JSONArray(listOf("FRIDAY")))
+                activity.renderHistorySnapshot(AttendanceHistorySnapshot(
+                    listOf(AttendancePeriod("2026-12-01", "2026-12-31")), 0, profile,
+                    "2026-12-10", emptyList(), setOf("2026-12-25"), AppState(context).sessionVersion))
+            }
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                capture(activity, "native-history-layout-fixture.png")
+                val cells = views(activity.window.decorView).filter {
+                    it.isClickable && it.contentDescription?.toString()?.matches(Regex("2026-12-\\d{2}, (Senin|Selasa|Rabu|Kamis|Jumat|Sabtu|Minggu),.*")) == true
+                }
+                assertEquals("Every date remains available", 31, cells.size)
+                for (cell in cells) {
+                    val minimum = NativeUi.dp(activity, 44)
+                    assertTrue("${cell.contentDescription}: target width ${cell.width} < $minimum", cell.width >= minimum)
+                    assertTrue("${cell.contentDescription}: target height ${cell.height} < $minimum", cell.height >= minimum)
+                    assertTrue("Calendar is keyboard reachable", cell.isFocusable)
+                    assertEquals(Button::class.java.name, cell.createAccessibilityNodeInfo().className.toString())
+                    val label = views(cell).filterIsInstance<TextView>().single()
+                    assertTrue("Date glyphs must fit", label.height >= label.layout.height + label.compoundPaddingTop + label.compoundPaddingBottom)
+                    assertTrue("Date text must fit horizontally", label.paint.measureText(label.text.toString()) <= label.width - label.compoundPaddingLeft - label.compoundPaddingRight)
+                }
+                assertTrue(cells.single { it.contentDescription.toString().startsWith("2026-12-11,") }.contentDescription.toString().contains("Hari Libur"))
+                val labels = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+                for (label in listOf("Hadir disetujui", "Izin disetujui", "Tidak Hadir", "Kehadiran Ditolak", "Perlu Tindakan Anda", "Menunggu Tindakan Mentor", "Belum Diisi", "Hari Libur")) {
+                    assertTrue("Legend retained: $label", label in labels)
                 }
             }
         }
