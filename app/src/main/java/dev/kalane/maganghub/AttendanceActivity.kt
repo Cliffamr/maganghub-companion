@@ -197,7 +197,7 @@ class AttendanceActivity : Activity() {
             contentDescription = "Kehadiran"
             minimumHeight = NativeUi.dp(this@AttendanceActivity, 48)
             background = NativeUi.background(NativeUi.SURFACE, 12, this@AttendanceActivity, NativeUi.BORDER)
-            adapter = ArrayAdapter(this@AttendanceActivity, android.R.layout.simple_spinner_item, arrayOf("Hadir", "Izin", "Tidak Hadir")).also {
+            adapter = ArrayAdapter(this@AttendanceActivity, android.R.layout.simple_spinner_item, arrayOf("Hadir", "Tidak Hadir Dengan Keterangan", "Tidak Hadir Tanpa Keterangan")).also {
                 it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             }
             onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -433,8 +433,8 @@ class AttendanceActivity : Activity() {
         detailContent.removeAllViews()
         val attendance = when (value.attendance?.optString("status")) {
             "PRESENT" -> "Hadir"
-            "ON_LEAVE" -> "Izin"
-            "ABSENT" -> "Tidak Hadir"
+            "ON_LEAVE" -> "Tidak Hadir Dengan Keterangan"
+            "ABSENT" -> "Tidak Hadir Tanpa Keterangan"
             "DAYOFF" -> "Hari Libur"
             else -> "Belum tersedia"
         }
@@ -862,8 +862,8 @@ class AttendanceActivity : Activity() {
     }
 
     private fun statusLabel(code: String): String = when (code) {
-        "ON_LEAVE" -> "Izin"
-        "ABSENT" -> "Tidak Hadir"
+        "ON_LEAVE" -> "Tidak Hadir Dengan Keterangan"
+        "ABSENT" -> "Tidak Hadir Tanpa Keterangan"
         else -> "Hadir"
     }
 
