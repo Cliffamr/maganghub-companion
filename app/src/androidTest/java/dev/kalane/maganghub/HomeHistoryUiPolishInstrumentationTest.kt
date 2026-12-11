@@ -45,7 +45,7 @@ class HomeHistoryUiPolishInstrumentationTest {
                             "2026-12-10", emptyList(), setOf("2026-12-25"), AppState(context).sessionVersion))
                         measure320(activity)
                         val cells = views(activity.window.decorView).filter {
-                            it.isClickable && it.contentDescription?.toString()?.matches(Regex("2026-12-\\d{2},.*")) == true
+                            it.isClickable && it is ViewGroup && it.contentDescription?.toString()?.matches(Regex("2026-12-\\d{2},.*")) == true
                         }
                         assertEquals("Every date remains available", 31, cells.size)
                         for (cell in cells) {
@@ -73,7 +73,7 @@ class HomeHistoryUiPolishInstrumentationTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 configured(activity, 2f) {
-                    activity.renderProfile(JSONObject().put("id", "fixture-ui-home").put("name", "Peserta Uji")
+                    activity.renderProfile(JSONObject().put("id", "fixture-ui-home").put("name", "Peserta Uji").put("user_type", "peserta")
                         .put("internship_start_date", "2026-12-01").put("internship_end_date", "2026-12-31")
                         .put("participant_status", JSONObject().put("active_internship", true)))
                     activity.renderParticipantHome(ParticipantHome("fixture-ui-home", "2026-12-10", true, true,
@@ -88,7 +88,7 @@ class HomeHistoryUiPolishInstrumentationTest {
                     assertTrue("Today action must precede supervision notices", top(cta) < top(all.filterIsInstance<TextView>().single { it.text.toString() == "Anda sedang dalam pengawasan" }))
                     assertEquals("Unknown clock retains safe retry CTA", "Coba Lagi", cta.text.toString())
                     val greeting = all.filterIsInstance<TextView>().single { it.text.toString() == "Halo, Peserta Uji" }
-                    assertEquals(24f, greeting.textSize / activity.resources.displayMetrics.scaledDensity, 0.1f)
+                    assertEquals(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 24f, activity.resources.displayMetrics), greeting.textSize, 0.1f)
                     val selected = all.single { it.contentDescription?.toString() == "Beranda" && it.isClickable }
                     assertTrue("Current destination exposes selection", selected.isSelected)
                     assertTrue(selected.isFocusable)
