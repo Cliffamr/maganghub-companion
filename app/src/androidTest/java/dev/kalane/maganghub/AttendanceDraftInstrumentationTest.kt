@@ -56,6 +56,44 @@ class AttendanceDraftInstrumentationTest {
         }
     }
 
+    @Test fun officialDraftRevisionReadonlyAndWrongOwnerNeverOfferLocalRestore() {
+        val store = AttendanceDraftStore(context)
+        store.save("draft-owner-A", "2026-12-10", AttendanceInput("PRESENT", "Local", "", "", "", false), store.revision("draft-owner-A", "2026-12-10"))
+        for (state in listOf("DRAFT", "NEEDS_REVISION", "SUBMITTED")) {
+            ActivityScenario.launch(AttendanceActivity::class.java).use { scenario ->
+                scenario.onActivity { a ->
+                    val official = snapshot().copy(editable = state != "SUBMITTED",
+                        log = JSONObject().put("state", state).put("activity_log", "Resmi"))
+                    a.renderSnapshot(official)
+                    assertNull(dialog(a))
+                    if (state != "SUBMITTED") assertEquals("Resmi", a.findViewById<EditText>(AttendanceActivity.ID_ACTIVITY).text.toString())
+                }
+            }
+        }
+        ActivityScenario.launch(AttendanceActivity::class.java).use { scenario ->
+            scenario.onActivity { a -> a.renderSnapshot(snapshot().copy(profile = JSONObject().put("id", "draft-owner-B"))) }
+            Thread.sleep(300)
+            scenario.onActivity { a -> assertNull(dialog(a)); assertEquals("", a.findViewById<EditText>(AttendanceActivity.ID_ACTIVITY).text.toString()) }
+        }
+    }
+
+    @Test fun ignoreLeavesEditorUnchangedAndInitialLoadDoesNotReplaceSavedDraft() {
+        val store = AttendanceDraftStore(context)
+        val revision = store.revision("draft-owner-A", "2026-12-10")
+        store.save("draft-owner-A", "2026-12-10", AttendanceInput("ON_LEAVE", "Local", "", "", "Alasan", true), revision)
+        ActivityScenario.launch(AttendanceActivity::class.java).use { scenario ->
+            scenario.onActivity { a -> a.renderSnapshot(snapshot()) }
+            await { var shown = false; scenario.onActivity { shown = dialog(it)?.isShowing == true }; shown }
+            scenario.onActivity { a ->
+                assertNotNull(dialog(a))
+                dialog(a)!!.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick()
+                assertEquals("", a.findViewById<EditText>(AttendanceActivity.ID_ACTIVITY).text.toString())
+            }
+            scenario.moveToState(Lifecycle.State.CREATED)
+        }
+        assertEquals("Local", AttendanceDraftStore(context).load("draft-owner-A", "2026-12-10")!!.activity)
+    }
+
     private fun dialog(a: AttendanceActivity): android.app.AlertDialog? = try {
         AttendanceActivity::class.java.getDeclaredField("draftDialog").apply { isAccessible = true }.get(a) as? android.app.AlertDialog
     } catch (_: NoSuchFieldException) { null }
