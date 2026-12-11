@@ -311,6 +311,11 @@ Run `48492684519`, source `31f7042`:
 - Backup/diagnostics review RED `48714980878` attempt2 exact`18f5ce5`:10native/3expected failures; attempt1 Maven429 was infrastructure failure, not domain RED. `47931d9` preserves editor/selection after import and invalidates stale diagnostic results before publication/copy; focused `48716298990` pending at update.
 - Combined exact SHA **`1a92071cf6133b8454e739f183bd2769923162eb`**, immutable QA ref `qa-priority-full-1a92071`, full gate **`48716610885`** dispatched.14Python safety checks/diff/bash syntax passed locally. Full runtime now also checks encrypted partial-draft retention and a post-upgrade native smoke on the actual non-debuggable release. No0.6release yet; focused GREEN does not replace this combined gate or real-device/provider acceptance.
 
+## Diagnostic generation fixture correction
+
+- Focused `48716298990`, exact`47931d9`, completed failure: parent XML10native/1failure/0errors/0skipped. Import editor-preservation and stale-clipboard checks passed; queued-result check tried to assign fixed session101/102 after a previous case had advanced to201/202. AppState intentionally rejects decreasing generations, so this test did not cause the session change it claimed.
+- `e4db6dd` changes test setup only: capture current session generation and advance by1. Assertions, queued callback timing and production guards unchanged. Final immutable ref `qa-priority-final-e4db6dd`, exact **`e4db6dda662c1fa9d16a15e1de98f722f4866966`**: focused `48717149703`, full **`48717152884`** pending. Prior full `48716610885` is superseded for acceptance by this exact-source run, not silently called GREEN.
+
 ## Pending device/provider evidence
 
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
