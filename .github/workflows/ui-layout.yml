@@ -1,4 +1,4 @@
-name: Native UI layout matrix
+name: Native UI light and dark layout matrix
 on:
   workflow_dispatch:
 permissions:
@@ -27,7 +27,7 @@ jobs:
         run: gradle --no-daemon assembleDebug assembleDebugAndroidTest
       - run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        timeout-minutes: 17
+        timeout-minutes: 25
         with:
           api-level: 35
           arch: x86_64
