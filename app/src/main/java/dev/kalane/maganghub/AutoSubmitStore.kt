@@ -110,6 +110,12 @@ class AutoSubmitStore(context: Context) {
         writeLocked(Root(root.templates.map { it.copy() }, next))
     }
 
+    /** Logout revokes dated authorization without deleting reusable template content. */
+    fun clearSchedule() = synchronized(SessionVault.SESSION_LOCK) {
+        val root = readLocked()
+        if (root.scheduled != null) writeLocked(Root(root.templates, null))
+    }
+
     fun clear() = synchronized(SessionVault.SESSION_LOCK) {
         if (!prefs.edit().remove(KEY_CIPHERTEXT).remove(KEY_IV).commit()) {
             throw IllegalStateException("Tidak dapat menghapus penyimpanan otomatis")

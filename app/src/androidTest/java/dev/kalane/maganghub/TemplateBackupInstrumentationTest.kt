@@ -52,6 +52,12 @@ class TemplateBackupInstrumentationTest {
         val raw = context.getSharedPreferences("maganghub_auto_submit", Context.MODE_PRIVATE).all.toString()
         assertFalse(raw.contains("Imported synthetic"))
         assertFalse(raw.contains(template.activity))
+        val imported = store().templates()
+        val clearSchedule = AutoSubmitStore::class.java.methods.singleOrNull { it.name == "clearSchedule" }
+            ?: run { fail("AutoSubmitStore.clearSchedule missing"); error("unreachable") }
+        clearSchedule.invoke(store())
+        assertNull(store().scheduled())
+        assertEquals(imported, store().templates())
     }
     @Test fun invalidOrOverflowImportLeavesCiphertextUntouched() {
         store().save(template)
