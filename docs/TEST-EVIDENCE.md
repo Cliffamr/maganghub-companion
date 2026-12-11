@@ -1,5 +1,16 @@
 # Test evidence ledger
 
+## Combined reference UI and native night mode0.7.0
+
+- Fully tested source `695464ead6d2628f7316f9566a55cb89238a551e`, version0.7.0/code12. Audit/follow-up003 describe approved scope, RED and superseded failures; no intermediate public APK.
+- RED48801432274:11tests/8 expected assertion failures/0errors/0skipped, before UI/theme implementation.
+- Full https://github.com/Cliffamr/maganghub-companion/actions/runs/48812686406 attempt2:194JVM +206native/0fail/0error/0skipped; release38testsPASS; public0.6.2 replacement seed1/verify1PASS without uninstall. Attempt1 focus/input failures retained; same source and unchanged assertions rerun on a fresh runner.
+- Matrix https://github.com/Cliffamr/maganghub-companion/actions/runs/48812961361:10actual light/dark configurations,224fixturePNGs; narrow/ordinary/tablet/font200%/IME/scroll-end native controls and dialog checked.
+- Python15, Rust8/fmt/clippy, signed JNI ARM64/x86_64, APKsignaturev2 and ZIP/ELF16KB alignmentPASS. Lint151warnings eachdebug/release,0error/fatal.
+- Actual APKmanifest0.7.0/code12/non-debuggable/noAndroidbackup/nocleartext; signer unchanged from0.6.2. APK SHA256 `8b04776b8c83d63fdd897ef8daa36d8d348f74598e5ca7d1f6db9aea603bc4ae`.
+- Full four-block UI gate: `anti-slop/delivery-003-2026-12-11.md`; native/provider/API26/OEM/TalkBack limits remain explicit.
+
+
 ## Android native UI baseline — RED observed
 
 - Commit: `889de06a0104fcca1364d74116650a61404070f8`.
