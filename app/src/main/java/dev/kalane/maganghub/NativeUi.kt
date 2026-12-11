@@ -35,6 +35,15 @@ object NativeUi {
     val GREEN_TINT get() = color("#E9F8EE", "#17392D")
     val DANGER get() = color("#B42318", "#FF9A91")
     val WARNING get() = color("#B44B0B", "#FFD18A")
+    /** Keep policy colors Android-free; only native rendering adapts their presentation. */
+    fun statusColor(status: ReportStatus): Int = if (!AppTheme.dark) status.color else when (status.key) {
+        "approved", "approvedLeave" -> GREEN
+        "absent", "rejected" -> DANGER
+        "pending", "revisionSubmitted" -> BLUE
+        "revision" -> WARNING
+        "holiday" -> INK
+        else -> MUTED
+    }
     fun dp(context: Context, n: Int): Int = (context.resources.displayMetrics.density * n).toInt()
     fun text(context: Context, value: String, size: Int = 16, color: Int = INK, bold: Boolean = false): TextView = TextView(context).apply {
         text = value; textSize = size.toFloat(); setTextColor(color); includeFontPadding = false

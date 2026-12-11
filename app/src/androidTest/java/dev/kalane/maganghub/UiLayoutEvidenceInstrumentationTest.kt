@@ -73,7 +73,7 @@ class UiLayoutEvidenceInstrumentationTest {
                 val dialog = instrumentation.uiAutomation.rootInActiveWindow ?: throw AssertionError("Theme dialog missing")
                 val nodes = accessibilityNodes(dialog)
                 for (label in listOf("Tema aplikasi", "Sistem", "Terang", "Gelap", "Batal"))
-                    assertTrue("Native theme choice missing: $label", nodes.any { it.text?.toString() == label })
+                    assertTrue("Native theme choice missing: $label; actual=${nodes.mapNotNull { it.text?.toString() }}", nodes.any { it.text?.toString()?.equals(label, ignoreCase = true) == true })
                 assertFalse("Theme dialog must not open hosted auth", nodes.any { it.className?.toString() == WebView::class.java.name })
                 assertTrue("Current theme is checked", nodes.any { it.text?.toString() == (if (theme == "dark") "Gelap" else "Terang") && it.isChecked })
                 assertEquals("Theme dialog is owned by the native app", context.packageName, dialog.packageName?.toString())

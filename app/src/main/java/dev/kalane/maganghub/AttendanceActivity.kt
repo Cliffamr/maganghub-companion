@@ -565,8 +565,8 @@ class AttendanceActivity : ThemedActivity() {
             value.log?.optString("state").orEmpty()
         )
         detailBadge.text = if (reportStatus.key == "rejected") "Ditolak" else reportStatus.label
-        detailBadge.setTextColor(reportStatus.color)
-        detailBadge.background = NativeUi.background((reportStatus.color and 0x00FFFFFF) or 0x12000000, 30, this)
+        detailBadge.setTextColor(NativeUi.statusColor(reportStatus))
+        detailBadge.background = NativeUi.background((NativeUi.statusColor(reportStatus) and 0x00FFFFFF) or 0x12000000, 30, this)
         detailBadge.visibility = if (reportStatus.key == "empty") View.GONE else View.VISIBLE
         detailContent.removeAllViews()
         val attendance = when (value.attendance?.optString("status")) {

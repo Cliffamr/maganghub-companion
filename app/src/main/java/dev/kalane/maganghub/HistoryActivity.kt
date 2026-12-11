@@ -366,9 +366,9 @@ class HistoryActivity : ThemedActivity() {
         }
         val pattern = if (holiday == null) "EEEE, d MMMM yyyy" else "d MMMM yyyy"
         addView(NativeUi.text(this@HistoryActivity, date.format(DateTimeFormatter.ofPattern(pattern, locale)), 18, NativeUi.INK, true))
-        addView(NativeUi.text(this@HistoryActivity, status.label, 13, status.color, true).apply {
+        addView(NativeUi.text(this@HistoryActivity, status.label, 13, NativeUi.statusColor(status), true).apply {
             setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = NativeUi.background(NativeUi.SURFACE, 8, this@HistoryActivity, status.color)
+            background = NativeUi.background(NativeUi.SURFACE, 8, this@HistoryActivity, NativeUi.statusColor(status))
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
         if (holiday == null) {
             addView(NativeUi.text(this@HistoryActivity, "Buka detail", 14, NativeUi.BLUE, true).apply { setPadding(0, dp(12), 0, 0) })
@@ -413,7 +413,7 @@ class HistoryActivity : ThemedActivity() {
 
     private class StatusMark(context: Context, private val status: ReportStatus) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = status.color
+            color = NativeUi.statusColor(status)
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
             strokeWidth = 2f
