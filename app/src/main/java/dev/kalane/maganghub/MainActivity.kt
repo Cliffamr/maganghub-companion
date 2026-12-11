@@ -1,13 +1,11 @@
 package dev.kalane.maganghub
 
 import android.Manifest
-import android.app.Activity
 import android.app.AlertDialog
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -35,7 +33,7 @@ object RustCore {
 }
 
 /** Native views follow the official participant dashboard's CSS and public manual screenshots. */
-class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListener {
+class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChangeListener {
     companion object {
         const val STATUS_ID = 0x1001
         const val PRESENCE_ID = 0x1002
@@ -95,13 +93,13 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         val clockContainer = LinearLayout(this).apply {
             gravity = Gravity.CENTER; setPadding(dp(8), dp(3), dp(8), dp(3))
         }
-        serverPill = NativeUi.text(this, "Waktu lokasi magang belum tersinkron", 12, Color.parseColor("#466184"), true).apply {
+        serverPill = NativeUi.text(this, "Waktu lokasi magang belum tersinkron", 12, NativeUi.MUTED, true).apply {
             setPadding(dp(4), dp(3), dp(4), dp(3))
             gravity = Gravity.CENTER
         }
         clockContainer.addView(serverPill)
         root.addView(clockContainer)
-        navigation = LinearLayout(this).apply { setBackgroundColor(Color.WHITE); minimumHeight = dp(64) }
+        navigation = LinearLayout(this).apply { setBackgroundColor(NativeUi.SURFACE); minimumHeight = dp(64) }
         root.addView(navigation, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
         render()
@@ -199,8 +197,8 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         copy.addView(NativeUi.space(this, 6))
         copy.addView(NativeUi.text(this, company, 16, NativeUi.MUTED))
         row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
-        val avatar = NativeUi.text(this, profile?.optString("name")?.trim()?.take(1)?.uppercase() ?: "M", 18, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER; background = NativeUi.background(NativeUi.BLUE, 99, this@MainActivity)
+        val avatar = NativeUi.text(this, profile?.optString("name")?.trim()?.take(1)?.uppercase() ?: "M", 18, NativeUi.ON_BLUE, true).apply {
+            gravity = Gravity.CENTER; background = NativeUi.background(NativeUi.BRAND, 99, this@MainActivity)
             contentDescription = "Buka akun"; setOnClickListener { select("Akun") }
             NativeUi.interactive(this, 22)
         }
@@ -243,7 +241,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         val dismissals = getSharedPreferences("participant_home_policy", MODE_PRIVATE)
         if (leaveKey.isNotEmpty() && !dismissals.getBoolean(leaveKey, false)) {
             val policy = NativeUi.column(this).apply {
-                background = NativeUi.background(Color.parseColor("#DCE8FC"), 18, this@MainActivity)
+                background = NativeUi.background(NativeUi.BLUE_TINT, 18, this@MainActivity)
                 setPadding(dp(16), dp(15), dp(16), dp(15))
             }
             policy.addView(NativeUi.text(this, ParticipantHomePresentation.LEAVE_POLICY, 14, NativeUi.BLUE))
@@ -260,7 +258,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val dates = NativeUi.column(this)
         dates.addView(NativeUi.text(this, "Hari Ini", 20, NativeUi.INK, true))
-        dayView = NativeUi.text(this, "Tanggal server belum tersedia", 14, Color.parseColor("#60708A"), true)
+        dayView = NativeUi.text(this, "Tanggal server belum tersedia", 14, NativeUi.MUTED, true)
         dates.addView(NativeUi.space(this, 4)); dates.addView(dayView)
         profile?.let {
             val start = it.optString("internship_start_date").take(10)
@@ -287,7 +285,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         card.addView(center)
         val deadline = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(11), dp(12), dp(11))
-            background = NativeUi.background(Color.parseColor("#F8FAFC"), 12, this@MainActivity, Color.parseColor("#CFE1FB"))
+            background = NativeUi.background(NativeUi.BLUE_TINT, 12, this@MainActivity, NativeUi.BORDER)
         }
         deadline.addView(NativeUi.icon(this, "warning", NativeUi.BLUE, 19))
         deadlineView = NativeUi.text(this, "Batas pengisian mengikuti waktu server, zona lokasi magang", 14, NativeUi.BLUE).apply { setPadding(dp(10), 0, 0, 0) }
@@ -413,10 +411,10 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
     }
 
     private fun renderAccount() {
-        title("Akun Peserta", "Informasi akun dan koneksi ke SIAPKerja.")
+        title("Akun Peserta", "Profil, penempatan dan koneksi SIAPKerja.")
         val card = NativeUi.card(this)
-        val avatar = NativeUi.text(this, profile?.optString("name")?.trim()?.takeIf { it.isNotBlank() }?.take(1)?.uppercase() ?: "M", 20, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER; background = NativeUi.background(NativeUi.BLUE, 99, this@MainActivity)
+        val avatar = NativeUi.text(this, profile?.optString("name")?.trim()?.takeIf { it.isNotBlank() }?.take(1)?.uppercase() ?: "M", 20, NativeUi.ON_BLUE, true).apply {
+            gravity = Gravity.CENTER; background = NativeUi.background(NativeUi.BRAND, 99, this@MainActivity)
             contentDescription = "Avatar peserta"
         }
         card.addView(avatar, LinearLayout.LayoutParams(dp(48), dp(48)))
@@ -429,11 +427,27 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         }
         card.addView(NativeUi.text(this, identity, 22, NativeUi.INK, true))
         card.addView(NativeUi.text(this, "Peserta Magang", 13, NativeUi.BLUE, true))
-        card.addView(NativeUi.text(this, ParticipantHomePresentation.label(profile, homeDate()), 14, NativeUi.BLUE, true))
-        if (ParticipantHomePresentation.lifecycle(profile, homeDate()) == "INACTIVE") card.addView(NativeUi.text(this, ParticipantHomePresentation.reason(profile), 14, NativeUi.MUTED))
         profile?.optString("email")?.takeIf { it.isNotBlank() && it != "null" }?.let { card.addView(NativeUi.space(this, 6)); card.addView(NativeUi.text(this, it, 14, NativeUi.MUTED)) }
+        val phone = profile?.optString("phone_number")?.takeIf { it.isNotBlank() } ?: profile?.optString("phone")
+        if (!phone.isNullOrBlank() && phone != "null") {
+            card.addView(NativeUi.space(this, 14))
+            card.addView(NativeUi.text(this, "Telepon", 12, NativeUi.MUTED))
+            card.addView(NativeUi.space(this, 4))
+            card.addView(NativeUi.text(this, phone, 15))
+        }
+        content.addView(card); content.addView(NativeUi.space(this, 16))
+
+        val placement = NativeUi.card(this)
+        placement.addView(NativeUi.text(this, "Informasi Magang", 18, NativeUi.INK, true))
+        placement.addView(NativeUi.space(this, 14))
+        placement.addView(NativeUi.text(this, "Status", 12, NativeUi.MUTED))
+        placement.addView(NativeUi.space(this, 4))
+        placement.addView(NativeUi.text(this, ParticipantHomePresentation.label(profile, homeDate()), 15, NativeUi.BLUE, true))
+        if (ParticipantHomePresentation.lifecycle(profile, homeDate()) == "INACTIVE") {
+            placement.addView(NativeUi.space(this, 6))
+            placement.addView(NativeUi.text(this, ParticipantHomePresentation.reason(profile), 14, NativeUi.MUTED))
+        }
         val accountFields = listOf(
-            "Telepon" to (profile?.optString("phone_number")?.takeIf { it.isNotBlank() } ?: profile?.optString("phone")),
             "Perusahaan" to profile?.optString("internship_company"),
             "Posisi" to profile?.optString("job_role"),
             "Lokasi Posisi" to profile?.optString("internship_location_regency_name"),
@@ -441,22 +455,26 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             "Selesai magang" to profile?.optString("internship_end_date")?.take(10)
         )
         for ((label, value) in accountFields) if (!value.isNullOrBlank() && value != "null") {
-            card.addView(NativeUi.space(this, 14))
-            card.addView(NativeUi.text(this, label, 12, NativeUi.MUTED))
-            card.addView(NativeUi.space(this, 4))
-            card.addView(NativeUi.text(this, value, 15))
+            placement.addView(NativeUi.space(this, 14))
+            placement.addView(NativeUi.text(this, label, 12, NativeUi.MUTED))
+            placement.addView(NativeUi.space(this, 4))
+            placement.addView(NativeUi.text(this, value, 15))
         }
-        card.addView(NativeUi.space(this, 12))
+        content.addView(placement); content.addView(NativeUi.space(this, 16))
+
+        val connection = NativeUi.card(this)
+        connection.addView(NativeUi.text(this, "Koneksi akun", 18, NativeUi.INK, true))
+        connection.addView(NativeUi.space(this, 12))
         if (accountError.isNotBlank()) {
-            card.addView(NativeUi.text(this, accountError, 14, NativeUi.DANGER).apply {
+            connection.addView(NativeUi.text(this, accountError, 14, NativeUi.DANGER).apply {
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             })
-            card.addView(NativeUi.space(this, 12))
+            connection.addView(NativeUi.space(this, 12))
         }
-        card.addView(NativeUi.text(this, if (SessionVault(this).hasSession()) "Sesi lokal terenkripsi. Login ulang diperlukan saat token kedaluwarsa." else "Masuk pada halaman resmi, lalu pilih Simpan sesi resmi untuk menghubungkan aplikasi.", 14, NativeUi.MUTED))
-        card.addView(NativeUi.button(this, "Masuk ke SIAPKerja") { startActivity(Intent(this, LoginActivity::class.java)) })
-        card.addView(NativeUi.button(this, "Sinkronkan akun", false) { loadAccount() })
-        content.addView(card); content.addView(NativeUi.space(this, 16))
+        connection.addView(NativeUi.text(this, if (SessionVault(this).hasSession()) "Sesi lokal terenkripsi. Login ulang diperlukan saat token kedaluwarsa." else "Masuk pada halaman resmi, lalu pilih Simpan sesi resmi untuk menghubungkan aplikasi.", 14, NativeUi.MUTED))
+        connection.addView(NativeUi.button(this, "Masuk ke SIAPKerja") { startActivity(Intent(this, LoginActivity::class.java)) })
+        connection.addView(NativeUi.button(this, "Sinkronkan akun", false) { loadAccount() })
+        content.addView(connection); content.addView(NativeUi.space(this, 16))
         addMenu(content, "Panduan Pengguna", "Panduan resmi untuk peserta magang.", "document") {
             startActivity(Intent().setClassName(this, "$packageName.ParticipantGuideActivity"))
         }
@@ -466,6 +484,18 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         }
         content.addView(NativeUi.space(this, 12))
         addMenu(content, "Pengingat perangkat", "Interval 30 menit, alarm dan izin Android.", "bell") { select("Pengingat") }
+        content.addView(NativeUi.space(this, 12))
+        val themeModes = listOf("system", "light", "dark")
+        val themeLabels = arrayOf("Sistem", "Terang", "Gelap")
+        val themeIndex = themeModes.indexOf(AppTheme.mode(this)).coerceAtLeast(0)
+        addMenu(content, "Tema aplikasi", themeLabels[themeIndex], "account") {
+            AlertDialog.Builder(this).setTitle("Tema aplikasi")
+                .setSingleChoiceItems(themeLabels, themeIndex) { dialog, choice ->
+                    dialog.dismiss()
+                    if (AppTheme.setMode(this, themeModes[choice])) recreate()
+                    else toast("Tema belum tersimpan. Coba lagi.")
+                }.setNegativeButton("Batal", null).show()
+        }
         content.addView(NativeUi.space(this, 12))
         addMenu(content, "Diagnosis aplikasi", "Periksa sesi, API, waktu server, GPS dan notifikasi tanpa data pribadi.", "document") {
             startActivity(Intent().setClassName(this, "$packageName.DiagnosticsActivity"))
@@ -589,10 +619,11 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
                 else -> loadAccount()
             }
         }
-        primaryButton?.background = NativeUi.background(if (status == "complete") NativeUi.GREEN else NativeUi.BLUE, 12, this)
+        primaryButton?.background = NativeUi.background(if (status == "complete") NativeUi.GREEN_TINT else NativeUi.BRAND, 12, this)
+        primaryButton?.setTextColor(if (status == "complete") NativeUi.GREEN else NativeUi.ON_BLUE)
         illustration?.let {
             val tone = if (status == "complete") NativeUi.GREEN else if (status == "off_day") NativeUi.MUTED else NativeUi.BLUE
-            val bg = if (status == "complete") NativeUi.GREEN_TINT else if (status == "off_day") Color.parseColor("#F1F5F9") else NativeUi.BLUE_TINT
+            val bg = if (status == "complete") NativeUi.GREEN_TINT else if (status == "off_day") NativeUi.SURFACE else NativeUi.BLUE_TINT
             if (it.tag != status) { it.tag = status; it.background = NativeUi.background(bg, 99, this); it.removeAllViews(); it.addView(NativeUi.icon(this, if (status == "unknown") "refresh" else "document", tone, 24)) }
         }
     }
