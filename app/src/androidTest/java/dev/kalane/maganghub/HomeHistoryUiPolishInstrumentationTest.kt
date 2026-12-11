@@ -60,7 +60,7 @@ class HomeHistoryUiPolishInstrumentationTest {
                         }
                         assertTrue(cells.single { it.contentDescription.toString().startsWith("2026-12-11,") }.contentDescription.toString().contains("Hari Libur"))
                         val labels = views(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
-                        for (label in listOf("Hadir", "Izin", "Alpa", "Ditolak", "Perlu Tindakan Anda", "Menunggu Tindakan Mentor", "Belum Diisi", "Hari Libur")) {
+                        for (label in listOf("Hadir disetujui", "Izin disetujui", "Tidak Hadir", "Kehadiran Ditolak", "Perlu Tindakan Anda", "Menunggu Tindakan Mentor", "Belum Diisi", "Hari Libur")) {
                             assertTrue("Legend retained: $label", label in labels)
                         }
                     }
