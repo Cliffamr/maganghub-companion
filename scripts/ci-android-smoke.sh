@@ -11,7 +11,7 @@ if [ "${1:-false}" = true ]; then
     gradle --no-daemon connectedDebugAndroidTest
     exit
 fi
-gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=dev.kalane.maganghub.StableUpgradeInstrumentationTest
+gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=dev.kalane.maganghub.StableUpgradeInstrumentationTest,dev.kalane.maganghub.UiLayoutEvidenceInstrumentationTest
 for variant in debug release; do
     timeout 30s adb install -r "app/build/outputs/apk/$variant/app-$variant.apk"
     timeout 30s adb install -r "app/build/outputs/apk/androidTest/$variant/app-$variant-androidTest.apk"
