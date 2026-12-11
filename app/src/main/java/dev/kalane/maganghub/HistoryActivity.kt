@@ -229,7 +229,7 @@ class HistoryActivity : Activity() {
         var firstWeek = true
         while (date <= end) {
             grid.addView(View(this).apply { setBackgroundColor(NativeUi.BORDER) }, LinearLayout.LayoutParams(-1, dp(1)))
-            val row = LinearLayout(this)
+            val row = LinearLayout(this).apply { isBaselineAligned = false }
             for (column in 0..6) {
                 val cell = if ((firstWeek && column < offset) || date > end) {
                     View(this).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }

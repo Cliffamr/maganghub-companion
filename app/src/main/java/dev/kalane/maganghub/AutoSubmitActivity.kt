@@ -125,7 +125,6 @@ class AutoSubmitActivity : Activity() {
         val scroll = ScrollView(this).apply {
             setBackgroundColor(NativeUi.PAGE)
             isFillViewport = true
-            fitsSystemWindows = true
         }
         val body = NativeUi.column(this).apply {
             setPadding(NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 18), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 28))
@@ -243,7 +242,10 @@ class AutoSubmitActivity : Activity() {
         scheduleCard.addView(cancelButton)
         body.addView(scheduleCard)
 
-        setContentView(scroll)
+        setContentView(android.widget.FrameLayout(this).apply {
+            fitsSystemWindows = true
+            addView(scroll, android.widget.FrameLayout.LayoutParams(-1, -1))
+        })
         updateTemplateButtons()
         updatePermissionCopy()
     }

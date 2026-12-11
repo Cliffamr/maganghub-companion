@@ -119,6 +119,29 @@ class UiLayoutEvidenceInstrumentationTest {
                 settle()
                 capture("ui-templates-$suffix")
                 scenario.onActivity { a -> assertVisibleTextBounds(a.window.decorView) }
+                if (requested == 360 && scale == 1f) {
+                    lateinit var field: EditText
+                    scenario.onActivity { a ->
+                        field = AutoSubmitActivity::class.java.getDeclaredField("obstaclesText").apply { isAccessible = true }.get(a) as EditText
+                        field.requestFocus()
+                        a.getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    }
+                    val deadline = android.os.SystemClock.elapsedRealtime() + 5000
+                    var keyboard = false
+                    while (!keyboard && android.os.SystemClock.elapsedRealtime() < deadline) {
+                        settle()
+                        scenario.onActivity { keyboard = field.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true }
+                        if (!keyboard) Thread.sleep(50)
+                    }
+                    settle(); capture("ui-templates-ime-$suffix")
+                    scenario.onActivity { a ->
+                        assertTrue("Actual template software keyboard must be visible", keyboard)
+                        val visible = Rect()
+                        assertTrue("Template focused editor must remain visible", field.getGlobalVisibleRect(visible))
+                        assertTrue("Template editor must retain typing area", visible.height() >= NativeUi.dp(a, 44))
+                        a.getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0)
+                    }
+                }
             }
             ActivityScenario.launch(DiagnosticsActivity::class.java).use { scenario ->
                 settle()
@@ -153,7 +176,7 @@ class UiLayoutEvidenceInstrumentationTest {
                 assertTrue("Text escapes horizontal viewport: ${view.text}", xy[0] >= -1 && xy[0] + view.width <= width + 1)
                 val layout = view.layout
                 if (layout != null && layout.lineCount > 0 && view.maxLines != 1) {
-                    assertTrue("Text clipped vertically: ${view.text}", layout.height <= view.height - view.compoundPaddingTop - view.compoundPaddingBottom + 2)
+                    assertTrue("Text clipped vertically: ${view.text}; size=${view.width}x${view.height}/${view.measuredHeight}; textHeight=${layout.height}; parent=${(view.parent as View).height}", layout.height <= view.height - view.compoundPaddingTop - view.compoundPaddingBottom + 2)
                 }
             }
             if (view is ViewGroup) for (i in 0 until view.childCount) inspect(view.getChildAt(i))
