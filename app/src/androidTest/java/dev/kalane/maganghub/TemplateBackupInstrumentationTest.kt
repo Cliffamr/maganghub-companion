@@ -119,6 +119,41 @@ class TemplateBackupInstrumentationTest {
             }
         } finally { instrumentation.removeMonitor(monitor) }
     }
+    @Test fun safFixtureExportAndImportRoundTripRequiresConfirmation() {
+        store().save(template)
+        val resolver = context.contentResolver
+        val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "synthetic-template-backup-${System.nanoTime()}.json")
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json")
+            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+        }) ?: error("Fixture URI unavailable")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                if (intent.action in listOf(Intent.ACTION_CREATE_DOCUMENT, Intent.ACTION_OPEN_DOCUMENT))
+                    Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(uri)) else null
+        }
+        instrumentation.addMonitor(monitor)
+        try {
+            ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
+                scenario.onActivity { activity -> (find(activity.window.decorView, "template_backup_export") as Button).performClick() }
+                device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Pilih berkas")), 3000).click()
+                val exported = device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("Template diekspor sebagai JSON")), 5000)
+                assertTrue("Export must complete", exported)
+                val bytes = resolver.openInputStream(uri)!!.use { it.readBytes() }
+                assertEquals(listOf(template), TemplateBackup.decode(bytes))
+                val before = context.getSharedPreferences("maganghub_auto_submit", Context.MODE_PRIVATE).all.toMap()
+                scenario.onActivity { activity -> (find(activity.window.decorView, "template_backup_import") as Button).performClick() }
+                assertTrue(device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.text("Pratinjau impor template")), 5000))
+                assertEquals(before, context.getSharedPreferences("maganghub_auto_submit", Context.MODE_PRIVATE).all)
+                device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Impor template")), 3000).click()
+                val deadline = SystemClock.elapsedRealtime() + 3000
+                while (store().templates().size != 2 && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
+                assertEquals(2, store().templates().size)
+            }
+        } finally { instrumentation.removeMonitor(monitor); resolver.delete(uri, null, null) }
+    }
     private fun find(root: View, tag: String): View? {
         if (root.tag == tag) return root
         if (root is ViewGroup) for (i in 0 until root.childCount) find(root.getChildAt(i), tag)?.let { return it }
