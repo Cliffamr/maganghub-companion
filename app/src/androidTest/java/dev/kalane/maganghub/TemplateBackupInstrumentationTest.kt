@@ -62,6 +62,63 @@ class TemplateBackupInstrumentationTest {
         try { merge(List(20) { template }); fail("Reject overflow") } catch (_: IllegalArgumentException) { }
         assertEquals(before, prefs.all)
     }
+    @Test fun previewCancelDoesNothingThenExplicitConfirmationMerges() {
+        store().save(template)
+        val before = context.getSharedPreferences("maganghub_auto_submit", Context.MODE_PRIVATE).all.toMap()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
+        ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
+            fun preview() { scenario.onActivity { activity ->
+                val method = AutoSubmitActivity::class.java.declaredMethods.singleOrNull { it.name == "previewTemplateImport" }
+                    ?: run { fail("Import preview missing"); error("unreachable") }
+                method.isAccessible = true
+                method.invoke(activity, listOf(template.copy(name = "Preview synthetic")))
+            } }
+            preview()
+            assertEquals(before, context.getSharedPreferences("maganghub_auto_submit", Context.MODE_PRIVATE).all)
+            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Batal")), 3000).click()
+            instrumentation.waitForIdleSync()
+            assertEquals(before, context.getSharedPreferences("maganghub_auto_submit", Context.MODE_PRIVATE).all)
+            preview()
+            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Impor template")), 3000).click()
+            val deadline = SystemClock.elapsedRealtime() + 3000
+            while (store().templates().size != 2 && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
+            assertEquals(2, store().templates().size)
+        }
+    }
+    @Test fun exportWarningMustBeConfirmedBeforeNativeCreateDocument() {
+        store().save(template)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
+        var creates = 0
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != Intent.ACTION_CREATE_DOCUMENT) return null
+                creates++
+                assertTrue(intent.categories.contains(Intent.CATEGORY_OPENABLE))
+                assertEquals("application/json", intent.type)
+                assertTrue(intent.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY, false))
+                return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+            }
+        }
+        instrumentation.addMonitor(monitor)
+        try {
+            ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    val button = find(activity.window.decorView, "template_backup_export") as? Button
+                    assertNotNull("Native export button missing", button); button!!.performClick()
+                }
+                assertEquals(0, creates)
+                device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Batal")), 3000).click()
+                assertEquals(0, creates)
+                scenario.onActivity { activity -> (find(activity.window.decorView, "template_backup_export") as Button).performClick() }
+                device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Pilih berkas")), 3000).click()
+                instrumentation.waitForIdleSync()
+                assertEquals(1, creates)
+                assertEquals(listOf(template), store().templates())
+            }
+        } finally { instrumentation.removeMonitor(monitor) }
+    }
     private fun find(root: View, tag: String): View? {
         if (root.tag == tag) return root
         if (root is ViewGroup) for (i in 0 until root.childCount) find(root.getChildAt(i), tag)?.let { return it }
