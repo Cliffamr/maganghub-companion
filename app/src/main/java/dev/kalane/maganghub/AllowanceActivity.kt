@@ -25,17 +25,24 @@ class AllowanceActivity : ParticipantScreenActivity() {
         val period = snapshot.periods.getOrNull(snapshot.selectedIndex)
         if (period != null) {
             selectedStart = period.start
-            card("Periode ${snapshot.selectedIndex + 1} dari ${snapshot.periods.size}", "${period.start} - ${period.end}")
+            body.addView(NativeUi.periodSelector(this, snapshot.selectedIndex, snapshot.periods.size, period.start, period.end) { target ->
+                if (target in snapshot.periods.indices) {
+                    selectedStart = snapshot.periods[target].start
+                    reload()
+                }
+            })
+            body.addView(NativeUi.space(this, 14))
             message("Pemilihan periode default memakai tanggal perangkat zona Asia/Jakarta (WIB), bukan waktu server.")
-            body.addView(NativeUi.button(this, "Periode sebelumnya", false) {
-                selectedStart = snapshot.periods[snapshot.selectedIndex - 1].start; reload()
-            }.apply { isEnabled = snapshot.selectedIndex > 0 })
-            body.addView(NativeUi.button(this, "Periode berikutnya", false) {
-                selectedStart = snapshot.periods[snapshot.selectedIndex + 1].start; reload()
-            }.apply { isEnabled = snapshot.selectedIndex < snapshot.periods.lastIndex })
+            body.addView(NativeUi.space(this, 14))
         }
-        card("Status pengajuan", snapshot.message)
-        snapshot.rows.forEach { card(it.title, it.detail) }
+        snapshot.rows.filter { it.title == "Jendela pengajuan" }.forEach { card(it.title, it.detail) }
+        val readiness = card("Kesiapan pengajuan pembayaran uang saku", snapshot.message)
+        snapshot.rows.filterNot { it.title == "Jendela pengajuan" }.forEach { row ->
+            readiness.addView(NativeUi.space(this, 14))
+            readiness.addView(NativeUi.text(this, row.title, 16, bold = true))
+            readiness.addView(NativeUi.space(this, 6))
+            readiness.addView(NativeUi.text(this, row.detail, 15))
+        }
         if (snapshot.surveyPending) body.addView(NativeUi.button(this, "Isi survei peserta", false) {
             // Native survey destination is registered by the application shell; no participant IDs forwarded.
             val destination = Intent().setClassName(packageName, "$packageName.SurveyActivity")
