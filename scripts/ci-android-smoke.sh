@@ -12,11 +12,15 @@ if [ "${1:-false}" = true ]; then
     exit
 fi
 gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=dev.kalane.maganghub.StableUpgradeInstrumentationTest,dev.kalane.maganghub.UiLayoutEvidenceInstrumentationTest
-for variant in debug release; do
-    timeout 30s adb install -r "app/build/outputs/apk/$variant/app-$variant.apk"
-    timeout 30s adb install -r "app/build/outputs/apk/androidTest/$variant/app-$variant-androidTest.apk"
-    phase=seed
-    [ "$variant" = debug ] || phase=verify
+# The full fixture suite has ended. No user data exists on this disposable emulator.
+# Uninstall only before seeding, never between the old/new release phases.
+timeout 20s adb uninstall dev.kalane.maganghub.test || true
+timeout 20s adb uninstall dev.kalane.maganghub || true
+for phase in seed verify; do
+    apk="$RUNNER_TEMP/magang-0.6.0.apk"
+    [ "$phase" = seed ] || apk=app/build/outputs/apk/release/app-release.apk
+    timeout 30s adb install -r "$apk"
+    timeout 30s adb install -r app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
     timeout 60s adb shell am instrument -w -e class dev.kalane.maganghub.StableUpgradeInstrumentationTest -e upgrade_phase "$phase" dev.kalane.maganghub.test/androidx.test.runner.AndroidJUnitRunner > "artifacts/upgrade-$phase.txt"
     python3 -c 'from pathlib import Path; import sys; assert "OK (1 test)" in Path(sys.argv[1]).read_text(), "Encrypted upgrade fixture failed"' "artifacts/upgrade-$phase.txt"
 done

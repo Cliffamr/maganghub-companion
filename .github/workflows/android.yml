@@ -98,6 +98,11 @@ jobs:
           # Only runner-local compiler products. APKs, tests and copied JNI libraries remain.
           rm -rf rust-core/target "$ANDROID_HOME/ndk/$NDK_VERSION"
           df -h /
+      - name: Fetch verified previous release for real version upgrade
+        if: '!inputs.red_ui'
+        run: |
+          curl --fail --location --retry 2 --max-time 90 https://github.com/Cliffamr/maganghub-companion/releases/download/v0.6.0-test/magang-pengingat-0.6.0-test.apk --output "$RUNNER_TEMP/magang-0.6.0.apk"
+          printf '%s  %s\n' '2be65a59b14557b89e85d9e0ac94dd11d66b33c793fbd56f3d817fe9caf76fb7' "$RUNNER_TEMP/magang-0.6.0.apk" | sha256sum --check
       - name: Enable KVM
         run: |
           sudo chmod 666 /dev/kvm
