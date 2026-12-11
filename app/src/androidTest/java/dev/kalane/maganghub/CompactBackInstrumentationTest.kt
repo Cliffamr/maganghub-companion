@@ -57,7 +57,11 @@ class CompactBackInstrumentationTest {
             }
             assertTrue("Key injection requires a laid-out focused window", focused)
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
-            instrumentation.waitForIdleSync()
+            val closedBy = android.os.SystemClock.elapsedRealtime() + 5000
+            while (scenario.state != androidx.lifecycle.Lifecycle.State.DESTROYED && android.os.SystemClock.elapsedRealtime() < closedBy) {
+                instrumentation.waitForIdleSync()
+                Thread.sleep(25)
+            }
             assertEquals("Enter on native back target closes the screen", androidx.lifecycle.Lifecycle.State.DESTROYED, scenario.state)
         }
     }
