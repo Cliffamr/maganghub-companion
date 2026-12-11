@@ -161,8 +161,9 @@ class AutoSubmitActivity : Activity() {
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                     if (suppressTemplateSelection || position <= 0) return
                     val template = templateList.getOrNull(position - 1) ?: return
+                    val changed = selectedTemplateId != template.id
                     selectedTemplateId = template.id
-                    if (!restoredDraft) applyTemplate(template)
+                    if (changed && !restoredDraft) applyTemplate(template)
                     updateTemplateButtons()
                 }
             }
@@ -301,7 +302,7 @@ class AutoSubmitActivity : Activity() {
                             backupBusy = false
                             if (failure != null) showError(failure) else {
                                 showStatus("${items.size} template diimpor. Jadwal dan persetujuan tetap tidak berubah.", NativeUi.GREEN)
-                                refreshTemplates()
+                                refreshTemplates(preserveEditor = true)
                             }
                         }
                     }
@@ -413,7 +414,7 @@ class AutoSubmitActivity : Activity() {
         updateScheduleButton()
     }
 
-    private fun refreshTemplates() {
+    private fun refreshTemplates(preserveEditor: Boolean = false) {
         if (templatesLoading) return
         templatesLoading = true
         executor.execute {
@@ -426,13 +427,13 @@ class AutoSubmitActivity : Activity() {
                     showError("Template belum dapat dibuka; buat ulang setelah sesi siap.")
                 } else {
                     templateList = result
-                    renderTemplateSpinner()
+                    renderTemplateSpinner(preserveEditor)
                 }
             }
         }
     }
 
-    private fun renderTemplateSpinner() {
+    private fun renderTemplateSpinner(preserveEditor: Boolean = false) {
         val labels = buildList {
             add(if (templateList.isEmpty()) "Belum ada template tersimpan" else "Pilih template tersimpan")
             addAll(templateList.map { it.name })
@@ -447,7 +448,7 @@ class AutoSubmitActivity : Activity() {
         suppressTemplateSelection = false
         if (position > 0) {
             selectedTemplateId = templateList[position - 1].id
-            if (!restoredDraft) applyTemplate(templateList[position - 1])
+            if (!restoredDraft && !preserveEditor) applyTemplate(templateList[position - 1])
         }
         restoredTemplateId = null
         restoredDraft = false
