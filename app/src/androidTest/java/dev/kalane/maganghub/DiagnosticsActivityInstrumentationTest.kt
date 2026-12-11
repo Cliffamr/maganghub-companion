@@ -52,6 +52,7 @@ class DiagnosticsActivityInstrumentationTest {
                 if (!loaded) Thread.sleep(50)
             }
             assertTrue("Snapshot lokal tidak muncul", loaded)
+            awaitFocus(scenario)
             scenario.onActivity { activity ->
                 val root = activity.window.decorView
                 assertFalse("WebView tidak diizinkan", descendants(root).any { it is WebView })
@@ -130,6 +131,16 @@ class DiagnosticsActivityInstrumentationTest {
             if (!ready) Thread.sleep(25)
         }
         assertTrue("Initial local snapshot loaded", ready)
+        awaitFocus(scenario)
+    }
+    private fun <A : Activity> awaitFocus(scenario: ActivityScenario<A>) {
+        val deadline = android.os.SystemClock.elapsedRealtime() + 5000
+        var focused = false
+        while (!focused && android.os.SystemClock.elapsedRealtime() < deadline) {
+            scenario.onActivity { focused = it.hasWindowFocus() }
+            if (!focused) Thread.sleep(25)
+        }
+        assertTrue("Clipboard and native interaction require actual window focus", focused)
     }
     private fun reportText(root: View): String {
         val report = root.findViewWithTag<ViewGroup>("diagnostics-report")

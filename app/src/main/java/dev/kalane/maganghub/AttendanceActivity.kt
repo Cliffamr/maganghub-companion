@@ -580,7 +580,7 @@ class AttendanceActivity : Activity() {
         fields.forEachIndexed { index, (heading, content) ->
             if (index > 0) detailContent.addView(View(this).apply { setBackgroundColor(NativeUi.BORDER) }, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 1)).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 16); bottomMargin = NativeUi.dp(this@AttendanceActivity, 16) })
             detailContent.addView(NativeUi.text(this, heading, 14, NativeUi.MUTED, true), LinearLayout.LayoutParams(-1, -2))
-            detailContent.addView(NativeUi.text(this, content.ifBlank { "—" }, 16).apply {
+            detailContent.addView(NativeUi.text(this, content.ifBlank { "Belum tersedia" }, 16).apply {
                 setPadding(0, NativeUi.dp(this@AttendanceActivity, 8), 0, 0)
                 setTextIsSelectable(true)
                 maxLines = Int.MAX_VALUE

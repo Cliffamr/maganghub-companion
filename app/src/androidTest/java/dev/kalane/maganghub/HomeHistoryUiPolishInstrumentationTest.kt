@@ -135,10 +135,15 @@ class HomeHistoryUiPolishInstrumentationTest {
         automation.executeShellCommand("mkdir -p /sdcard/Download").use {
             android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
         }
-        automation.executeShellCommandRw("cat > /sdcard/Download/$name").let { pipes ->
-            android.os.ParcelFileDescriptor.AutoCloseOutputStream(pipes[1]).use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(pipes[0]).use { it.readBytes() }
+        val file = java.io.File(activity.getExternalFilesDir(null), name)
+        file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+        automation.executeShellCommand("cp ${file.absolutePath} /sdcard/Download/$name").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
         }
+        val bytes = automation.executeShellCommand("stat -c %s /sdcard/Download/$name").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().readText().trim().toLongOrNull()
+        }
+        assertTrue("Fixture PNG must be present", bytes != null && bytes > 0)
         bitmap.recycle()
     }
     private fun top(view: View): Int = view.top + ((view.parent as? View)?.let { top(it) } ?: 0)
