@@ -84,7 +84,7 @@ class SurveyActivity : ParticipantScreenActivity() {
         body.addView(holder)
         showRow(chosen, holder)
     }
-    private fun label(row: JSONObject): String = (row.optString("schedule_label").trim().takeIf { it.isNotEmpty() && it != "null" } ?: "Batch magang") + " — " + when (row.opt("state")) {
+    private fun label(row: JSONObject): String = (row.optString("schedule_label").trim().takeIf { it.isNotEmpty() && it != "null" } ?: "Batch magang") + ": " + when (row.opt("state")) {
         "COMPLETED" -> "selesai"
         "NOT_OPEN" -> "belum dibuka"
         else -> "belum diisi"
