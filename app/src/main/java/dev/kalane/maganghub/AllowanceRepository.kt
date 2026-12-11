@@ -156,7 +156,7 @@ class AllowanceRepository private constructor(private val context: Context?, pri
                 array(calendar, "applied_holidays")?.let { holidays ->
                     val lines = (0 until holidays.length()).map { i ->
                         val holiday = holidays.opt(i) as? JSONObject ?: invalid()
-                        date(optionalText(holiday, "date") ?: invalid()).toString() + (optionalText(holiday, "name")?.let { " — $it" } ?: "")
+                        date(optionalText(holiday, "date") ?: invalid()).toString() + (optionalText(holiday, "name")?.let { ": $it" } ?: "")
                     }.distinct().sorted()
                     rows += AllowanceRow("Hari libur diterapkan", lines.joinToString("\n").ifEmpty { "Tidak ada" })
                 }
@@ -231,7 +231,7 @@ class AllowanceRepository private constructor(private val context: Context?, pri
         val end = optionalText(window, "closes_at")?.let { instant(it) }
         if (open == null || start == null || end == null || end < start) return "Waktu pengajuan belum dapat dipastikan."
         val status = if (open) "terbuka" else if (Instant.now() < start) "belum dibuka" else "sudah ditutup"
-        return "Jendela $status\n${timestamp(start.toString(), zone.first, zone.second)} — ${timestamp(end.toString(), zone.first, zone.second)}\nStatus bukan izin mengirim dari halaman peserta."
+        return "Jendela $status\n${timestamp(start.toString(), zone.first, zone.second)} - ${timestamp(end.toString(), zone.first, zone.second)}\nStatus bukan izin mengirim dari halaman peserta."
     }
 
     private fun claimId(row: JSONObject): String = (optionalId(row, "id") ?: invalid()).also {

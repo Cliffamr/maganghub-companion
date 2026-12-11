@@ -133,10 +133,10 @@ class ResignationActivity : ParticipantScreenActivity() {
         if (current != null) {
             val status = ResignationPolicy.displayStatus(current, data.optString("today"))
             card("Status: ${ResignationPolicy.statusLabel(status)}", listOf(
-                "Kategori: ${ResignationPolicy.categories[current.optString("category")] ?: current.optString("category").ifBlank { "—" }}",
-                "Alasan: ${current.optString("reason").ifBlank { "—" }}",
-                "Tanggal efektif: ${current.optString("effective_date").ifBlank { "—" }}",
-                "Diajukan pada: ${current.optString("submitted_at").ifBlank { current.optString("created_at").ifBlank { "—" } }}"
+                "Kategori: ${ResignationPolicy.categories[current.optString("category")] ?: current.optString("category").ifBlank { "Belum tersedia" }}",
+                "Alasan: ${current.optString("reason").ifBlank { "Belum tersedia" }}",
+                "Tanggal efektif: ${current.optString("effective_date").ifBlank { "Belum tersedia" }}",
+                "Diajukan pada: ${current.optString("submitted_at").ifBlank { current.optString("created_at").ifBlank { "Belum tersedia" } }}"
             ).joinToString("\n\n"))
             message(when (status) {
                 "EFFECTIVE" -> "Pengunduran diri Anda sudah berlaku. Aktivitas baru tidak tersedia; riwayat tetap dapat dibaca."

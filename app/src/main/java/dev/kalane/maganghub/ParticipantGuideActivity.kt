@@ -86,7 +86,7 @@ class ParticipantGuideActivity : ParticipantScreenActivity() {
         }
     }
 
-    private fun label(value: ParticipantGuide.Topic): String = if (value.group.isBlank()) value.title else "${value.group} — ${value.title}"
+    private fun label(value: ParticipantGuide.Topic): String = if (value.group.isBlank()) value.title else "${value.group}: ${value.title}"
     private fun hideKeyboard() { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(body.windowToken, 0) }
     private fun openTopic(id: String) { topic = id; mode = "topic"; hideKeyboard(); renderContent(); scrollTop() }
     private fun scrollTop() { (body.parent as? ScrollView)?.post { (body.parent as? ScrollView)?.smoothScrollTo(0, 0) } }

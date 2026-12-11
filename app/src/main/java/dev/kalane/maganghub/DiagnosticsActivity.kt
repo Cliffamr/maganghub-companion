@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.util.concurrent.Executors
@@ -22,7 +23,7 @@ import java.util.concurrent.Executors
 class DiagnosticsActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var alive = true
-    private lateinit var reportView: TextView
+    private lateinit var reportView: LinearLayout
     private lateinit var notice: TextView
     private lateinit var refreshButton: Button
     private lateinit var checkButton: Button
@@ -34,21 +35,23 @@ class DiagnosticsActivity : Activity() {
         super.onCreate(savedInstanceState)
         title = "Pusat diagnostik"
         val content = NativeUi.column(this).apply {
-            val p = NativeUi.dp(this@DiagnosticsActivity, 20)
+            val p = NativeUi.dp(this@DiagnosticsActivity, 16)
             setPadding(p, p, p, p)
         }
-        content.addView(NativeUi.button(this, "Kembali", false) { finish() }.apply { tag = "diagnostics-back" })
+        content.addView(NativeUi.button(this, "Kembali", false) { finish() }.apply {
+            tag = "diagnostics-back"; layoutParams.width = LinearLayout.LayoutParams.WRAP_CONTENT
+        })
         content.addView(NativeUi.text(this, "Pusat diagnostik", 24, NativeUi.INK, true))
         notice = NativeUi.text(this, "Pemeriksaan lokal saja. Tidak ada login atau izin yang diminta otomatis.", 14, NativeUi.MUTED)
         content.addView(notice)
+        reportView = NativeUi.column(this).apply { tag = "diagnostics-report" }
+        content.addView(reportView)
+        renderReport(emptyMap())
         refreshButton = NativeUi.button(this, "Segarkan lokal", false) { refresh(false) }.apply { tag = "diagnostics-refresh" }
         checkButton = NativeUi.button(this, "Periksa status (GET saja)") { refresh(true) }.apply { tag = "diagnostics-check" }
         content.addView(refreshButton)
         content.addView(checkButton)
         content.addView(NativeUi.button(this, "Salin diagnostik", false) { copyReport() }.apply { tag = "diagnostics-copy" })
-        reportView = NativeUi.text(this, report, 15).apply { tag = "diagnostics-report" }
-        content.addView(NativeUi.space(this, 16))
-        content.addView(NativeUi.card(this).apply { addView(reportView) })
         setContentView(ScrollView(this).apply { setBackgroundColor(NativeUi.PAGE); addView(content) })
     }
 
@@ -87,7 +90,6 @@ class DiagnosticsActivity : Activity() {
                 resultNotice = "Status belum dapat dibaca. Tidak ada data akun ditampilkan."
                 emptyMap<String, Any?>()
             }
-            val text = DiagnosticsReport.format(values)
             if (alive) runOnUiThread {
                 if (!alive || isFinishing) return@runOnUiThread
                 loading = false
@@ -96,9 +98,8 @@ class DiagnosticsActivity : Activity() {
                     refresh(false)
                     return@runOnUiThread
                 }
-                report = text
+                renderReport(values)
                 reportGeneration = expectedGeneration
-                reportView.text = text
                 notice.text = resultNotice
                 refreshButton.isEnabled = true
                 checkButton.isEnabled = true
@@ -165,9 +166,24 @@ class DiagnosticsActivity : Activity() {
 
     private fun invalidateReport() {
         reportGeneration = null
-        report = DiagnosticsReport.format(emptyMap())
-        reportView.text = report
+        renderReport(emptyMap())
         notice.text = "Sesi berubah. Status lama dibatalkan; membaca ulang status lokal tanpa API."
+    }
+
+    private fun renderReport(values: Map<String, Any?>) {
+        report = DiagnosticsReport.format(values)
+        reportView.removeAllViews()
+        DiagnosticsReport.sections(values).forEach { (title, lines) ->
+            reportView.addView(NativeUi.card(this).apply {
+                (layoutParams as LinearLayout.LayoutParams).topMargin = NativeUi.dp(this@DiagnosticsActivity, 16)
+                elevation = 0f
+                addView(NativeUi.text(this@DiagnosticsActivity, title, 18, bold = true).apply {
+                    androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+                })
+                addView(NativeUi.space(this@DiagnosticsActivity, 8))
+                addView(NativeUi.text(this@DiagnosticsActivity, lines.joinToString("\n"), 15))
+            })
+        }
     }
 
     private fun copyReport() {

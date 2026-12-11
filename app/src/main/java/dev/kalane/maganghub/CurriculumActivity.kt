@@ -19,7 +19,7 @@ internal class CurriculumActivity : ParticipantScreenActivity() {
         if (snapshot.periods.isEmpty()) { message("Periode belum tersedia"); return }
         period = "${snapshot.selectedIndex + 1}"
         val selected = snapshot.periods[snapshot.selectedIndex]
-        message("Periode $period dari ${snapshot.periods.size}: ${selected.start} — ${selected.end}")
+        message("Periode $period dari ${snapshot.periods.size}: ${selected.start} - ${selected.end}")
         if (!snapshot.clockKnown) message("Waktu server belum tersedia; periode pertama dipilih jika periode belum ditentukan.")
         listOf(-1 to "Periode sebelumnya", 1 to "Periode berikutnya").forEach { (delta, label) ->
             body.addView(NativeUi.button(this, label, false) { period = "${snapshot.selectedIndex + delta + 1}"; reload() }.apply {

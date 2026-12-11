@@ -170,7 +170,7 @@ class OfficialLogoutActivity : Activity() {
             }
         }
         root.removeAllViews()
-        status = label("Logout SSO resmi — account.kemnaker.go.id. Sesi lokal telah terputus; hasil server belum diverifikasi.")
+        status = label("Logout SSO resmi: account.kemnaker.go.id. Sesi lokal telah terputus; hasil server belum diverifikasi.")
         button("Tutup") { finishAffinity() }
         root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
         // Fixed continue only. No JS interfaces, token capture, vault writes or browser-state persistence.

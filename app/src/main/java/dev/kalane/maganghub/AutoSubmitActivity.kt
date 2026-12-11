@@ -14,6 +14,8 @@ import android.os.Bundle
 import android.provider.Settings
 import android.text.InputFilter
 import android.text.InputType
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.widget.AdapterView
@@ -68,6 +70,9 @@ class AutoSubmitActivity : Activity() {
     private var scheduled: ScheduledReport? = null
     private var snapshot: AttendanceSnapshot? = null
     private var clock: JSONObject? = null
+    private val fieldHelpers = mutableMapOf<EditText, TextView>()
+    private val interactedFields = mutableSetOf<EditText>()
+    private var validationAttempted = false
 
     private lateinit var statusView: TextView
     private lateinit var errorView: TextView
@@ -127,15 +132,16 @@ class AutoSubmitActivity : Activity() {
         }
         scroll.addView(body)
 
-        val header = NativeUi.card(this)
+        val header = NativeUi.card(this).apply { setPadding(NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 12)) }
         header.addView(NativeUi.text(this, "Kegiatan & Kirim Otomatis", 24, NativeUi.INK, true))
         header.addView(NativeUi.space(this, 7))
-        header.addView(NativeUi.text(this, "Template kegiatan tersimpan. Jadwal hanya berlaku untuk satu tanggal setelah Anda meninjau dan menyetujuinya.", 15, NativeUi.MUTED))
+        header.addView(NativeUi.text(this, "Template kegiatan. Jadwal perlu tinjauan dan persetujuan per tanggal.", 15, NativeUi.MUTED))
         statusView = NativeUi.text(this, "Memuat status akun…", 14, NativeUi.MUTED).apply {
             setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 14), 0, 0)
         }
         header.addView(statusView)
         errorView = NativeUi.text(this, "", 14, NativeUi.DANGER).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE
             visibility = View.GONE
             setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 10), 0, 0)
         }
@@ -153,8 +159,9 @@ class AutoSubmitActivity : Activity() {
         templateCard.addView(NativeUi.text(this, "Template laporan", 18, NativeUi.INK, true))
         templateCard.addView(NativeUi.space(this, 7))
         templateSpinner = Spinner(this).apply {
+            id = View.generateViewId()
             minimumHeight = NativeUi.dp(this@AutoSubmitActivity, 52)
-            background = NativeUi.background(NativeUi.SURFACE, 12, this@AutoSubmitActivity, NativeUi.BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, 12, this@AutoSubmitActivity, NativeUi.CONTROL_BORDER)
             contentDescription = "Template laporan"
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -168,12 +175,11 @@ class AutoSubmitActivity : Activity() {
                 }
             }
         }
-        templateCard.addView(templateSpinner, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 54)))
+        (templateCard.getChildAt(0) as TextView).labelFor = templateSpinner.id
+        templateCard.addView(templateSpinner, LinearLayout.LayoutParams(-1, -2))
         templateCard.addView(NativeUi.text(this, "Pilih template tersimpan, lalu sesuaikan isian dengan kegiatan yang benar-benar dilakukan hari ini.", 13, NativeUi.MUTED).apply {
             setPadding(NativeUi.dp(this@AutoSubmitActivity, 4), NativeUi.dp(this@AutoSubmitActivity, 8), 0, 0)
         })
-        templateCard.addView(NativeUi.button(this, "Ekspor template", false) { confirmTemplateExport() }.apply { tag = "template_backup_export" })
-        templateCard.addView(NativeUi.button(this, "Impor template", false) { openTemplateDocument(REQUEST_TEMPLATE_IMPORT) }.apply { tag = "template_backup_import" })
         body.addView(templateCard)
         body.addView(NativeUi.space(this, 12))
 
@@ -185,15 +191,15 @@ class AutoSubmitActivity : Activity() {
         obstaclesText = multilineField(form, "Kendala yang dialami", "Jelaskan kendala nyata yang dialami")
 
         val templateActions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
         saveButton = actionButton("Simpan template", true) { saveTemplate() }
         editButton = actionButton("Edit template", false) { editTemplate() }
         deleteButton = actionButton("Hapus template", false) { confirmDeleteTemplate() }
-        templateActions.addView(saveButton, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = NativeUi.dp(this@AutoSubmitActivity, 4) })
-        templateActions.addView(editButton, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = NativeUi.dp(this@AutoSubmitActivity, 4); rightMargin = NativeUi.dp(this@AutoSubmitActivity, 4) })
-        templateActions.addView(deleteButton, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = NativeUi.dp(this@AutoSubmitActivity, 4) })
+        templateActions.addView(saveButton)
+        templateActions.addView(editButton)
+        templateActions.addView(deleteButton)
         form.addView(templateActions)
         form.addView(NativeUi.button(this, "Gunakan di form presensi", false) {
             val id = selectedTemplateId
@@ -201,6 +207,12 @@ class AutoSubmitActivity : Activity() {
             else startActivity(Intent(this, AttendanceActivity::class.java).putExtra("template_id", id))
         })
         body.addView(form)
+        body.addView(NativeUi.space(this, 12))
+        val backupCard = NativeUi.card(this)
+        backupCard.addView(NativeUi.text(this, "Cadangan template", 18, NativeUi.INK, true))
+        backupCard.addView(NativeUi.button(this, "Ekspor template", false) { confirmTemplateExport() }.apply { tag = "template_backup_export" })
+        backupCard.addView(NativeUi.button(this, "Impor template", false) { openTemplateDocument(REQUEST_TEMPLATE_IMPORT) }.apply { tag = "template_backup_import" })
+        body.addView(backupCard)
         body.addView(NativeUi.space(this, 12))
 
         val permissionCard = NativeUi.card(this)
@@ -312,8 +324,10 @@ class AutoSubmitActivity : Activity() {
     }
 
     private fun singleLineField(parent: LinearLayout, labelText: String, maxLength: Int, hintText: String): EditText {
-        parent.addView(label(labelText))
+        val fieldLabel = label(labelText)
+        parent.addView(fieldLabel)
         val field = EditText(this).apply {
+            id = View.generateViewId()
             hint = hintText
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             setTextColor(NativeUi.INK)
@@ -322,15 +336,19 @@ class AutoSubmitActivity : Activity() {
             minHeight = NativeUi.dp(this@AutoSubmitActivity, 52)
             setPadding(NativeUi.dp(this@AutoSubmitActivity, 14), NativeUi.dp(this@AutoSubmitActivity, 10), NativeUi.dp(this@AutoSubmitActivity, 14), NativeUi.dp(this@AutoSubmitActivity, 10))
             filters = arrayOf(InputFilter.LengthFilter(maxLength))
-            background = NativeUi.background(NativeUi.SURFACE, 12, this@AutoSubmitActivity, NativeUi.BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, 12, this@AutoSubmitActivity, NativeUi.CONTROL_BORDER)
         }
-        parent.addView(field, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 54)).apply { topMargin = NativeUi.dp(this@AutoSubmitActivity, 4) })
+        fieldLabel.labelFor = field.id
+        parent.addView(field, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AutoSubmitActivity, 4) })
+        attachHelper(parent, field, 1, maxLength)
         return field
     }
 
     private fun multilineField(parent: LinearLayout, labelText: String, hintText: String): EditText {
-        parent.addView(label(labelText))
+        val fieldLabel = label(labelText)
+        parent.addView(fieldLabel)
         val field = EditText(this).apply {
+            id = View.generateViewId()
             hint = hintText
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             gravity = Gravity.TOP or Gravity.START
@@ -338,15 +356,39 @@ class AutoSubmitActivity : Activity() {
             setHintTextColor(NativeUi.MUTED)
             textSize = 16f
             minHeight = NativeUi.dp(this@AutoSubmitActivity, 112)
+            minLines = 3
             setPadding(NativeUi.dp(this@AutoSubmitActivity, 14), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 14), NativeUi.dp(this@AutoSubmitActivity, 10))
             filters = arrayOf(InputFilter.LengthFilter(MAX_TEXT))
-            background = NativeUi.background(NativeUi.SURFACE, 12, this@AutoSubmitActivity, NativeUi.BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, 12, this@AutoSubmitActivity, NativeUi.CONTROL_BORDER)
         }
-        parent.addView(field, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 112)).apply { topMargin = NativeUi.dp(this@AutoSubmitActivity, 4) })
-        parent.addView(NativeUi.text(this, "Minimal 100 karakter", 13, NativeUi.MUTED).apply {
-            setPadding(NativeUi.dp(this@AutoSubmitActivity, 14), NativeUi.dp(this@AutoSubmitActivity, 5), 0, NativeUi.dp(this@AutoSubmitActivity, 8))
-        })
+        fieldLabel.labelFor = field.id
+        parent.addView(field, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AutoSubmitActivity, 4) })
+        attachHelper(parent, field, MIN_TEXT, MAX_TEXT)
         return field
+    }
+
+    private fun attachHelper(parent: LinearLayout, field: EditText, minimum: Int, maximum: Int) {
+        val helper = NativeUi.text(this, "", 13, NativeUi.MUTED).apply {
+            setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 5), 0, NativeUi.dp(this@AutoSubmitActivity, 8))
+        }
+        NativeUi.interactive(field, role = EditText::class.java.name)
+        fieldHelpers[field] = helper
+        parent.addView(helper)
+        fun refresh() {
+            val length = field.text.toString().trim().length
+            val invalid = length !in minimum..maximum && (validationAttempted || field in interactedFields)
+            helper.text = "$length / $maximum karakter · Minimal $minimum karakter"
+            helper.setTextColor(if (invalid) NativeUi.DANGER else NativeUi.MUTED)
+            field.error = if (invalid) "Isian harus $minimum-$maximum karakter." else null
+            field.background = NativeUi.background(NativeUi.SURFACE, 12, this, if (invalid) NativeUi.DANGER else if (field.hasFocus()) NativeUi.BLUE else NativeUi.CONTROL_BORDER)
+        }
+        field.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { if (field.hasFocus()) interactedFields += field; refresh() }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+        field.setOnFocusChangeListener { _, focused -> if (!focused) interactedFields += field; refresh() }
+        refresh()
     }
 
     private fun label(value: String): TextView = NativeUi.text(this, value, 15, NativeUi.MUTED).apply {
@@ -354,7 +396,7 @@ class AutoSubmitActivity : Activity() {
     }
 
     private fun actionButton(value: String, primary: Boolean, action: () -> Unit): Button = NativeUi.button(this, value, primary, action).apply {
-        textSize = 13f
+        textSize = 16f
         minHeight = NativeUi.dp(this@AutoSubmitActivity, 48)
         minimumHeight = NativeUi.dp(this@AutoSubmitActivity, 48)
         setPadding(NativeUi.dp(this@AutoSubmitActivity, 4), NativeUi.dp(this@AutoSubmitActivity, 6), NativeUi.dp(this@AutoSubmitActivity, 4), NativeUi.dp(this@AutoSubmitActivity, 6))
@@ -880,10 +922,27 @@ class AutoSubmitActivity : Activity() {
         return false
     }
 
-    private fun templateErrors(): List<String> = try {
-        AutoSubmitPolicy.templateErrors(nameText.text.toString(), activityText.text.toString(), lessonText.text.toString(), obstaclesText.text.toString())
-    } catch (_: Exception) {
-        listOf("Validasi template belum tersedia; data tidak disimpan.")
+    private fun templateErrors(): List<String> {
+        val errors = try {
+            AutoSubmitPolicy.templateErrors(nameText.text.toString(), activityText.text.toString(), lessonText.text.toString(), obstaclesText.text.toString())
+        } catch (_: Exception) {
+            listOf("Validasi template belum tersedia; data tidak disimpan.")
+        }
+        validationAttempted = true
+        fieldHelpers.forEach { (field, helper) ->
+            val minimum = if (field === nameText) 1 else MIN_TEXT
+            val maximum = if (field === nameText) MAX_NAME else MAX_TEXT
+            val length = field.text.toString().trim().length
+            val invalid = length !in minimum..maximum
+            field.error = if (invalid) "Isian harus $minimum-$maximum karakter." else null
+            helper.text = "$length / $maximum karakter · Minimal $minimum karakter"
+            helper.setTextColor(if (invalid) NativeUi.DANGER else NativeUi.MUTED)
+        }
+        fieldHelpers.keys.firstOrNull { it.error != null }?.apply {
+            requestFocus()
+            post { requestRectangleOnScreen(android.graphics.Rect(0, 0, width, height), false) }
+        }
+        return errors
     }
 
     private fun setTemplateActionsEnabled(enabled: Boolean) {
@@ -905,6 +964,8 @@ class AutoSubmitActivity : Activity() {
         if (!::errorView.isInitialized) return
         errorView.text = message.take(512)
         errorView.visibility = View.VISIBLE
+        errorView.announceForAccessibility(errorView.text)
+        if (fieldHelpers.keys.none { it.hasFocus() && it.error != null }) errorView.post { errorView.requestRectangleOnScreen(android.graphics.Rect(0, 0, errorView.width, errorView.height), false) }
         statusView.setTextColor(NativeUi.DANGER)
     }
 

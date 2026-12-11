@@ -25,7 +25,7 @@ class AllowanceActivity : ParticipantScreenActivity() {
         val period = snapshot.periods.getOrNull(snapshot.selectedIndex)
         if (period != null) {
             selectedStart = period.start
-            card("Periode ${snapshot.selectedIndex + 1} dari ${snapshot.periods.size}", "${period.start} — ${period.end}")
+            card("Periode ${snapshot.selectedIndex + 1} dari ${snapshot.periods.size}", "${period.start} - ${period.end}")
             message("Pemilihan periode default memakai tanggal perangkat zona Asia/Jakarta (WIB), bukan waktu server.")
             body.addView(NativeUi.button(this, "Periode sebelumnya", false) {
                 selectedStart = snapshot.periods[snapshot.selectedIndex - 1].start; reload()

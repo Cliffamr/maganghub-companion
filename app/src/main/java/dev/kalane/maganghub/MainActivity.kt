@@ -8,8 +8,6 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -91,20 +89,20 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             }
         }
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
-        content = NativeUi.column(this).apply { setPadding(dp(16), dp(24), dp(16), dp(22)) }
+        content = NativeUi.column(this).apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val clockContainer = LinearLayout(this).apply {
-            gravity = Gravity.CENTER; setPadding(dp(8), dp(6), dp(8), dp(8))
+            gravity = Gravity.CENTER; setPadding(dp(8), dp(3), dp(8), dp(3))
         }
         serverPill = NativeUi.text(this, "Waktu lokasi magang belum tersinkron", 12, Color.parseColor("#466184"), true).apply {
-            setPadding(dp(13), dp(9), dp(13), dp(9))
-            background = NativeUi.background(Color.WHITE, 99, this@MainActivity, Color.parseColor("#D7E5F8"))
+            setPadding(dp(4), dp(3), dp(4), dp(3))
+            gravity = Gravity.CENTER
         }
         clockContainer.addView(serverPill)
         root.addView(clockContainer)
-        navigation = LinearLayout(this).apply { setBackgroundColor(Color.WHITE); elevation = dp(5).toFloat() }
-        root.addView(navigation, LinearLayout.LayoutParams(-1, dp(72)))
+        navigation = LinearLayout(this).apply { setBackgroundColor(Color.WHITE); minimumHeight = dp(64) }
+        root.addView(navigation, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
         render()
     }
@@ -185,7 +183,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             else -> renderHome()
         }
         val footer = NativeUi.text(this, "Pendamping tidak resmi · Bukan aplikasi Kemnaker", 12, NativeUi.MUTED)
-        footer.setPadding(0, dp(20), 0, 0)
+        footer.setPadding(0, dp(12), 0, 0)
         content.addView(footer)
         buildNavigation()
         rebuilding = false
@@ -195,7 +193,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
     private fun renderHome() {
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val copy = NativeUi.column(this)
-        copy.addView(NativeUi.text(this, profile?.optString("name")?.takeIf { it.isNotBlank() }?.let { "Halo, $it" } ?: "Halo, Peserta", 30, NativeUi.INK, true))
+        copy.addView(NativeUi.text(this, profile?.optString("name")?.takeIf { it.isNotBlank() }?.let { "Halo, $it" } ?: "Halo, Peserta", 24, NativeUi.INK, true))
         val company = profile?.optString("internship_company")?.takeIf { it.isNotBlank() }
             ?: profile?.optString("company")?.takeIf { it.isNotBlank() } ?: "Masuk untuk melihat aktivitas magang Anda."
         copy.addView(NativeUi.space(this, 6))
@@ -204,10 +202,12 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         val avatar = NativeUi.text(this, profile?.optString("name")?.trim()?.take(1)?.uppercase() ?: "M", 18, Color.WHITE, true).apply {
             gravity = Gravity.CENTER; background = NativeUi.background(NativeUi.BLUE, 99, this@MainActivity)
             contentDescription = "Buka akun"; setOnClickListener { select("Akun") }
+            NativeUi.interactive(this, 22)
         }
         row.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(12) })
         content.addView(row)
-        content.addView(NativeUi.space(this, 22))
+        val todayIndex = content.childCount
+        content.addView(NativeUi.space(this, 16))
         participantHome?.takeIf { it.sessionVersion == state.sessionVersion }?.let { home ->
             if (home.underSupervision) {
                 val notice = NativeUi.card(this)
@@ -253,10 +253,12 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             })
             content.addView(policy); content.addView(NativeUi.space(this, 16))
         }
-        val card = NativeUi.card(this)
+        val card = NativeUi.card(this).apply {
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(16)
+        }
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        header.addView(iconTile("calendar", NativeUi.BLUE, NativeUi.BLUE_TINT, 48))
-        val dates = NativeUi.column(this).apply { setPadding(dp(13), 0, 0, 0) }
+        val dates = NativeUi.column(this)
         dates.addView(NativeUi.text(this, "Hari Ini", 20, NativeUi.INK, true))
         dayView = NativeUi.text(this, "Tanggal server belum tersedia", 14, Color.parseColor("#60708A"), true)
         dates.addView(NativeUi.space(this, 4)); dates.addView(dayView)
@@ -266,20 +268,20 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             if (start.isNotBlank() && end.isNotBlank()) { dates.addView(NativeUi.space(this, 3)); dates.addView(NativeUi.text(this, "Periode magang ${shortDate(start)}–${shortDate(end)}", 12, NativeUi.MUTED)) }
         }
         header.addView(dates, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(NativeUi.text(this, ParticipantHomePresentation.label(profile, homeDate()), 12, NativeUi.BLUE, true))
+        dates.addView(NativeUi.text(this, ParticipantHomePresentation.label(profile, homeDate()), 12, NativeUi.BLUE, true))
         card.addView(header)
-        val center = NativeUi.column(this).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(4), dp(24), dp(4), dp(18)) }
+        val center = NativeUi.column(this).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dp(12), 0, dp(12)) }
         illustration = NativeUi.column(this).apply { gravity = Gravity.CENTER; background = NativeUi.background(NativeUi.BLUE_TINT, 99, this@MainActivity) }
-        center.addView(illustration, LinearLayout.LayoutParams(dp(98), dp(98)))
-        center.addView(NativeUi.space(this, 16))
+        center.addView(illustration, LinearLayout.LayoutParams(dp(44), dp(44)))
+        center.addView(NativeUi.space(this, 8))
         statusView = NativeUi.text(this, "Status laporan belum dapat dimuat", 18, NativeUi.INK, true).apply { id = STATUS_ID; gravity = Gravity.CENTER; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         center.addView(statusView)
         center.addView(NativeUi.space(this, 7))
         supportView = NativeUi.text(this, "Masuk ke akun resmi, lalu periksa status laporan hari ini.", 16, NativeUi.MUTED).apply { gravity = Gravity.CENTER }
         center.addView(supportView)
         primaryButton = NativeUi.button(this, "Isi Laporan Hari Ini", true) { startActivity(Intent(this, AttendanceActivity::class.java)) }.apply {
-            id = PRESENCE_ID; minHeight = dp(62); minimumHeight = dp(62); gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) }
+            id = PRESENCE_ID; minHeight = dp(48); minimumHeight = dp(48); gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
         }
         center.addView(primaryButton)
         card.addView(center)
@@ -290,7 +292,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         deadline.addView(NativeUi.icon(this, "warning", NativeUi.BLUE, 19))
         deadlineView = NativeUi.text(this, "Batas pengisian mengikuti waktu server, zona lokasi magang", 14, NativeUi.BLUE).apply { setPadding(dp(10), 0, 0, 0) }
         deadline.addView(deadlineView, LinearLayout.LayoutParams(0, -2, 1f)); card.addView(deadline)
-        content.addView(card)
+        content.addView(card, todayIndex)
         content.addView(NativeUi.button(this, "Kegiatan & Kirim Otomatis", false) { startActivity(Intent(this, AutoSubmitActivity::class.java)) })
         content.addView(NativeUi.space(this, 20))
         content.addView(NativeUi.text(this, "Informasi Aktivitas", 20, NativeUi.INK, true))
@@ -587,11 +589,11 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
                 else -> loadAccount()
             }
         }
-        primaryButton?.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, if (status == "complete") intArrayOf(Color.parseColor("#16A34A"), Color.parseColor("#087F3F")) else intArrayOf(NativeUi.BLUE, Color.parseColor("#0344B8"))).apply { cornerRadius = dp(18).toFloat() }
+        primaryButton?.background = NativeUi.background(if (status == "complete") NativeUi.GREEN else NativeUi.BLUE, 12, this)
         illustration?.let {
             val tone = if (status == "complete") NativeUi.GREEN else if (status == "off_day") NativeUi.MUTED else NativeUi.BLUE
             val bg = if (status == "complete") NativeUi.GREEN_TINT else if (status == "off_day") Color.parseColor("#F1F5F9") else NativeUi.BLUE_TINT
-            if (it.tag != status) { it.tag = status; it.background = NativeUi.background(bg, 99, this); it.removeAllViews(); it.addView(NativeUi.icon(this, if (status == "unknown") "refresh" else "document", tone, 44)) }
+            if (it.tag != status) { it.tag = status; it.background = NativeUi.background(bg, 99, this); it.removeAllViews(); it.addView(NativeUi.icon(this, if (status == "unknown") "refresh" else "document", tone, 24)) }
         }
     }
 
@@ -604,12 +606,15 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         for ((label, glyph) in listOf("Beranda" to "home", "Riwayat" to "history", "Perkembangan" to "progress", "Akun" to "account")) {
             val selected = page == label
             val item = NativeUi.column(this).apply { gravity = Gravity.CENTER; isClickable = true; isFocusable = true; contentDescription = label; setPadding(dp(3), dp(5), dp(3), dp(5)) }
+            item.isSelected = selected
+            item.minimumHeight = dp(64)
+            NativeUi.interactive(item)
             val tile = NativeUi.column(this).apply { gravity = Gravity.CENTER; if (selected) background = NativeUi.background(NativeUi.BLUE_TINT, 12, this@MainActivity) }
             tile.addView(NativeUi.icon(this, glyph, if (selected) NativeUi.BLUE else NativeUi.MUTED, 23))
             item.addView(tile, LinearLayout.LayoutParams(dp(36), dp(32)))
             item.addView(NativeUi.space(this, 3)); item.addView(NativeUi.text(this, label, 12, if (selected) NativeUi.BLUE else NativeUi.MUTED, selected).apply { gravity = Gravity.CENTER })
             item.setOnClickListener { if (label == "Riwayat") startActivity(Intent(this, HistoryActivity::class.java)) else select(label) }
-            navigation.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
+            navigation.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
         }
     }
     private fun select(value: String) { page = value; render() }
@@ -624,6 +629,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
         copy.addView(NativeUi.text(this, title, 16, NativeUi.INK, true)); copy.addView(NativeUi.space(this, 4)); copy.addView(NativeUi.text(this, subtitle, 13, NativeUi.MUTED))
         row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(NativeUi.icon(this, "chevron", NativeUi.MUTED, 18)); card.addView(row)
         card.isClickable = true; card.isFocusable = true; card.contentDescription = "$title. $subtitle"; card.setOnClickListener { action() }; parent.addView(card)
+        NativeUi.interactive(card, 16)
     }
     private fun iconTile(kind: String, color: Int, bg: Int, size: Int): LinearLayout = NativeUi.column(this).apply {
         gravity = Gravity.CENTER; background = NativeUi.background(bg, 12, this@MainActivity); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)); addView(NativeUi.icon(this@MainActivity, kind, color, 24))

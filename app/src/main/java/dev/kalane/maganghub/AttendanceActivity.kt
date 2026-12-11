@@ -100,6 +100,8 @@ class AttendanceActivity : Activity() {
     private var requestGeneration = 0
     private val gatedViews = mutableListOf<View>()
     private val fieldGroups = mutableMapOf<Int, List<View>>()
+    private val interactedFields = mutableSetOf<Int>()
+    private var validationAttempted = false
     private val draftStore by lazy { AttendanceDraftStore(applicationContext) }
     private data class DraftBinding(val owner: String, val date: String, val session: Long, val credentials: SessionVault.Credentials?)
     private var draftBinding: DraftBinding? = null
@@ -285,7 +287,7 @@ class AttendanceActivity : Activity() {
 
         stateView = NativeUi.text(this, "Memuat data akun…", 14, NativeUi.MUTED).apply { id = ID_STATE }
         card.addView(stateView)
-        errorView = NativeUi.text(this, "", 14, NativeUi.DANGER).apply { id = ID_ERROR; visibility = View.GONE }
+        errorView = NativeUi.text(this, "", 14, NativeUi.DANGER).apply { id = ID_ERROR; visibility = View.GONE; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE }
         card.addView(errorView)
         val login = NativeUi.button(this, "Login resmi", false) {
             startActivity(Intent(this, LoginActivity::class.java))
@@ -293,14 +295,14 @@ class AttendanceActivity : Activity() {
         card.addView(login)
 
         card.addView(locationNotice())
-        val attendanceLabel = label("Kehadiran")
+        val attendanceLabel = label("Kehadiran").apply { labelFor = ID_STATUS }
         gatedViews += attendanceLabel
         card.addView(attendanceLabel)
         status = Spinner(this).apply {
             id = ID_STATUS
             contentDescription = "Kehadiran"
             minimumHeight = NativeUi.dp(this@AttendanceActivity, 48)
-            background = NativeUi.background(NativeUi.SURFACE, 12, this@AttendanceActivity, NativeUi.BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, 12, this@AttendanceActivity, NativeUi.CONTROL_BORDER)
             adapter = ArrayAdapter(this@AttendanceActivity, android.R.layout.simple_spinner_item, arrayOf("Hadir", "Tidak Hadir Dengan Keterangan", "Tidak Hadir Tanpa Keterangan")).also {
                 it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             }
@@ -313,10 +315,10 @@ class AttendanceActivity : Activity() {
         }
         gatedViews += status
         val statusBox = android.widget.FrameLayout(this)
-        statusBox.addView(status, android.widget.FrameLayout.LayoutParams(-1, -1))
+        statusBox.addView(status, android.widget.FrameLayout.LayoutParams(-1, -2))
         statusBox.addView(NativeUi.icon(this, "chevron", NativeUi.MUTED, 20).apply { rotation = 90f }, android.widget.FrameLayout.LayoutParams(NativeUi.dp(this, 20), NativeUi.dp(this, 20), Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = NativeUi.dp(this@AttendanceActivity, 14) })
         gatedViews += statusBox
-        card.addView(statusBox, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 52)).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 4) })
+        card.addView(statusBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 4) })
 
         activityText = multilineField(card, "Uraian aktivitas", ID_ACTIVITY)
         lessonText = multilineField(card, "Pembelajaran yang diperoleh", ID_LESSON)
@@ -336,16 +338,16 @@ class AttendanceActivity : Activity() {
         gatedViews += confirmation
         card.addView(confirmation, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 10) })
 
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val cancel = NativeUi.button(this, "Batal", false) { finish() }
-        cancel.layoutParams = LinearLayout.LayoutParams(0, NativeUi.dp(this, 52), 1f).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 14); rightMargin = NativeUi.dp(this@AttendanceActivity, 6) }
+        cancel.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 14) }
         actions.addView(cancel)
         submitButton = NativeUi.button(this, "Simpan dan Kirim", true) { reviewBeforeSubmit() }.apply {
             id = ID_SUBMIT
             isEnabled = false
             alpha = 0.52f
         }
-        submitButton.layoutParams = LinearLayout.LayoutParams(0, NativeUi.dp(this, 52), 2.1f).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 14); leftMargin = NativeUi.dp(this@AttendanceActivity, 6) }
+        submitButton.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 8) }
         actions.addView(submitButton)
         gatedViews += actions
         card.addView(actions)
@@ -373,7 +375,7 @@ class AttendanceActivity : Activity() {
         locationView = NativeUi.text(this, "GPS diperlukan untuk kehadiran. Lokasi hanya dipakai untuk pengiriman laporan manual.", 14, NativeUi.INK).apply { setPadding(NativeUi.dp(this@AttendanceActivity, 32), NativeUi.dp(this@AttendanceActivity, 4), 0, 0) }
         notice.addView(locationView)
         locationButton = linkButton("Tambahkan lokasi") { requestLocationWithConsent() }.apply { id = ID_LOCATION }
-        notice.addView(locationButton, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 52)).apply { leftMargin = NativeUi.dp(this@AttendanceActivity, 18) })
+        notice.addView(locationButton, LinearLayout.LayoutParams(-1, -2))
         return notice
     }
 
@@ -382,9 +384,9 @@ class AttendanceActivity : Activity() {
     }
 
     private fun multilineField(parent: LinearLayout, name: String, id: Int): EditText {
-        val fieldLabel = label(name)
+        val fieldLabel = label(name).apply { labelFor = id }
+        parent.addView(fieldLabel)
         gatedViews += fieldLabel
-        // Official report fields place their prompts inside the textarea.
         val edit = EditText(this).apply {
             hint = name
             setHintTextColor(NativeUi.MUTED)
@@ -396,16 +398,19 @@ class AttendanceActivity : Activity() {
             setTextColor(NativeUi.INK)
             textSize = 16f
             maxLines = 5
+            minLines = 3
             filters = arrayOf(InputFilter.LengthFilter(MAX_TEXT))
-            background = NativeUi.background(NativeUi.SURFACE, 12, this@AttendanceActivity, NativeUi.BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, 12, this@AttendanceActivity, NativeUi.CONTROL_BORDER)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { updateSubmitState(); draftChanged() }
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { if (hasFocus() && !suppressDraft) interactedFields += id; updateSubmitState(); draftChanged() }
                 override fun afterTextChanged(s: Editable?) = Unit
             })
         }
+        edit.setOnFocusChangeListener { _, focused -> if (!focused) interactedFields += id; updateSubmitState() }
+        NativeUi.interactive(edit, role = EditText::class.java.name)
         gatedViews += edit
-        parent.addView(edit, LinearLayout.LayoutParams(-1, NativeUi.dp(this, 104)).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 12); bottomMargin = NativeUi.dp(this@AttendanceActivity, 3) })
+        parent.addView(edit, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 12); bottomMargin = NativeUi.dp(this@AttendanceActivity, 3) })
         val helper = NativeUi.text(this, "Minimal 100 karakter", 13, NativeUi.MUTED).apply {
             setPadding(NativeUi.dp(this@AttendanceActivity, 14), 0, 0, NativeUi.dp(this@AttendanceActivity, 6)); tag = "helper:$id"
         }
@@ -422,6 +427,7 @@ class AttendanceActivity : Activity() {
         typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
         setTextColor(NativeUi.BLUE)
         setBackgroundColor(Color.TRANSPARENT)
+        NativeUi.interactive(this)
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
         minHeight = NativeUi.dp(this@AttendanceActivity, 48)
         setPadding(0, 0, 0, 0)
@@ -654,10 +660,14 @@ class AttendanceActivity : Activity() {
             status.isEnabled = editable && !statusLocked
             listOf(activityText, lessonText, obstaclesText, leaveReasonText, confirmation).forEach { it.isEnabled = editable }
             for (field in listOf(activityText, lessonText, obstaclesText, leaveReasonText)) {
-                val invalid = current?.editable == true && field.text.toString().trim().length < MIN_TEXT
-                setFieldBorder(field, if (invalid) NativeUi.DANGER else NativeUi.BORDER)
-                field.setHintTextColor(if (invalid) NativeUi.DANGER else NativeUi.MUTED)
-                findViewById<View>(android.R.id.content)?.findViewWithTag<TextView>("helper:${field.id}")?.setTextColor(if (invalid) NativeUi.DANGER else NativeUi.MUTED)
+                val length = field.text.toString().trim().length
+                val invalid = current?.editable == true && length < MIN_TEXT && (validationAttempted || field.id in interactedFields)
+                setFieldBorder(field, if (invalid) NativeUi.DANGER else if (field.hasFocus()) NativeUi.BLUE else NativeUi.CONTROL_BORDER)
+                field.setHintTextColor(NativeUi.MUTED)
+                findViewById<View>(android.R.id.content)?.findViewWithTag<TextView>("helper:${field.id}")?.apply {
+                    text = "$length / $MAX_TEXT karakter · Minimal 100 karakter"
+                    setTextColor(if (invalid) NativeUi.DANGER else NativeUi.MUTED)
+                }
             }
         }
         val code = if (::status.isInitialized) statusCode() else "PRESENT"
@@ -699,6 +709,7 @@ class AttendanceActivity : Activity() {
             errorView.text = errors.joinToString("\n")
             errorView.visibility = View.VISIBLE
             showValidationBorders(value)
+            errorView.announceForAccessibility(errorView.text)
             updateSubmitState()
             return
         }
@@ -722,13 +733,16 @@ class AttendanceActivity : Activity() {
     }
 
     private fun showValidationBorders(value: AttendanceInput) {
+        validationAttempted = true
+        val fields = if (value.status == "PRESENT") listOf(activityText, lessonText, obstaclesText) else if (value.status == "ON_LEAVE") listOf(leaveReasonText) else emptyList()
+        fields.firstOrNull { it.text.toString().trim().length < MIN_TEXT }?.apply { requestFocus(); post { requestRectangleOnScreen(android.graphics.Rect(0, 0, width, height), false) } }
         val red = NativeUi.DANGER
         if (value.status == "PRESENT") {
-            setFieldBorder(activityText, if (value.activity.trim().length < MIN_TEXT) red else NativeUi.BORDER)
-            setFieldBorder(lessonText, if (value.lesson.trim().length < MIN_TEXT) red else NativeUi.BORDER)
-            setFieldBorder(obstaclesText, if (value.obstacles.trim().length < MIN_TEXT) red else NativeUi.BORDER)
+            setFieldBorder(activityText, if (value.activity.trim().length < MIN_TEXT) red else NativeUi.CONTROL_BORDER)
+            setFieldBorder(lessonText, if (value.lesson.trim().length < MIN_TEXT) red else NativeUi.CONTROL_BORDER)
+            setFieldBorder(obstaclesText, if (value.obstacles.trim().length < MIN_TEXT) red else NativeUi.CONTROL_BORDER)
         }
-        if (value.status == "ON_LEAVE") setFieldBorder(leaveReasonText, if (value.leaveReason.trim().length < MIN_TEXT) red else NativeUi.BORDER)
+        if (value.status == "ON_LEAVE") setFieldBorder(leaveReasonText, if (value.leaveReason.trim().length < MIN_TEXT) red else NativeUi.CONTROL_BORDER)
     }
 
     private fun submit(value: AttendanceInput, current: AttendanceSnapshot) {
