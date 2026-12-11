@@ -334,3 +334,13 @@ Run `48492684519`, source `31f7042`:
 - Pixel-identical browser/native rendering remains unproven and is not claimed; UI follows official reference with Android-specific permission copy/system font/icons.
 - Real-account user-driven SSO/local credential consent, process restart and background refresh.
 - Real-device battery policy, Doze, reboot, sound/DND/exact permission revoke and date/time transitions.
+
+## Approved anti-slop UI0.6.1: final exact-source gate
+
+- User approved AFTER audit findings1-9. Direction`DESIGN.md`; upstream`miqdadbadjuber/anti-slop` pin`aff9f88931fd0b168d4d350e6a94c17cd9682c7e`. Prior failures, source-specific RED/GREEN and infrastructure interruptions remain in`anti-slop/follow-up-001-2026-12-11.md`.
+- Final full **48766085850**, exact **8d335deb44ca0b4850d100e2ef82af0bae14292f**, parent downloaded and parsed **194JVM+189native**,0failure/0error/0skipped. Actual non-debuggable release smoke **OK (21 tests)**. Python15/Rust8/fmt/clippy/ARM64+x86_64JNI/signaturev2/ZIP16KBalignment passed; lintdebug/release169warnings each,0error/fatal.
+- Real upgrade now downloads checksum-pinned public0.6.0APK, seeds encrypted template/session/partial draft/preferences, installs0.6.1 via`adb install -r` without uninstall between phases, verifies actual old/new version and decryption. Seed/verify each **OK (1 test)**. Not a claim about cross-signer0.5.x migration or all real devices.
+- Complete actual-system matrix **48766081533**, sameSHA:320/360/411/600dp normalfont and320dp/font2.0,5runs each **OK (1 test)**,37nativePNGs. All31calendar date targets at each size, actual report/template softwareIME at360dp and44dp visible typing area. Root IME-padding bug reproduced with12px visible, fixed by parent inset container; real411dp calendar clipping fixed with nativeSpace blank cells. No target/IME assertion weakened.
+- Parent decoded finalAPK:dev.kalane.maganghub/0.6.1/code10,non-debuggable,backup/cleartextdisabled,minSdk26/target35; signerSHA256fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c matches0.6.0. APK6709985bytes,SHA256`1eec2c56ba7d8a2b1d3320bbbc3ebcce3de41a8e22ba65ccea1c5bef4b275156`.
+- Independent reviews cover main presentation, lifecycle/focus listener, inset wrapper, calendarSpace and final copy separator with no confirmed security/logic findings. Static review separate from runtime. Parent four-block Delivery Gate and element-action evidence in`anti-slop/delivery-001-2026-12-11.md`; claims scoped to approved corrections and tested fixtures, not full WCAG/TalkBack/liveprovider acceptance.
+- Public release and byte-for-byte asset readback still pending at this entry; latest previously published release0.6.0 is preserved.
