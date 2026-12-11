@@ -44,8 +44,9 @@ class HomeHistoryUiPolishInstrumentationTest {
                             listOf(AttendancePeriod("2026-12-01", "2026-12-31")), 0, profile,
                             "2026-12-10", emptyList(), setOf("2026-12-25"), AppState(context).sessionVersion))
                         measure320(activity)
+                        capture(activity, "native-history-320-font$scale-fixture.png")
                         val cells = views(activity.window.decorView).filter {
-                            it.isClickable && it is ViewGroup && it.contentDescription?.toString()?.matches(Regex("2026-12-\\d{2},.*")) == true
+                            it.isClickable && it.contentDescription?.toString()?.matches(Regex("2026-12-\\d{2}, (Senin|Selasa|Rabu|Kamis|Jumat|Sabtu|Minggu),.*")) == true
                         }
                         assertEquals("Every date remains available", 31, cells.size)
                         for (cell in cells) {
@@ -81,6 +82,7 @@ class HomeHistoryUiPolishInstrumentationTest {
                         AppState(context).sessionVersion, hasAttendance = false, offDay = false, surveyBlocked = false,
                         revisionCount = 2, oldestRevision = "2026-12-02", pendingCount = 3))
                     measure320(activity)
+                    capture(activity, "native-home-320-font2-fixture.png")
                     val all = views(activity.window.decorView)
                     val cta = activity.findViewById<TextView>(MainActivity.PRESENCE_ID)
                     val policy = all.filterIsInstance<TextView>().single { it.text.toString() == ParticipantHomePresentation.LEAVE_POLICY }
@@ -124,6 +126,20 @@ class HomeHistoryUiPolishInstrumentationTest {
         val height = NativeUi.dp(activity, 900)
         root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, width, height)
+    }
+    private fun capture(activity: Activity, name: String) {
+        val root = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val bitmap = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+        root.draw(android.graphics.Canvas(bitmap))
+        val automation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.executeShellCommand("mkdir -p /sdcard/Download").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
+        automation.executeShellCommandRw("cat > /sdcard/Download/$name").let { pipes ->
+            android.os.ParcelFileDescriptor.AutoCloseOutputStream(pipes[1]).use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(pipes[0]).use { it.readBytes() }
+        }
+        bitmap.recycle()
     }
     private fun top(view: View): Int = view.top + ((view.parent as? View)?.let { top(it) } ?: 0)
     private fun views(view: View): List<View> = if (view.visibility != View.VISIBLE) emptyList() else listOf(view) +
