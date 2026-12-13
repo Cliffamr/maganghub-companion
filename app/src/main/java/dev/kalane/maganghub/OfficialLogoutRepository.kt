@@ -28,7 +28,11 @@ class OfficialLogoutRepository internal constructor(
         require(confirmed) { "Konfirmasi keluar diperlukan." }
         check(!used) { "Permintaan keluar sudah diproses." }
         used = true
-        val initial = synchronized(SessionVault.SESSION_LOCK) { version() to credentials() }
+        val initial = synchronized(SessionVault.SESSION_LOCK) {
+            val snapshot = version() to credentials()
+            context?.let { SessionVault(it).blockRenewal(snapshot.first) }
+            snapshot
+        }
         var status: Int? = null
         var local = false
         try {
@@ -43,7 +47,7 @@ class OfficialLogoutRepository internal constructor(
         } finally {
             synchronized(SessionVault.SESSION_LOCK) {
                 // A replacement login must never be erased by the old in-flight logout.
-                if (version() == initial.first && credentials() == initial.second) {
+                if (version() == initial.first) {
                     disconnect()
                     local = true
                 }

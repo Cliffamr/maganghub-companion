@@ -42,12 +42,13 @@ abstract class ParticipantScreenActivity : ThemedActivity() {
         heading(); message("Memuat data resmi…")
         executor.execute {
             try {
+                SessionRenewal.prepare(applicationContext)
                 val state = AppState(this)
                 val version = state.sessionVersion
                 val credentials = SessionVault(this).credentials()
                     ?: throw AttendanceRepositoryException("Login resmi diperlukan.")
                 val result = fetch()
-                if (version != state.sessionVersion || SessionVault(this).credentials() != credentials) {
+                if (!SessionVault(this).matches(version)) {
                     throw AttendanceRepositoryException("Sesi berubah; muat ulang data akun.")
                 }
                 runOnUiThread {

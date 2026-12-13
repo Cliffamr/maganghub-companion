@@ -122,7 +122,7 @@ class AttendanceActivity : ThemedActivity() {
     } == true
 
     private fun draftSessionMatches(binding: DraftBinding): Boolean = synchronized(SessionVault.SESSION_LOCK) {
-        AppState(this).sessionVersion == binding.session && SessionVault(this).credentials() == binding.credentials
+        SessionVault(this).matches(binding.session)
     }
 
     private fun draftChanged() {
@@ -449,10 +449,12 @@ class AttendanceActivity : ThemedActivity() {
         val requestedDate = intent.getStringExtra(EXTRA_DATE)
         executor.execute {
             try {
+                SessionRenewal.prepare(applicationContext)
+                val version = AppState(this).sessionVersion
                 val credentials = SessionVault(this).credentials()
                 val result = AttendanceRepository(this).load(requestedDate)
                 val verified = synchronized(SessionVault.SESSION_LOCK) {
-                    credentials != null && SessionVault(this).credentials() == credentials && AppState(this).sessionVersion == result.sessionVersion
+                    credentials != null && version == result.sessionVersion && SessionVault(this).matches(version)
                 }
                 if (!alive) return@execute
                 runOnUiThread {

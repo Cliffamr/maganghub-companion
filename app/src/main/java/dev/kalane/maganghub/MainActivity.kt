@@ -471,7 +471,13 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             })
             connection.addView(NativeUi.space(this, 12))
         }
-        connection.addView(NativeUi.text(this, if (SessionVault(this).hasSession()) "Sesi lokal terenkripsi. Login ulang diperlukan saat token kedaluwarsa." else "Masuk pada halaman resmi, lalu pilih Simpan sesi resmi untuk menghubungkan aplikasi.", 14, NativeUi.MUTED))
+        val vault = SessionVault(this)
+        connection.addView(NativeUi.text(this, when {
+            vault.renewalEnabled() -> "Sesi lokal terenkripsi. Token diperbarui memakai cookie API resmi selama masih berlaku. Sesi yang dicabut server tetap memerlukan masuk resmi."
+            vault.hasSession() -> "Sesi lama tetap tersimpan. Izinkan pembaruan token sekali agar tidak perlu Simpan sesi setiap kali token kedaluwarsa."
+            else -> "Masuk pada halaman resmi, lalu pilih Simpan sesi resmi untuk menghubungkan aplikasi."
+        }, 14, NativeUi.MUTED))
+        if (vault.hasSession() && !vault.renewalEnabled()) connection.addView(NativeUi.button(this, "Izinkan pembaruan sesi", false) { promptSessionRenewal() })
         connection.addView(NativeUi.button(this, "Masuk ke SIAPKerja") { startActivity(Intent(this, LoginActivity::class.java)) })
         connection.addView(NativeUi.button(this, "Sinkronkan akun", false) { loadAccount() })
         content.addView(connection); content.addView(NativeUi.space(this, 16))
@@ -514,6 +520,21 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         })
     }
 
+    private fun promptSessionRenewal() {
+        val vault = SessionVault(this)
+        val version = state.sessionVersion
+        val expected = vault.credentials() ?: return
+        AlertDialog.Builder(this).setTitle("Izinkan pembaruan sesi?")
+            .setMessage("Gunakan cookie API resmi yang dikelola WebView untuk memperbarui token akun yang sama. Password tidak dibaca; cookie tidak disalin ke vault. Tidak mengirim ulang laporan atau mengizinkan transaksi baru. Jika sesi resmi dicabut atau akun tidak dapat dicocokkan, buka halaman resmi dan Simpan sesi sekali lagi. Membatalkan tidak menghapus sesi lama.")
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Izinkan") { _, _ ->
+                try {
+                    if (vault.allowRenewal(version, expected)) { render(); loadAccount() }
+                    else toast("Sesi berubah; tinjau akun aktif dahulu.")
+                } catch (_: Exception) { toast("Persetujuan belum tersimpan; sesi lama tidak dihapus.") }
+            }.show()
+    }
+
     private fun renderProgress() {
         title("Perkembangan Magang", "Kurikulum, evaluasi bulanan, uang saku, dan survei program.")
         addMenu(content, "Kurikulum", "Kurikulum Magang dan Fokus Pembelajaran", "document") {
@@ -546,6 +567,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         render()
         executor.execute {
             try {
+                SessionRenewal.prepare(applicationContext)
                 val account = ParticipantAccountRepository(this).load()
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) synchronizeAccountSession()

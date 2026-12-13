@@ -9,6 +9,7 @@ internal class ParticipantApi(private val context: Context?, private val transpo
     private val credentials: SessionVault.Credentials?
     val sessionVersion: Long
     init {
+        context?.let { SessionRenewal.prepare(it) }
         synchronized(SessionVault.SESSION_LOCK) {
             sessionVersion = context?.let { AppState(it).sessionVersion } ?: 0L
             credentials = if (context == null) null else SessionVault(context).credentials()
@@ -20,24 +21,29 @@ internal class ParticipantApi(private val context: Context?, private val transpo
         val data = read("/users/me").opt("data") as? JSONObject ?: invalid()
         val role = data.opt("user_type") as? String
         if (!role.equals("peserta", ignoreCase = true)) throw AttendanceRepositoryException("Fitur ini hanya untuk akun peserta.")
-        identifier(data.opt("id"))
+        val owner = identifier(data.opt("id"))
+        if (context != null && credentials != null && !SessionVault(context).bindOwner(sessionVersion, credentials, owner)) {
+            throw AttendanceRepositoryException("Sesi akun berubah; muat ulang data.")
+        }
         JSONObject(data.toString()).put("user_type", "peserta")
     }
     val participantId: String get() = identifier(profile.opt("id"))
 
     fun guard() {
         synchronized(SessionVault.SESSION_LOCK) {
-            if (context != null && (AppState(context).sessionVersion != sessionVersion ||
-                    SessionVault(context).credentials() != credentials)) {
+            if (context != null && (!SessionVault(context).matches(sessionVersion))) {
                 throw AttendanceRepositoryException("Sesi berubah; muat ulang data akun.")
             }
         }
     }
 
     fun read(path: String, query: Map<String, String> = emptyMap()): JSONObject {
-        guard()
+        val current = synchronized(SessionVault.SESSION_LOCK) {
+            guard()
+            if (context == null) credentials else SessionVault(context).credentials()
+        }
         val response = try {
-            transport.execute(AttendanceRequest(path, "GET", query, credentials = credentials))
+            transport.execute(AttendanceRequest(path, "GET", query, credentials = current))
         } catch (error: AttendanceTransportException) {
             throw AttendanceRepositoryException(if (error.timeout) "Server tidak merespons tepat waktu. Coba sinkronkan lagi."
                 else "Tidak dapat terhubung ke server resmi. Periksa koneksi dan coba lagi.", retryable = true)

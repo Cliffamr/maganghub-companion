@@ -43,15 +43,29 @@ class SessionVault(context: Context, accessToken: String? = null, refreshCookie:
     /** The caller has explicit consent and has verified /users/me for this token. */
     internal fun saveVerified(token: String, owner: String) = synchronized(SESSION_LOCK) {
         require(CredentialPolicy.validToken(token) && validOwner(owner))
-        save(token, "")
+        val replacing = credentialsLocked()?.let { it != Credentials(token, "") } == true
         persistLocked(token, "", owner, true)
+        if (replacing) {
+            AppState(app).bumpSessionVersion()
+            AppState(app).clearStatus()
+            ReviewNotificationStore(app).clear()
+            ReviewNotifications(app).cancelAll()
+        }
     }
 
     internal fun ownerId(): String? = synchronized(SESSION_LOCK) { payloadLocked()?.opt("owner") as? String }
+    internal fun matches(version: Long): Boolean = synchronized(SESSION_LOCK) {
+        AppState(app).sessionVersion == version && credentialsLocked() != null
+    }
     internal fun renewalEnabled(): Boolean = synchronized(SESSION_LOCK) { payloadLocked()?.opt("renewal") == true }
     internal fun allowRenewal(version: Long, expected: Credentials): Boolean = synchronized(SESSION_LOCK) {
         if (AppState(app).sessionVersion != version || credentialsLocked() != expected) return@synchronized false
         persistLocked(expected.accessToken, expected.refreshCookie, ownerId(), true); true
+    }
+    internal fun blockRenewal(version: Long) = synchronized(SESSION_LOCK) {
+        if (AppState(app).sessionVersion == version) credentialsLocked()?.let {
+            persistLocked(it.accessToken, it.refreshCookie, ownerId(), false)
+        }
     }
     internal fun bindOwner(version: Long, expected: Credentials, owner: String): Boolean = synchronized(SESSION_LOCK) {
         if (!validOwner(owner) || AppState(app).sessionVersion != version || credentialsLocked() != expected ||

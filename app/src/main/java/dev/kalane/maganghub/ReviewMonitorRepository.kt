@@ -25,6 +25,7 @@ class ReviewMonitorRepository private constructor(
     internal constructor(transport: AttendanceTransport) : this(null, transport)
 
     fun snapshot(): ReviewMonitorSnapshot {
+        appContext?.let { SessionRenewal.prepare(it) }
         val session = synchronized(SessionVault.SESSION_LOCK) {
             if (appContext == null) Session(0L, null)
             else Session(AppState(appContext).sessionVersion,
@@ -159,8 +160,11 @@ class ReviewMonitorRepository private constructor(
     }
 
     private fun read(session: Session, path: String, query: Map<String, String> = emptyMap()): JSONObject {
-        synchronized(SessionVault.SESSION_LOCK) { guard(session) }
-        val response = transport.execute(AttendanceRequest(path, "GET", query, credentials = session.credentials))
+        val current = synchronized(SessionVault.SESSION_LOCK) {
+            guard(session)
+            if (appContext == null) session.credentials else SessionVault(appContext).credentials()
+        }
+        val response = transport.execute(AttendanceRequest(path, "GET", query, credentials = current))
         synchronized(SessionVault.SESSION_LOCK) { guard(session) }
         if (response.authenticationRequired || response.status == 401 || response.status == 403) {
             throw AttendanceRepositoryException("Login resmi kedaluwarsa; masuk kembali diperlukan.")
@@ -170,8 +174,7 @@ class ReviewMonitorRepository private constructor(
     }
 
     private fun guard(session: Session) {
-        if (appContext != null && (AppState(appContext).sessionVersion != session.version ||
-                SessionVault(appContext).credentials() != session.credentials)) {
+        if (appContext != null && (!SessionVault(appContext).matches(session.version))) {
             throw AttendanceRepositoryException("Sesi berubah; hasil notifikasi diabaikan.")
         }
     }

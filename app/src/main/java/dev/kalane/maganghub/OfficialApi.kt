@@ -20,6 +20,7 @@ class OfficialApi(context: Context) {
     private val vault = SessionVault(appContext)
 
     fun check(refreshSession: Boolean = true): Boolean {
+        if (refreshSession) SessionRenewal.prepare(appContext)
         val (version, initialCredentials) = synchronized(SessionVault.SESSION_LOCK) {
             state.sessionVersion to vault.credentials()
         }
@@ -205,22 +206,10 @@ class OfficialApi(context: Context) {
     }
 
     private fun refresh(version: Long, old: SessionVault.Credentials): Boolean {
-        synchronized(SessionVault.SESSION_LOCK) {
-            if (state.sessionVersion != version) return false
-            val current = vault.credentials() ?: return false
-            if (current.accessToken != old.accessToken) return true
-            // Token-only capture intentionally stores no refresh cookie; require reauthentication.
-            if (current.refreshCookie.isEmpty()) return false
-            return try {
-                val response = request("/auth/refresh", "POST", current)
-                if (response.status !in 200..299) return false
-                val token = extractToken(response.body) ?: return false
-                if (state.sessionVersion != version) return false
-                vault.save(token, current.refreshCookie)
-                true
-            } catch (_: Exception) {
-                false
-            }
+        if (state.sessionVersion != version) return false
+        SessionRenewal.prepare(appContext)
+        return synchronized(SessionVault.SESSION_LOCK) {
+            state.sessionVersion == version && vault.credentials()?.accessToken?.let { it != old.accessToken } == true
         }
     }
 

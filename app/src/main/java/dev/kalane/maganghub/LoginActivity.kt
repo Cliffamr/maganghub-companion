@@ -35,6 +35,7 @@ class LoginActivity : ThemedActivity() {
     private var geoCallback: GeolocationPermissions.Callback? = null
     private var geoOrigin: String? = null
     private var targetPath: String = "/dashboard"
+    private var savingSession = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -149,7 +150,7 @@ class LoginActivity : ThemedActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Simpan sesi resmi di perangkat?")
-            .setMessage("Simpan token sesi resmi terenkripsi di perangkat untuk pemeriksaan latar dan form presensi native. Laporan dikirim hanya setelah Anda meninjau dan menekan Kirim. Password tidak dibaca; cookie refresh tidak disalin ke vault. WebView tetap dapat menyimpan cookie login resmi. Token-only memerlukan login ulang saat kedaluwarsa.")
+            .setMessage("Simpan token sesi resmi terenkripsi untuk fitur native. Izinkan aplikasi menggunakan cookie API resmi yang sudah dikelola WebView untuk memperbarui token akun yang sama saat mendekati kedaluwarsa. Cookie tidak disalin ke vault; password tidak dibaca. Sesi yang dicabut server tetap memerlukan masuk resmi. Laporan tidak dikirim ulang otomatis; persetujuan kirim tetap terpisah.")
             .setNegativeButton("Jangan simpan", null)
             .setPositiveButton("Simpan sesi") { _, _ -> captureSession(current) }
             .setOnCancelListener { }
@@ -157,6 +158,8 @@ class LoginActivity : ThemedActivity() {
     }
 
     private fun captureSession(consentedUrl: String) {
+        if (savingSession) return
+        val expectedVersion = AppState(this).sessionVersion
         val consentedOrigin = officialOrigin(consentedUrl) ?: return
         if (!isSessionPage(consentedUrl)) return
         // Return the storage value directly; evaluateJavascript already JSON-encodes its callback once.
@@ -173,21 +176,40 @@ class LoginActivity : ThemedActivity() {
                 Notifications(this).showStatus("Sesi resmi tidak ditemukan; login tetap berada di WebView.")
                 return@evaluateJavascript
             }
-            try {
-                synchronized(SessionVault.SESSION_LOCK) {
-                    SessionVault(this).save(token!!, "")
-                    val state = AppState(this)
-                    state.bumpSessionVersion()
-                    state.clearStatus()
-                    state.lastMessage = "Sesi resmi tersimpan di perangkat. Token-only memerlukan login ulang saat kedaluwarsa."
+            savingSession = true
+            Thread {
+                val owner = try {
+                    val response = HttpsAttendanceTransport().execute(AttendanceRequest("/users/me", "GET",
+                        credentials = SessionVault.Credentials(token!!, "")))
+                    if (response.status in 200..299 && !response.authenticationRequired) SessionRenewal.verifiedOwner(response.body) else null
+                } catch (_: Exception) { null }
+                runOnUiThread {
+                    savingSession = false
+                    if (isDestroyed || isFinishing || !isSessionPage(webView.url) ||
+                        officialOrigin(webView.url ?: "") != consentedOrigin || AppState(this).sessionVersion != expectedVersion) return@runOnUiThread
+                    if (owner == null) {
+                        Notifications(this).showStatus("Profil peserta belum dapat diverifikasi; sesi lama tetap disimpan. Muat ulang halaman resmi lalu coba lagi.")
+                        return@runOnUiThread
+                    }
+                    try {
+                        synchronized(SessionVault.SESSION_LOCK) {
+                            if (AppState(this).sessionVersion != expectedVersion) return@synchronized
+                            SessionVault(this).saveVerified(token!!, owner)
+                            val state = AppState(this)
+                            state.bumpSessionVersion()
+                            state.clearStatus()
+                            state.lastMessage = "Sesi resmi tersimpan. Pembaruan token akun yang sama diizinkan selama cookie API resmi masih berlaku."
+                        }
+                        CookieManager.getInstance().flush()
+                        ReminderScheduler(this).checkNow()
+                        if (targetPath != "/dashboard") webView.loadUrl(OFFICIAL_SITE + targetPath)
+                        setResult(RESULT_OK)
+                        if (targetPath == "/dashboard") finish()
+                    } catch (_: Exception) {
+                        Notifications(this).showStatus("Sesi resmi tidak dapat disimpan secara aman.")
+                    }
                 }
-                ReminderScheduler(this).checkNow()
-                if (targetPath != "/dashboard") webView.loadUrl(OFFICIAL_SITE + targetPath)
-                setResult(RESULT_OK)
-                if (targetPath == "/dashboard") finish()
-            } catch (_: Exception) {
-                Notifications(this).showStatus("Sesi resmi tidak dapat disimpan secara aman.")
-            }
+            }.start()
         }
     }
 

@@ -28,7 +28,7 @@ internal object SessionRenewal {
 
     /** Preflight happens off the UI thread, before repository snapshots capture credentials. */
     fun prepare(context: Context) {
-        check(Looper.myLooper() != Looper.getMainLooper()) { "Session renewal requires a background thread" }
+        if (Looper.myLooper() == Looper.getMainLooper()) return
         ensure(context.applicationContext, HttpsAttendanceTransport(), browser)
     }
 

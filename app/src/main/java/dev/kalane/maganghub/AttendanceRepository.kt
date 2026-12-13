@@ -28,7 +28,9 @@ internal data class AttendanceResponse(
     val body: String,
     val authenticationRequired: Boolean = false,
     val setCookies: List<String> = emptyList()
-)
+) {
+    constructor(status: Int, body: String, authenticationRequired: Boolean) : this(status, body, authenticationRequired, emptyList())
+}
 
 internal interface AttendanceTransport {
     fun execute(request: AttendanceRequest): AttendanceResponse
@@ -462,9 +464,14 @@ class AttendanceRepository private constructor(
                 throw AttendanceRepositoryException("Sesi berubah; masuk kembali diperlukan.")
             }
         }
-        val response = if (request.method == "GET") executeTimed(request).response else synchronized(SessionVault.SESSION_LOCK) {
+        val actual = synchronized(SessionVault.SESSION_LOCK) {
+            if (!generationMatches(expectedVersion)) throw DispatchCancelled()
+            if (appContext == null) request else request.copy(credentials = SessionVault(appContext).credentials())
+        }
+        val response = if (request.method == "GET") executeTimed(actual).response else synchronized(SessionVault.SESSION_LOCK) {
             if (!generationMatches(expectedVersion) || (authorized != null && !authorized())) throw DispatchCancelled()
-            executeTimed(request).response
+            val latest = if (appContext == null) actual else actual.copy(credentials = SessionVault(appContext).credentials())
+            executeTimed(latest).response
         }
         synchronized(SessionVault.SESSION_LOCK) {
             if (!generationMatches(expectedVersion)) throw AttendanceRepositoryException("Sesi berubah; hasil harus diperiksa pada riwayat akun semula.")
@@ -490,6 +497,7 @@ class AttendanceRepository private constructor(
 
     private fun session(): Session? {
         if (appContext == null) return Session(0L, null)
+        SessionRenewal.prepare(appContext)
         synchronized(SessionVault.SESSION_LOCK) {
             val version = sessionVersion()
             val credentials = SessionVault(appContext).credentials() ?: return null

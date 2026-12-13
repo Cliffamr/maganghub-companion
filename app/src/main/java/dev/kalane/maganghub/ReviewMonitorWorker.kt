@@ -17,13 +17,15 @@ class ReviewMonitorWorker(context: Context, params: WorkerParameters) : Worker(c
     override fun doWork(): Result {
         val app = applicationContext
         val scheduler = ReviewMonitorScheduler(app)
+        if (isStopped || !scheduler.enabled) return Result.success()
+        SessionRenewal.prepare(app)
         val session = synchronized(SessionVault.SESSION_LOCK) {
             if (isStopped || !scheduler.enabled) return Result.success()
             val credentials = SessionVault(app).credentials() ?: return Result.success()
             AppState(app).sessionVersion to credentials
         }
         fun current(): Boolean = !isStopped && scheduler.enabled &&
-            AppState(app).sessionVersion == session.first && SessionVault(app).credentials() == session.second
+            SessionVault(app).matches(session.first)
         return try {
             ReviewMonitorGate.run {
                 if (current()) {

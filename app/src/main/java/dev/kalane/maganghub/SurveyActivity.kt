@@ -47,7 +47,7 @@ class SurveyActivity : ParticipantScreenActivity() {
     override fun onDestroy() { alive = false; writer.shutdown(); super.onDestroy() }
 
     override fun reload() {
-        if (memory.sessionVersion != AppState(this).sessionVersion || memory.credentials != SessionVault(this).credentials()) {
+        if (!SessionVault(this).matches(memory.sessionVersion)) {
             memory = Memory(this); policy = null; bindings.clear(); batches = emptyList(); formReady = false; status = null
         }
         if (memory.sending) {
@@ -261,7 +261,7 @@ class SurveyActivity : ParticipantScreenActivity() {
             retained.result = result; retained.results[key] = result; retained.sending = false
             runOnUiThread {
                 if (alive && memory === retained) {
-                    if (retained.sessionVersion != AppState(this).sessionVersion || retained.credentials != SessionVault(this).credentials()) { reload(); return@runOnUiThread }
+                    if (!SessionVault(this).matches(retained.sessionVersion)) { reload(); return@runOnUiThread }
                     if (result.status == "COMPLETED") { memory.answers = JSONObject(); memory.detail = null; reload() }
                     else memory.detail?.let(::renderSurvey)
                 }

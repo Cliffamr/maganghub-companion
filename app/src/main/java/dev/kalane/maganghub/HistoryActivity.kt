@@ -116,21 +116,22 @@ class HistoryActivity : ThemedActivity() {
         retryButton.visibility = View.GONE
         executor.execute {
             try {
+                SessionRenewal.prepare(applicationContext)
+                val renewedCredentials = SessionVault(this).credentials()
                 val snapshot = AttendanceRepository(this).historySnapshot(index)
                 runOnUiThread {
                     if (!alive || generation != requestGeneration) return@runOnUiThread
-                    if (version != AppState(this).sessionVersion ||
-                        SessionVault(this).credentials() != credentials || snapshot.sessionVersion != version) {
+                    if (!SessionVault(this).matches(version) || snapshot.sessionVersion != version) {
                         showLogin()
                         return@runOnUiThread
                     }
                     renderHistorySnapshot(snapshot)
-                    displayedCredentials = credentials
+                    displayedCredentials = renewedCredentials
                 }
             } catch (_: Exception) {
                 runOnUiThread {
                     if (!alive || generation != requestGeneration) return@runOnUiThread
-                    if (version != AppState(this).sessionVersion || SessionVault(this).credentials() != credentials) {
+                    if (!SessionVault(this).matches(version)) {
                         showLogin()
                     } else {
                         showUnavailable("Tidak dapat memuat riwayat. Data belum dapat diverifikasi; periksa koneksi atau login resmi.")
@@ -382,7 +383,7 @@ class HistoryActivity : ThemedActivity() {
     }
 
     private fun currentSession(version: Long): Boolean {
-        if (version == AppState(this).sessionVersion && SessionVault(this).credentials() == displayedCredentials) return true
+        if (SessionVault(this).matches(version)) return true
         showLogin()
         return false
     }
