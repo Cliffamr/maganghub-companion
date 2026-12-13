@@ -78,14 +78,16 @@ internal object SessionRenewal {
         fun attempt(): Boolean { return try {
             var candidate = pending
             if (candidate == null || SessionTokenPolicy.needsRefresh(candidate.token, System.currentTimeMillis() / 1000)) {
-                pending = null
-                val cookie = cookies.read()?.takeIf { it.isNotBlank() && CredentialPolicy.validCookie(it) } ?: return false
+                val previous = candidate
+                val browserCookie = cookies.read()?.takeIf { CredentialPolicy.validCookie(it) }.orEmpty()
+                val cookie = if (previous == null) browserCookie else rotatedCookie(browserCookie, previous.cookies)
+                if (cookie.isBlank() || !CredentialPolicy.validCookie(cookie)) return false
                 if (!synchronized(SessionVault.SESSION_LOCK) { current() }) return false
                 val refresh = transport.execute(AttendanceRequest("/auth/refresh", "POST", credentials = SessionVault.Credentials("", cookie)))
                 if (refresh.status !in 200..299 || refresh.authenticationRequired || refresh.body.length > 1_048_576) return false
                 val token = JSONObject(refresh.body).opt("access_token") as? String ?: return false
                 if (!CredentialPolicy.validToken(token) || SessionTokenPolicy.needsRefresh(token, System.currentTimeMillis() / 1000)) return false
-                val rotated = refresh.setCookies
+                val rotated = (previous?.cookies.orEmpty() + refresh.setCookies).distinct()
                 if (rotated.size > 16 || rotated.any { it.length > 16_384 || it.any(Char::isISOControl) }) return false
                 candidate = Candidate(version, old, token, rotated)
                 pending = candidate
@@ -116,6 +118,19 @@ internal object SessionRenewal {
         val success = attempt()
         if (success) failed = null else { failed = key; failedAt = SystemClock.elapsedRealtime() }
         success
+    }
+
+    /** Reuse only API-scoped replacement cookies in memory until the owner is verified. */
+    private fun rotatedCookie(original: String, replacements: List<String>): String {
+        val uri = java.net.URI(REFRESH_URL)
+        val jar = java.net.CookieManager(null, java.net.CookiePolicy.ACCEPT_ORIGINAL_SERVER)
+        for (part in original.split(';')) {
+            val pair = part.trim().split('=', limit = 2)
+            if (pair.size == 2) jar.put(uri, mapOf("Set-Cookie" to listOf("${pair[0]}=${pair[1]}; Path=/api/v1/auth/refresh; Secure")))
+        }
+        replacements.forEach { jar.put(uri, mapOf("Set-Cookie" to listOf(it))) }
+        return jar.get(uri, emptyMap()).entries.filter { it.key.equals("Cookie", ignoreCase = true) }
+            .flatMap { it.value }.joinToString("; ")
     }
 
     internal fun verifiedOwner(body: String): String? = try {
