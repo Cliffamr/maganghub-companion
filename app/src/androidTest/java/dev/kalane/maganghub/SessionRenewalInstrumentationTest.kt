@@ -414,6 +414,36 @@ class SessionRenewalInstrumentationTest {
         } finally { templates.clear(); drafts.clear() }
     }
 
+    @Test fun expiredPendingCandidateRefreshesWithRotatedCookieNotRevokedBrowserCookie() {
+        saveVerified(oldToken)
+        val cookies = Cookies(API_COOKIE)
+        var posts = 0
+        var failProfile = true
+        val finalToken = jwt(4102444900L)
+        val transport = RecordingTransport { request ->
+            if (request.path == "/auth/refresh") {
+                posts++
+                assertEquals(if (posts == 1) API_COOKIE else "refresh_token=fixture-rotated-cookie", request.credentials?.refreshCookie)
+                response(200, JSONObject().put("access_token", if (posts == 1) newToken else finalToken).toString(), listOf(SET_COOKIE))
+            } else {
+                if (failProfile) throw AttendanceTransportException(true)
+                assertEquals(finalToken, request.credentials?.accessToken)
+                AttendanceResponse(200, """{"data":{"id":"$OWNER","user_type":"peserta"}}""")
+            }
+        }
+        assertFalse(ensure(transport, cookies))
+        val field = renewal.getDeclaredField("pending").apply { isAccessible = true }
+        val candidate = field.get(null)!!
+        val constructor = candidate.javaClass.declaredConstructors.single { !it.isSynthetic }.apply { isAccessible = true }
+        field.set(null, constructor.newInstance(state.sessionVersion, vault.credentials()!!, jwt(1L), listOf(SET_COOKIE)))
+        failProfile = false
+        android.os.SystemClock.sleep(5100)
+        assertTrue(ensure(transport, cookies))
+        assertEquals(2, posts)
+        assertEquals(finalToken, vault.credentials()?.accessToken)
+        assertEquals(listOf(listOf(SET_COOKIE)), cookies.writes.toList())
+    }
+
     private fun requiredClass(name: String): Class<*> = try {
         Class.forName("dev.kalane.maganghub.$name")
     } catch (missing: ClassNotFoundException) {
