@@ -329,7 +329,7 @@ class SessionRenewalInstrumentationTest {
     }
 
     @Test fun retainedSurveyDispatchUsesNewTokenWithoutLosingAnswersOrReplayingPut() {
-        saveVerified(oldToken)
+        saveVerified(jwt(4102444799L))
         var completed = false
         val calls = mutableListOf<AttendanceRequest>()
         val transport = object : AttendanceTransport {

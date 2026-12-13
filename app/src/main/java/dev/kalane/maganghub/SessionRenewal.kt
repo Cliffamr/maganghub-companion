@@ -17,12 +17,25 @@ internal object SessionRenewal {
     private val flight = Any()
     private var failed: Pair<Long, SessionVault.Credentials>? = null
     private var failedAt = 0L
+    // ponytail: one in-memory candidate; process death may require reopening the official session.
+    private data class Candidate(val version: Long, val old: SessionVault.Credentials, val token: String, val cookies: List<String>)
+    private var pending: Candidate? = null
     private val browser = object : SessionCookieBridge {
         override fun read(): String? = CookieManager.getInstance().getCookie(REFRESH_URL)
         override fun write(cookies: List<String>) {
             val manager = CookieManager.getInstance()
             cookies.forEach { manager.setCookie(REFRESH_URL, it) }
             manager.flush()
+            val observed = manager.getCookie(REFRESH_URL).orEmpty().split(';').mapNotNull { part ->
+                val pair = part.trim().split('=', limit = 2)
+                if (pair.size == 2) pair[0] to pair[1] else null
+            }.toMap()
+            for (header in cookies) {
+                val pair = header.substringBefore(';').split('=', limit = 2)
+                check(pair.size == 2) { "Invalid official cookie" }
+                val deleted = header.split(';').any { it.trim().equals("Max-Age=0", ignoreCase = true) } || pair[1].isEmpty()
+                check(if (deleted) pair[0] !in observed else observed[pair[0]] == pair[1]) { "Official cookie was not persisted" }
+            }
         }
     }
 
@@ -41,32 +54,61 @@ internal object SessionRenewal {
             version = state.sessionVersion
             old = vault.credentials() ?: return@renewal false
         }
+        pending?.let { candidate ->
+            if (!vault.renewalEnabled() || candidate.version != version ||
+                (candidate.old != old && candidate.token != old.accessToken)) pending = null
+            else if (candidate.token == old.accessToken) {
+                // A token was committed but the platform cookie write failed; retry only that write.
+                return@renewal try {
+                    synchronized(SessionVault.SESSION_LOCK) {
+                        if (!vault.matches(version) || !vault.renewalEnabled()) false else {
+                            if (candidate.cookies.isNotEmpty()) cookies.write(candidate.cookies)
+                            pending = null
+                            true
+                        }
+                    }
+                } catch (_: Exception) { false }
+            }
+        }
         if (!SessionTokenPolicy.needsRefresh(old.accessToken, System.currentTimeMillis() / 1000)) return@renewal true
         if (!vault.renewalEnabled()) return@renewal false
         val key = version to old
         if (failed == key && SystemClock.elapsedRealtime() - failedAt < 5000) return@renewal false
         fun current() = state.sessionVersion == version && vault.credentials() == old && vault.renewalEnabled()
         fun attempt(): Boolean { return try {
-            val cookie = cookies.read()?.takeIf { it.isNotBlank() && CredentialPolicy.validCookie(it) }
-                ?: return false
-            if (!synchronized(SessionVault.SESSION_LOCK) { current() }) return false
-            val refresh = transport.execute(AttendanceRequest("/auth/refresh", "POST", credentials = SessionVault.Credentials("", cookie)))
-            if (refresh.status !in 200..299 || refresh.authenticationRequired || refresh.body.length > 1_048_576) return false
-            val token = JSONObject(refresh.body).opt("access_token") as? String ?: return false
-            if (!CredentialPolicy.validToken(token) || SessionTokenPolicy.needsRefresh(token, System.currentTimeMillis() / 1000)) return false
-            if (!synchronized(SessionVault.SESSION_LOCK) { current() }) return false
+            var candidate = pending
+            if (candidate == null || SessionTokenPolicy.needsRefresh(candidate.token, System.currentTimeMillis() / 1000)) {
+                pending = null
+                val cookie = cookies.read()?.takeIf { it.isNotBlank() && CredentialPolicy.validCookie(it) } ?: return false
+                if (!synchronized(SessionVault.SESSION_LOCK) { current() }) return false
+                val refresh = transport.execute(AttendanceRequest("/auth/refresh", "POST", credentials = SessionVault.Credentials("", cookie)))
+                if (refresh.status !in 200..299 || refresh.authenticationRequired || refresh.body.length > 1_048_576) return false
+                val token = JSONObject(refresh.body).opt("access_token") as? String ?: return false
+                if (!CredentialPolicy.validToken(token) || SessionTokenPolicy.needsRefresh(token, System.currentTimeMillis() / 1000)) return false
+                val rotated = refresh.setCookies
+                if (rotated.size > 16 || rotated.any { it.length > 16_384 || it.any(Char::isISOControl) }) return false
+                candidate = Candidate(version, old, token, rotated)
+                pending = candidate
+            }
+            val token = candidate.token
+            if (!synchronized(SessionVault.SESSION_LOCK) { current() }) { pending = null; return false }
             val pinned = vault.ownerId()
-            if (pinned == null && !SessionTokenPolicy.sameIdentity(old.accessToken, token)) return false
+            if (pinned == null && !SessionTokenPolicy.sameIdentity(old.accessToken, token)) { pending = null; return false }
             val profile = transport.execute(AttendanceRequest("/users/me", "GET", credentials = SessionVault.Credentials(token, "")))
-            if (profile.status !in 200..299 || profile.authenticationRequired || profile.body.length > 1_048_576) return false
-            val owner = verifiedOwner(profile.body) ?: return false
-            if (pinned != null && pinned != owner) return false
-            val rotatedCookies = refresh.setCookies
-            if (rotatedCookies.size > 16 || rotatedCookies.any { it.length > 16_384 || it.any(Char::isISOControl) }) return false
+            if (profile.status !in 200..299 || profile.authenticationRequired || profile.body.length > 1_048_576) {
+                if (profile.status in 400..499 && profile.status != 429) pending = null
+                return false
+            }
+            val owner = verifiedOwner(profile.body) ?: run { pending = null; return false }
+            if ((pinned != null && pinned != owner) || (pinned == null && SessionTokenPolicy.subject(old.accessToken) != owner)) {
+                pending = null; return false
+            }
+            val rotatedCookies = candidate.cookies
             synchronized(SessionVault.SESSION_LOCK) {
                 if (!current() || !vault.rotate(version, old, token, owner)) false else {
                     // Logout cannot overtake this guarded cookie write; no password/cookie is saved in the vault.
                     if (rotatedCookies.isNotEmpty()) cookies.write(rotatedCookies)
+                    pending = null
                     true
                 }
             }

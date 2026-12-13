@@ -23,6 +23,7 @@ class SurveyRepository private constructor(private val context: Context?, privat
     /** Explicit foreground action only; dispatch uncertainty survives recreation/process death. No answers on disk. */
     fun submit(data: JSONObject, confirmed: Boolean): Submission {
         if (!confirmed) return Submission("BLOCKED", "Konfirmasi pengiriman diperlukan.")
+        context?.let { SessionRenewal.prepare(it) }
         try { api.guard() } catch (_: Exception) { return Submission("BLOCKED", "Sesi berubah; muat ulang formulir.") }
         val listId = selectedListId ?: return Submission("BLOCKED", "Pilih survei dari daftar resmi.")
         val key = dispatchKey(listId)
@@ -53,9 +54,10 @@ class SurveyRepository private constructor(private val context: Context?, privat
             }
             val body = JSONObject().put("version_id", saved.get("version_id")).put("answers", policy.answers(data))
             if (body.toString().length > 1_048_576) return Submission("BLOCKED", "Jawaban terlalu besar.")
-            val request = AttendanceRequest("/surveys/${segment(saved.opt("id"))}/response", "PUT", body = body, credentials = credentials)
             fun dispatch() {
                 api.guard()
+                val request = AttendanceRequest("/surveys/${segment(saved.opt("id"))}/response", "PUT", body = body,
+                    credentials = context?.let { SessionVault(it).credentials() })
                 // Commit before dispatch: crash here may over-block, but never permits an unsafe duplicate PUT.
                 if (prefs != null && !prefs.edit().putString(key, "UNCERTAIN").commit()) throw AttendanceRepositoryException("Status pengiriman tidak dapat diamankan.")
                 synchronized(flights) { flights.getOrPut(scope) { mutableMapOf() }[key] = "UNCERTAIN" }
@@ -88,10 +90,6 @@ class SurveyRepository private constructor(private val context: Context?, privat
 
     private fun outcome(status: String) = if (status == "COMPLETED") Submission(status, "Survei selesai. Jawaban tidak dapat diubah.")
         else Submission("UNCERTAIN", "Pengiriman sebelumnya belum terverifikasi. Muat ulang status saja; kirim ulang diblokir.")
-
-    private val credentials: SessionVault.Credentials? = synchronized(SessionVault.SESSION_LOCK) {
-        context?.let { SessionVault(it).credentials() }.also { api.guard() }
-    }
 
     fun load(): List<JSONObject> {
         api.guard(); api.profile

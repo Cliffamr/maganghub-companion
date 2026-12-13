@@ -68,7 +68,7 @@ class SessionVault(context: Context, accessToken: String? = null, refreshCookie:
         }
     }
     internal fun bindOwner(version: Long, expected: Credentials, owner: String): Boolean = synchronized(SESSION_LOCK) {
-        if (!validOwner(owner) || AppState(app).sessionVersion != version || credentialsLocked() != expected ||
+        if (!validOwner(owner) || !matches(version) || (credentialsLocked() != expected && ownerId() != owner) ||
             (ownerId() != null && ownerId() != owner)) return@synchronized false
         if (ownerId() == null) persistLocked(expected.accessToken, expected.refreshCookie, owner, renewalEnabled())
         true

@@ -28,14 +28,11 @@ class OfficialLogoutRepository internal constructor(
         require(confirmed) { "Konfirmasi keluar diperlukan." }
         check(!used) { "Permintaan keluar sudah diproses." }
         used = true
-        val initial = synchronized(SessionVault.SESSION_LOCK) {
-            val snapshot = version() to credentials()
-            context?.let { SessionVault(it).blockRenewal(snapshot.first) }
-            snapshot
-        }
+        val initial = synchronized(SessionVault.SESSION_LOCK) { version() to credentials() }
         var status: Int? = null
         var local = false
         try {
+            context?.let { SessionVault(it).blockRenewal(initial.first) }
             val current = synchronized(SessionVault.SESSION_LOCK) {
                 version() == initial.first && credentials() == initial.second
             }
