@@ -416,10 +416,10 @@ class SessionRenewalInstrumentationTest {
 
     @Test fun expiredPendingCandidateRefreshesWithRotatedCookieNotRevokedBrowserCookie() {
         saveVerified(oldToken)
-        val cookies = Cookies(API_COOKIE)
+        val finalToken = jwt(4102444900L)
+        val cookies = Cookies(API_COOKIE, finalToken)
         var posts = 0
         var failProfile = true
-        val finalToken = jwt(4102444900L)
         val transport = RecordingTransport { request ->
             if (request.path == "/auth/refresh") {
                 posts++
@@ -435,7 +435,7 @@ class SessionRenewalInstrumentationTest {
         val field = renewal.getDeclaredField("pending").apply { isAccessible = true }
         val candidate = field.get(null)!!
         val constructor = candidate.javaClass.declaredConstructors.single { !it.isSynthetic }.apply { isAccessible = true }
-        field.set(null, constructor.newInstance(state.sessionVersion, vault.credentials()!!, jwt(1L), listOf(SET_COOKIE)))
+        field.set(null, constructor.newInstance(state.sessionVersion, vault.credentials()!!, jwt(2L), listOf(SET_COOKIE)))
         failProfile = false
         android.os.SystemClock.sleep(5100)
         assertTrue(ensure(transport, cookies))
@@ -503,14 +503,14 @@ class SessionRenewalInstrumentationTest {
         assertEquals(expectedOwner, ownerId())
     }
 
-    private inner class Cookies(private val value: String?) {
+    private inner class Cookies(private val value: String?, private val expectedToken: String = newToken) {
         val reads = AtomicInteger()
         val writes = CopyOnWriteArrayList<List<String>>()
         fun proxy(): Any = Proxy.newProxyInstance(bridge.classLoader, arrayOf(bridge)) { proxy, method, args ->
             when (method.name.substringBefore('$')) {
                 "read" -> { reads.incrementAndGet(); value }
                 "write" -> {
-                    assertEquals("Cookies cannot commit before token CAS", newToken, vault.credentials()?.accessToken)
+                    assertEquals("Cookies cannot commit before token CAS", expectedToken, vault.credentials()?.accessToken)
                     @Suppress("UNCHECKED_CAST")
                     val values = args!![0] as List<String>
                     writes.add(values.toList())
@@ -569,7 +569,7 @@ class SessionRenewalInstrumentationTest {
     }
 
     private companion object {
-        const val OWNER = "fixture-session-owner"
+        const val OWNER = "f3333333-3333-4333-8333-333333333333"
         const val API_COOKIE = "refresh_token=fixture-api-cookie"
         const val SET_COOKIE = "refresh_token=fixture-rotated-cookie; Path=/api/v1/auth/refresh; Secure; HttpOnly"
     }
