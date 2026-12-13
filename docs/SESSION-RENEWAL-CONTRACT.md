@@ -10,7 +10,7 @@ Public first-party `https://monev.maganghub.kemnaker.go.id/_nuxt/Bdl9iSbj.js`, d
 
 ## Perilaku minimum
 
-- Gunakan cookie yang dikelola WebView pada URL HTTPS endpoint refresh API resmi saja. Tidak membaca password atau menyalin cookie SSO ke penyimpanan sendiri; tidak menjalankan login tersembunyi.
+- Gunakan cookie yang dikelola WebView pada URL HTTPS endpoint refresh API resmi saja. Tidak membaca password atau menyalin cookie SSO ke penyimpanan sendiri; tidak menjalankan login tersembunyi. Karena consent lama melarang penggunaan cookie refresh pada native, record lama harus mendapat konfirmasi baru sekali melalui Akun sebelum renewal diaktifkan; token lama tidak dihapus bila dibatalkan. Penyimpanan sesi baru menjelaskan dan meminta persetujuan renewal ini secara eksplisit.
 - Perbarui token sebelum membentuk snapshot repository, ketika JWT mendekati habis. Token opaque/tanpa exp tidak ditebak; tetap jalur error aman dan pembaruan dari halaman resmi setelah persetujuan awal.
 - Single-flight terpisah dari SESSION_LOCK, tidak menahan lock sesi selama network. Logout/penggantian akun harus menang terhadap hasil refresh yang terlambat.
 - Verifikasi token baru pada GET/users/me, peserta dan identitas harus sama. Identitas tersimpan terenkripsi setelah GET profil resmi; legacy hanya dapat diperbarui jika subject JWT lama/baru cocok dan profil kandidat sah. Bila tidak dapat mengikat pemilik, jangan menebak akun; perlukan Simpan sesi sekali untuk migrasi.

@@ -51,6 +51,7 @@ class SessionRenewalInstrumentationTest {
     @Test
     fun expiredLegacyJwtUsesApiCookieOnceValidatesProfileRotatesWithoutGenerationChange() {
         vault.save(oldToken, "")
+        allowRenewal()
         val version = state.sessionVersion
         val cookies = Cookies(API_COOKIE)
         val transport = successfulTransport()
@@ -186,6 +187,7 @@ class SessionRenewalInstrumentationTest {
     @Test
     fun legacyJwtCannotMigrateAcrossSubjects() {
         vault.save(oldToken, "")
+        allowRenewal()
         val before = vault.credentials()
         val encryptedBefore = vaultPreferences()
         val version = state.sessionVersion
@@ -201,6 +203,7 @@ class SessionRenewalInstrumentationTest {
     @Test
     fun legacyJwtCannotMigrateAcrossIssuers() {
         vault.save(oldToken, "")
+        allowRenewal()
         val before = vault.credentials()
         val encryptedBefore = vaultPreferences()
         val version = state.sessionVersion
@@ -329,6 +332,21 @@ class SessionRenewalInstrumentationTest {
 
     private fun saveVerified(token: String) {
         invoke(method(SessionVault::class.java, "saveVerified", String::class.java, String::class.java), vault, token, OWNER)
+    }
+
+    private fun allowRenewal() {
+        assertTrue(invoke(method(SessionVault::class.java, "allowRenewal", java.lang.Long.TYPE,
+            SessionVault.Credentials::class.java), vault, state.sessionVersion, vault.credentials()!!) as Boolean)
+    }
+
+    @Test fun legacyConsentIsRequiredBeforeReadingAnyCookieOrRefreshing() {
+        vault.save(oldToken, "")
+        val cookies = Cookies(API_COOKIE)
+        val transport = RecordingTransport { error("No consent must mean no HTTP") }
+        assertFalse(ensure(transport, cookies))
+        assertEquals(0, cookies.reads.get())
+        assertTrue(transport.calls.isEmpty())
+        assertEquals(oldToken, vault.credentials()?.accessToken)
     }
 
     private fun ownerId(): String? = invoke(method(SessionVault::class.java, "ownerId"), vault) as String?
