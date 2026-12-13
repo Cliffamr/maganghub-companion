@@ -306,6 +306,65 @@ class SessionRenewalInstrumentationTest {
         }
     }
 
+    @Test fun profileNetworkFailureResumesCandidateWithoutRepeatingRotatingRefresh() {
+        saveVerified(oldToken)
+        val version = state.sessionVersion
+        val cookies = Cookies(API_COOKIE)
+        var profiles = 0
+        val normal = successfulTransport()
+        val transport = RecordingTransport { request ->
+            if (request.path == "/users/me" && ++profiles == 1) throw AttendanceTransportException(true)
+            normal.execute(request)
+        }
+        assertFalse(ensure(transport, cookies))
+        assertEquals(oldToken, vault.credentials()?.accessToken)
+        assertTrue(cookies.writes.isEmpty())
+        android.os.SystemClock.sleep(5100)
+        assertTrue(ensure(transport, cookies))
+        assertEquals(1, transport.calls.count { it.path == "/auth/refresh" })
+        assertEquals(2, profiles)
+        assertEquals(newToken, vault.credentials()?.accessToken)
+        assertEquals(version, state.sessionVersion)
+        assertEquals(listOf(listOf(SET_COOKIE)), cookies.writes.toList())
+    }
+
+    @Test fun retainedSurveyDispatchUsesNewTokenWithoutLosingAnswersOrReplayingPut() {
+        saveVerified(oldToken)
+        var completed = false
+        val calls = mutableListOf<AttendanceRequest>()
+        val transport = object : AttendanceTransport {
+            override fun execute(request: AttendanceRequest): AttendanceResponse {
+                calls += request
+                return when (request.path) {
+                    "/users/me" -> AttendanceResponse(200, """{"data":{"id":"$OWNER","user_type":"peserta"}}""")
+                    "/surveys" -> AttendanceResponse(200, """{"data":[{"id":"renewal-survey","state":"${if (completed) "COMPLETED" else "AVAILABLE"}"}]}""")
+                    "/surveys/renewal-survey" -> AttendanceResponse(200, """{"data":{"id":"renewal-detail","version_id":1,"schema":{"elements":[{"type":"text","name":"note","isRequired":true}]}}}""")
+                    "/surveys/renewal-detail/response" -> {
+                        assertEquals("PUT", request.method)
+                        assertEquals(newToken, request.credentials?.accessToken)
+                        assertEquals("Synthetic preserved answer", request.body!!.getJSONObject("answers").getString("note"))
+                        completed = true
+                        AttendanceResponse(200, "{\"data\":null}")
+                    }
+                    else -> error("Unexpected fixture path")
+                }
+            }
+        }
+        val constructor = SurveyRepository::class.java.declaredConstructors.single {
+            it.parameterCount == 2 && it.parameterTypes[0] == Context::class.java
+        }.apply { isAccessible = true }
+        val repository = constructor.newInstance(context, transport) as SurveyRepository
+        repository.load(); repository.detail("renewal-survey")
+        val version = state.sessionVersion
+        assertTrue(rotate(version, vault.credentials()!!, newToken))
+        val answer = JSONObject().put("note", "Synthetic preserved answer")
+        assertEquals("COMPLETED", repository.submit(answer, true).status)
+        assertEquals("COMPLETED", repository.submit(answer, true).status)
+        assertEquals(1, calls.count { it.method == "PUT" })
+        assertEquals("Synthetic preserved answer", answer.getString("note"))
+        context.getSharedPreferences("maganghub_survey_dispatch", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
     private fun requiredClass(name: String): Class<*> = try {
         Class.forName("dev.kalane.maganghub.$name")
     } catch (missing: ClassNotFoundException) {
