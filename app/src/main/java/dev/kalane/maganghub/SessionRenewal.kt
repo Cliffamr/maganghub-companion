@@ -87,7 +87,10 @@ internal object SessionRenewal {
                 if (refresh.status !in 200..299 || refresh.authenticationRequired || refresh.body.length > 1_048_576) return false
                 val token = JSONObject(refresh.body).opt("access_token") as? String ?: return false
                 if (!CredentialPolicy.validToken(token) || SessionTokenPolicy.needsRefresh(token, System.currentTimeMillis() / 1000)) return false
-                val rotated = (previous?.cookies.orEmpty() + refresh.setCookies).distinct()
+                val rotated = (previous?.cookies.orEmpty() + refresh.setCookies).associateBy { header ->
+                    val parsed = java.net.HttpCookie.parse(header).single()
+                    listOf(parsed.name, parsed.domain?.lowercase().orEmpty(), parsed.path.orEmpty())
+                }.values.toList()
                 if (rotated.size > 16 || rotated.any { it.length > 16_384 || it.any(Char::isISOControl) }) return false
                 candidate = Candidate(version, old, token, rotated)
                 pending = candidate
