@@ -1,5 +1,12 @@
 # Test evidence ledger
 
+## Sesi native0.7.1
+
+- Source `cfdb19bde5db268ba3f1fba3925bdd55f0ac698a`, full49108779151 attempt1 completed/success; parent artifact XML196JVM+225native0failure/error/skipped, tepat19renewal native; release **OK (57 tests)**.
+- Public0.7.0 to0.7.1 encrypted replacement seed/verify masing-masing **OK (1 test)** dengan adb install-r; sesi, template, draf dan preferensi bertahan. Platform CookieManager scope/rotation diuji cookie sintetis;19tes renewal juga mencakup pemilik/role/logout/CAS/concurrent/missingcookie/profiltimeout/survey retainedtoken/pendingexpiry/latestcookie dan draf/jadwal.
+- Python15/Rust8/fmt/clippy lulus; lint151warning masing-masingdebug/release0error/fatal. Signer tetap, apksignerv2/ZIP+ELF16KB lulus. Manifest nyata0.7.1/code13nondebuggable/nobackup/nocleartext. APK SHA256 `8c63706267a058c8aaf93fd648e7578472071793c9d146add90d4ce36badc7f9`.
+- RED dan koreksi sebelumnya dipertahankan dalam DELIVERY-GATE0.7.1: missingrenewal14/policy2; review2/16; guardnull14regressions; fixtureowner1; pendingexpiry1/19; latestcookie1/19. Final reviewdeleg_a1335452PASS statis. Bukan SSO/provider acceptance pada HP nyata; tidak ada transaksi produksi, tidak ada matrixUI baru.
+
 ## Combined reference UI and native night mode0.7.0
 
 - Fully tested source `695464ead6d2628f7316f9566a55cb89238a551e`, version0.7.0/code12. Audit/follow-up003 describe approved scope, RED and superseded failures; no intermediate public APK.
