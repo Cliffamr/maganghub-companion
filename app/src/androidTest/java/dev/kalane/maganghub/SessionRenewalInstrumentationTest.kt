@@ -417,6 +417,7 @@ class SessionRenewalInstrumentationTest {
     @Test fun expiredPendingCandidateRefreshesWithRotatedCookieNotRevokedBrowserCookie() {
         saveVerified(oldToken)
         val finalToken = jwt(4102444900L)
+        val finalCookie = SET_COOKIE.replace("fixture-rotated-cookie", "fixture-final-cookie")
         val cookies = Cookies(API_COOKIE, finalToken)
         var posts = 0
         var failProfile = true
@@ -424,7 +425,7 @@ class SessionRenewalInstrumentationTest {
             if (request.path == "/auth/refresh") {
                 posts++
                 assertEquals(if (posts == 1) API_COOKIE else "refresh_token=fixture-rotated-cookie", request.credentials?.refreshCookie)
-                response(200, JSONObject().put("access_token", if (posts == 1) newToken else finalToken).toString(), listOf(SET_COOKIE))
+                response(200, JSONObject().put("access_token", if (posts == 1) newToken else finalToken).toString(), listOf(if (posts == 1) SET_COOKIE else finalCookie))
             } else {
                 if (failProfile) throw AttendanceTransportException(true)
                 assertEquals(finalToken, request.credentials?.accessToken)
@@ -441,7 +442,7 @@ class SessionRenewalInstrumentationTest {
         assertTrue(ensure(transport, cookies))
         assertEquals(2, posts)
         assertEquals(finalToken, vault.credentials()?.accessToken)
-        assertEquals(listOf(listOf(SET_COOKIE)), cookies.writes.toList())
+        assertEquals(listOf(listOf(finalCookie)), cookies.writes.toList())
     }
 
     private fun requiredClass(name: String): Class<*> = try {
