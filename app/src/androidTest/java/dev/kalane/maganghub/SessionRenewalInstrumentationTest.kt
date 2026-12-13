@@ -365,6 +365,55 @@ class SessionRenewalInstrumentationTest {
         context.getSharedPreferences("maganghub_survey_dispatch", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
+    @Test fun cookieBridgeUsesExactApiScopeAndPersistsPlatformCookieRotation() {
+        val manager = android.webkit.CookieManager.getInstance()
+        val url = "https://monev-api.maganghub.kemnaker.go.id/api/v1/auth/refresh"
+        val name = "renewal_fixture_scope"
+        val written = CountDownLatch(1)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            manager.setCookie(url, "$name=before; Path=/api/v1/auth/refresh; Secure; HttpOnly") { written.countDown() }
+        }
+        assertTrue(written.await(5, TimeUnit.SECONDS))
+        val actual = renewal.getDeclaredField("browser").apply { isAccessible = true }.get(null)
+        val read = bridge.getMethod("read").apply { isAccessible = true }
+        val write = bridge.getMethod("write", List::class.java).apply { isAccessible = true }
+        try {
+            assertTrue((read.invoke(actual) as String).contains("$name=before"))
+            assertFalse(manager.getCookie("https://monev.maganghub.kemnaker.go.id/dashboard").orEmpty().contains(name))
+            write.invoke(actual, listOf("$name=after; Path=/api/v1/auth/refresh; Secure; HttpOnly"))
+            assertTrue((read.invoke(actual) as String).contains("$name=after"))
+        } finally {
+            manager.setCookie(url, "$name=; Max-Age=0; Path=/api/v1/auth/refresh; Secure; HttpOnly")
+            manager.flush()
+        }
+    }
+
+    @Test fun sameOwnerRotationPreservesEncryptedDraftTemplateAndDatedApproval() {
+        saveVerified(oldToken)
+        val version = state.sessionVersion
+        val templates = AutoSubmitStore(context)
+        val drafts = AttendanceDraftStore(context)
+        val template = ReportTemplate("f1111111-1111-4111-8111-111111111111", "Renewal fixture", "a".repeat(100), "b".repeat(100), "c".repeat(100))
+        templates.clear(); drafts.clear()
+        try {
+            val now = android.os.SystemClock.elapsedRealtime()
+            assertTrue(state.recordServerClock("""{"data":{"datetime":"2026-12-13T10:00:00+00:00","timezone":"Asia/Jakarta"}}""", now, now))
+            templates.save(template)
+            val report = ScheduledReport("f2222222-2222-4222-8222-222222222222", "2026-12-13", OWNER, version,
+                template.id, template.activity, template.lesson, template.obstacles, "ARMED", "")
+            templates.arm(report)
+            val partial = AttendanceInput("PRESENT", "Unsaved synthetic draft", "", "", "", false)
+            drafts.save(OWNER, report.date, partial, drafts.revision(OWNER, report.date))
+            val before = drafts.load(OWNER, report.date)
+            assertTrue(ensure(successfulTransport(), Cookies(API_COOKIE)))
+            assertEquals(version, state.sessionVersion)
+            assertTrue(vault.matches(version))
+            assertEquals(report, AutoSubmitStore(context).scheduled())
+            assertEquals(listOf(template), AutoSubmitStore(context).templates())
+            assertEquals(before, AttendanceDraftStore(context).load(OWNER, report.date))
+        } finally { templates.clear(); drafts.clear() }
+    }
+
     private fun requiredClass(name: String): Class<*> = try {
         Class.forName("dev.kalane.maganghub.$name")
     } catch (missing: ClassNotFoundException) {

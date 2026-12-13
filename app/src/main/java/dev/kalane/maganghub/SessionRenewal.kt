@@ -41,7 +41,7 @@ internal object SessionRenewal {
 
     /** Preflight happens off the UI thread, before repository snapshots capture credentials. */
     fun prepare(context: Context) {
-        if (Looper.myLooper() == Looper.getMainLooper()) return
+        if (Looper.myLooper() == Looper.getMainLooper() || Thread.holdsLock(SessionVault.SESSION_LOCK)) return
         ensure(context.applicationContext, HttpsAttendanceTransport(), browser)
     }
 
@@ -122,7 +122,11 @@ internal object SessionRenewal {
         val profile = JSONObject(body).getJSONObject("data")
         if (!(profile.opt("user_type") as? String).equals("peserta", ignoreCase = true)) null else {
             val raw = profile.opt("id")
-            val id = when (raw) { is String -> raw; is Number -> raw.toString(); else -> "" }
+            val id = when (raw) {
+                is String -> raw
+                is Number -> runCatching { raw.toString().toBigDecimal().toBigIntegerExact().toString() }.getOrDefault("")
+                else -> ""
+            }
             id.takeIf { it.isNotBlank() && it.length <= 256 && it.none(Char::isISOControl) }
         }
     } catch (_: Exception) { null }
