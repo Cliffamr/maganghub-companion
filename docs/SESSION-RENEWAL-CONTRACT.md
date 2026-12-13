@@ -1,0 +1,24 @@
+# Pembaruan sesi native: kontrak perbaikan
+
+Keluhan: setelah aplikasi tidak dibuka seharian, native meminta Simpan sesi ulang, sementara halaman SSO masih mengenali akun. Scope hanya auth renewal; tidak mengerjakan glass UI atau mengubah pengiriman bisnis.
+
+## Bukti sumber
+
+LoginActivity menyimpan access token dari sessionStorage dengan refreshCookie kosong. OfficialApi.refresh menolak cookie kosong. ParticipantApi langsung menolak401 tanpa memperbarui token. SessionVault.save menganggap perubahan token sebagai penggantian sesi; fungsi ini tidak cocok dipakai untuk rotasi token akun yang sama.
+
+Public first-party `https://monev.maganghub.kemnaker.go.id/_nuxt/Bdl9iSbj.js`, dibaca tanpa autentikasi: API memakai credentials:include; refresh single-flight `POST /auth/refresh`, hasil `access_token`, preflight JWTexp<=now+60s;401+X-Authentication-Required dapat memicu refresh. Ini bukti kontrak klien, bukan bukti cookie akun pengguna masih berlaku.
+
+## Perilaku minimum
+
+- Gunakan cookie yang dikelola WebView pada URL HTTPS endpoint refresh API resmi saja. Tidak membaca password atau menyalin cookie SSO ke penyimpanan sendiri; tidak menjalankan login tersembunyi.
+- Perbarui token sebelum membentuk snapshot repository, ketika JWT mendekati habis. Token opaque/tanpa exp tidak ditebak; tetap jalur error aman dan pembaruan dari halaman resmi setelah persetujuan awal.
+- Single-flight terpisah dari SESSION_LOCK, tidak menahan lock sesi selama network. Logout/penggantian akun harus menang terhadap hasil refresh yang terlambat.
+- Verifikasi token baru pada GET/users/me, peserta dan identitas harus sama. Identitas tersimpan terenkripsi setelah GET profil resmi; legacy hanya dapat diperbarui jika subject JWT lama/baru cocok dan profil kandidat sah. Bila tidak dapat mengikat pemilik, jangan menebak akun; perlukan Simpan sesi sekali untuk migrasi.
+- Rotasi compare-and-set mempertahankan generation akun, draf, template, persetujuan/jadwal bertanggal dan notifikasi; tidak dianggap login akun baru. Ganti akun/logout tetap membatalkan generation lama.
+- Cookie refresh yang diputar server dikembalikan ke CookieManager setelah guard generation; jangan log token/cookie/body pribadi. Kegagalan jaringan tidak menghapus token atau menyatakan logout.
+- Tidak ada retry POST/PUT/PATCH/DELETE bisnis, tidak ada kirim ulang otomatis karena refresh. Diagnosis check(refreshSession=false) tetap tidak melakukan POSTrefresh.
+- API/provider/runtime/clock/role/ownership/consent tidak dilonggarkan. Provider boleh mencabut sesi; tidak menjanjikan login permanen atau sukses HP nyata.
+
+## Penerimaan
+
+Focused RED expiry+cookie-present pada native, CASrotation/generation, concurrent singleflight, crossaccount/replacement/logout, Set-Cookie, networkfailure, absencecookie, read-only diagnostics. Lalu satu gate lengkap/regresi/release/upgrade, tanpa APK intermediatepublik. SDK/NDK tetap remote; cadangan disk minimal1GiB. Userdata produksi tidak dipakaifixture.
