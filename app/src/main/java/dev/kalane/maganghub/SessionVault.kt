@@ -30,16 +30,50 @@ class SessionVault(context: Context, accessToken: String? = null, refreshCookie:
         }
         val previous = credentialsLocked()
         val replacing = previous != null && previous != Credentials(token, cookie)
+        persistLocked(token, cookie, if (replacing) null else payloadLocked()?.opt("owner") as? String,
+            !replacing && payloadLocked()?.opt("renewal") == true)
         if (replacing) {
             AppState(app).bumpSessionVersion()
             AppState(app).clearStatus()
             ReviewNotificationStore(app).clear()
             ReviewNotifications(app).cancelAll()
         }
+    }
+
+    /** The caller has explicit consent and has verified /users/me for this token. */
+    internal fun saveVerified(token: String, owner: String) = synchronized(SESSION_LOCK) {
+        require(CredentialPolicy.validToken(token) && validOwner(owner))
+        save(token, "")
+        persistLocked(token, "", owner, true)
+    }
+
+    internal fun ownerId(): String? = synchronized(SESSION_LOCK) { payloadLocked()?.opt("owner") as? String }
+    internal fun renewalEnabled(): Boolean = synchronized(SESSION_LOCK) { payloadLocked()?.opt("renewal") == true }
+    internal fun allowRenewal(version: Long, expected: Credentials): Boolean = synchronized(SESSION_LOCK) {
+        if (AppState(app).sessionVersion != version || credentialsLocked() != expected) return@synchronized false
+        persistLocked(expected.accessToken, expected.refreshCookie, ownerId(), true); true
+    }
+    internal fun bindOwner(version: Long, expected: Credentials, owner: String): Boolean = synchronized(SESSION_LOCK) {
+        if (!validOwner(owner) || AppState(app).sessionVersion != version || credentialsLocked() != expected ||
+            (ownerId() != null && ownerId() != owner)) return@synchronized false
+        if (ownerId() == null) persistLocked(expected.accessToken, expected.refreshCookie, owner, renewalEnabled())
+        true
+    }
+    /** Same-owner CAS rotation never advances account generation or clears dated approval. */
+    internal fun rotate(version: Long, expected: Credentials, token: String, owner: String): Boolean = synchronized(SESSION_LOCK) {
+        if (!renewalEnabled() || !CredentialPolicy.validToken(token) || !validOwner(owner) ||
+            AppState(app).sessionVersion != version || credentialsLocked() != expected ||
+            (ownerId() != null && ownerId() != owner) ||
+            (ownerId() == null && !SessionTokenPolicy.sameIdentity(expected.accessToken, token))) return@synchronized false
+        persistLocked(token, "", owner, true); true
+    }
+    private fun validOwner(owner: String) = owner.isNotBlank() && owner.length <= 256 && owner.none(Char::isISOControl)
+    private fun persistLocked(token: String, cookie: String, owner: String?, renewal: Boolean) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         cipher.updateAAD(AAD.toByteArray(StandardCharsets.UTF_8))
         val payload = JSONObject().put("accessToken", token).put("refreshCookie", cookie)
+            .put("owner", owner ?: JSONObject.NULL).put("renewal", renewal)
             .toString().toByteArray(StandardCharsets.UTF_8)
         val encrypted = cipher.doFinal(payload)
         check(encrypted.size <= MAX_BLOB) { "Session payload too large" }
@@ -58,7 +92,10 @@ class SessionVault(context: Context, accessToken: String? = null, refreshCookie:
         prefs.edit().remove(KEY_CIPHERTEXT).remove(KEY_IV).commit()
     }
 
-    private fun credentialsLocked(): Credentials? {
+    private fun credentialsLocked(): Credentials? = payloadLocked()?.let {
+        Credentials(it.getString("accessToken"), it.getString("refreshCookie"))
+    }
+    private fun payloadLocked(): JSONObject? {
         return try {
             val encoded = prefs.getString(KEY_CIPHERTEXT, null) ?: return null
             val encodedIv = prefs.getString(KEY_IV, null) ?: return null
@@ -73,7 +110,7 @@ class SessionVault(context: Context, accessToken: String? = null, refreshCookie:
             val token = payload.optString("accessToken", "")
             val cookie = payload.optString("refreshCookie", "")
             if (!CredentialPolicy.validToken(token) || !CredentialPolicy.validCookie(cookie)) null
-            else Credentials(token, cookie)
+            else payload
         } catch (_: Exception) {
             null
         }

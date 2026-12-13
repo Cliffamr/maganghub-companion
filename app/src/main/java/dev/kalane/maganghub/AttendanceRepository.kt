@@ -26,7 +26,8 @@ internal data class AttendanceRequest(
 internal data class AttendanceResponse(
     val status: Int,
     val body: String,
-    val authenticationRequired: Boolean = false
+    val authenticationRequired: Boolean = false,
+    val setCookies: List<String> = emptyList()
 )
 
 internal interface AttendanceTransport {
@@ -57,7 +58,9 @@ internal class HttpsAttendanceTransport : AttendanceTransport {
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
             connection.setRequestProperty("Accept", "application/json")
-            connection.setRequestProperty("Authorization", "Bearer ${request.credentials?.accessToken ?: ""}")
+            request.credentials?.accessToken?.takeIf { it.isNotEmpty() }?.let {
+                connection.setRequestProperty("Authorization", "Bearer $it")
+            }
             if (!request.credentials?.refreshCookie.isNullOrEmpty()) {
                 connection.setRequestProperty("Cookie", request.credentials?.refreshCookie)
             }
@@ -72,7 +75,9 @@ internal class HttpsAttendanceTransport : AttendanceTransport {
             val body = readBody(connection, status)
             val authRequired = connection.getHeaderField("X-Authentication-Required")
                 ?.equals("true", ignoreCase = true) == true
-            return AttendanceResponse(status, body, authRequired)
+            val cookies = if (request.path == "/auth/refresh") connection.headerFields.entries
+                .filter { it.key?.equals("Set-Cookie", ignoreCase = true) == true }.flatMap { it.value ?: emptyList() } else emptyList()
+            return AttendanceResponse(status, body, authRequired, cookies)
         } catch (error: Exception) {
             throw AttendanceTransportException(error is java.net.SocketTimeoutException, error)
         } finally {
