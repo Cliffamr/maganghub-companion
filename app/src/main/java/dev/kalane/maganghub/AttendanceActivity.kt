@@ -122,7 +122,7 @@ class AttendanceActivity : ThemedActivity() {
     } == true
 
     private fun draftSessionMatches(binding: DraftBinding): Boolean = synchronized(SessionVault.SESSION_LOCK) {
-        SessionVault(this).matches(binding.session)
+        SessionVault(this).matches(binding.session, binding.credentials)
     }
 
     private fun draftChanged() {

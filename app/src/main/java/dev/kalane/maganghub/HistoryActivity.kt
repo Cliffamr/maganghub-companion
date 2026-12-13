@@ -383,7 +383,7 @@ class HistoryActivity : ThemedActivity() {
     }
 
     private fun currentSession(version: Long): Boolean {
-        if (SessionVault(this).matches(version)) return true
+        if (SessionVault(this).matches(version, displayedCredentials)) return true
         showLogin()
         return false
     }

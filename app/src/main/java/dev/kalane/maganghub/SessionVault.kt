@@ -57,6 +57,11 @@ class SessionVault(context: Context, accessToken: String? = null, refreshCookie:
     internal fun matches(version: Long): Boolean = synchronized(SESSION_LOCK) {
         AppState(app).sessionVersion == version && credentialsLocked() != null
     }
+    /** Accept verified rotation within the captured account boundary; retain equality for disconnected local views. */
+    internal fun matches(version: Long, expected: Credentials?): Boolean = synchronized(SESSION_LOCK) {
+        val current = credentialsLocked()
+        AppState(app).sessionVersion == version && (current == expected || (current != null && expected != null))
+    }
     internal fun renewalEnabled(): Boolean = synchronized(SESSION_LOCK) { payloadLocked()?.opt("renewal") == true }
     internal fun allowRenewal(version: Long, expected: Credentials): Boolean = synchronized(SESSION_LOCK) {
         if (AppState(app).sessionVersion != version || credentialsLocked() != expected) return@synchronized false
