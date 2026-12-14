@@ -1,5 +1,6 @@
 {
   "tag": "v0.8.0-test",
   "summary": "pembaruan sesi proaktif, ringkasan periode, template per hari",
-  "built_sha": "ff0b06833cee9ea9c7a470e72365e83d979ff9b1"
+  "built_sha": "ff0b06833cee9ea9c7a470e72365e83d979ff9b1",
+  "notes_only": true
 }
