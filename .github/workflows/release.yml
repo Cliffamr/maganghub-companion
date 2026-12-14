@@ -1,5 +1,6 @@
 name: Publish test release
-# Manual only. Publishes the APK that a passing "Android native build" run already produced and signed with
+# Manual only (dispatch, or a push that edits .github/release-request.json on a branch where dispatch is not yet
+# available). Publishes the APK that a passing "Android native build" run already produced and signed with
 # the persistent key; it never rebuilds, re-signs or touches signing secrets. Result is always a pre-release.
 on:
   workflow_dispatch:
@@ -20,6 +21,9 @@ on:
         description: One-line release title suffix
         required: true
         type: string
+  push:
+    branches: ['claude/**']
+    paths: ['.github/release-request.json']
 permissions:
   contents: write
   actions: read
@@ -33,15 +37,35 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      TAG: ${{ inputs.tag }}
-      BUILD_RUN: ${{ inputs.build_run_id }}
-      LAYOUT_RUN: ${{ inputs.layout_run_id }}
-      SUMMARY: ${{ inputs.summary }}
+      INPUT_TAG: ${{ inputs.tag }}
+      INPUT_BUILD_RUN: ${{ inputs.build_run_id }}
+      INPUT_LAYOUT_RUN: ${{ inputs.layout_run_id }}
+      INPUT_SUMMARY: ${{ inputs.summary }}
       EXPECTED_SIGNER: fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Resolve the release request
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            { echo "TAG=$INPUT_TAG"; echo "BUILD_RUN=$INPUT_BUILD_RUN"; echo "LAYOUT_RUN=$INPUT_LAYOUT_RUN"; echo "SUMMARY=$INPUT_SUMMARY"; } >> "$GITHUB_ENV"
+          else
+            # Push mode: the request file names the tag, title suffix and the exact commit CI built.
+            TAG=$(python3 -c 'import json; print(json.load(open(".github/release-request.json"))["tag"])')
+            SUMMARY=$(python3 -c 'import json; print(json.load(open(".github/release-request.json"))["summary"])')
+            BUILT=$(python3 -c 'import json; print(json.load(open(".github/release-request.json"))["built_sha"])')
+            [[ "$BUILT" =~ ^[0-9a-f]{40}$ ]] || { echo "built_sha must be a full commit SHA"; exit 1; }
+            latest() {
+              gh api "repos/$REPO/actions/runs?head_sha=$BUILT&status=success&per_page=100" \
+                --jq "[.workflow_runs[]|select(.path|startswith(\"$1\"))]|sort_by(.id)|last|.id // empty"
+            }
+            BUILD_RUN=$(latest .github/workflows/android.yml)
+            LAYOUT_RUN=$(latest .github/workflows/ui-layout.yml)
+            [ -n "$BUILD_RUN" ] && [ -n "$LAYOUT_RUN" ] || { echo "No passing build and layout runs for $BUILT"; exit 1; }
+            { echo "TAG=$TAG"; echo "BUILD_RUN=$BUILD_RUN"; echo "LAYOUT_RUN=$LAYOUT_RUN"; echo "SUMMARY=$SUMMARY"; } >> "$GITHUB_ENV"
+          fi
       - name: Validate inputs and the runs being released
         run: |
           set -euo pipefail
@@ -55,9 +79,9 @@ jobs:
             rpath="${rpath%%@*}"
             [ "$rpath" = "$path" ] || { echo "Run $id is $rpath, expected $path"; exit 1; }
             [ "$rstatus" = completed ] && [ "$rconclusion" = success ] || { echo "Run $id is $rstatus/$rconclusion"; exit 1; }
-            # The ref may only add this workflow file on top of the commit that CI actually built.
+            # The ref may only add this workflow and its request file on top of the commit that CI actually built.
             git merge-base --is-ancestor "$rsha" HEAD || { echo "Run $id built $rsha, not an ancestor of this ref"; exit 1; }
-            CHANGED=$(git diff --name-only "$rsha" HEAD | grep -v '^\.github/workflows/release\.yml$' || true)
+            CHANGED=$(git diff --name-only "$rsha" HEAD | grep -Ev '^\.github/(workflows/release\.yml|release-request\.json)$' || true)
             [ -z "$CHANGED" ] || { echo "Files changed since the built commit $rsha: $CHANGED"; exit 1; }
             echo "$rsha" >> built-shas.txt
           }
