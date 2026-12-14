@@ -22,7 +22,7 @@ class SessionFailurePolicyTest {
     }
 
     @Test fun descriptionShowsCauseStatusAndAgeOnly() {
-        val now = 10_000_000L
+        val now = 100_000_000L
         assertEquals("server menolak pembaruan token (HTTP 401), 5 menit lalu",
             SessionFailurePolicy.describe(SessionFailure.REFRESH_REJECTED, 401, now - 5 * 60_000, now))
         assertEquals("kunci enkripsi perangkat tidak tersedia, baru saja",
