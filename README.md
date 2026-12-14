@@ -17,7 +17,7 @@ Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak ber
 
 ## Rilis 0.8.0 — sesi lebih tahan, ringkasan periode, template per hari
 
-Status: source di branch `claude/awesome-keller-g92w4g`; angka tes dan tautan unduhan diisi setelah gate CI lulus (lihat catatan rilis).
+[Unduh 0.8.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.8.0-test). Source `ff0b068`, versi 0.8.0/code15: 211 JVM + 225 native, 57 tes APK release, upgrade 0.7.2 ke 0.8.0 tanpa uninstall dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.7.2; signer sama. Belum diuji di HP nyata: SSO, GPS fisik, perilaku latar OEM, notifikasi peringatan sesi, dan nama field foto profil.
 
 - **Pembaruan sesi proaktif + peringatan.** Selama pengingat, pemantauan review, atau kirim otomatis aktif, pekerja latar tiap 30 menit memperbarui token resmi lebih awal (30 menit sebelum habis) lewat jalur renewal yang sama dan dengan persetujuan yang sama. Bila token sudah habis dan tidak dapat diperbarui, satu notifikasi (maksimal tiap 6 jam) meminta Anda masuk lagi; notifikasi itu **bukan** tanda belum presensi. Tidak ada login tersembunyi dan tidak ada pengulangan permintaan bisnis.
 - **Ringkasan periode ini** di Akun dan Perkembangan: hadir/izin disetujui, menunggu, perlu revisi, ditolak, tidak hadir, belum diisi, hari libur. Dihitung hanya dari riwayat resmi sampai hari ini; gagal dimuat berarti tidak ada angka.
