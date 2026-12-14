@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis terbaru: [0.9.1](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.9.1-test)** (pre-release `-test`, untuk sideload).
+**Rilis terbaru: [0.9.2](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.9.2-test)** (pre-release `-test`, untuk sideload).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -59,6 +59,13 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.9.2 — Riwayat seperti tab, kapsul bisa digeser
+
+[Unduh 0.9.2 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.9.2-test). Source `62788e1`, versi 0.9.2/code21: 249 JVM + 230 native, 57 tes APK release, upgrade 0.9.1 ke 0.9.2 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.9.1; signer sama.
+
+- **Riwayat Kehadiran memakai kapsul navigasi yang sama** dengan "Riwayat" tersorot; pindah tab tanpa animasi pindah layar.
+- **Kapsul bisa digeser**: tahan, geser kiri/kanan, angkat jari untuk pindah tab. Ketuk dan TalkBack tetap sama.
 
 ### 0.9.1 — Uang Saku dimuat, ringkasan ringkas
 
