@@ -76,3 +76,7 @@ User-approved: stop losing the local session and make recovery one visit to the 
 
 - Home/Riwayat errors may append "Penyebab pembaruan token: …" (a recorded cause label, never a code, token or account id). No new screens, colours or IDs.
 - Required text fields turn red only after the person touched and left them, or after a send attempt; a reload that disables or hides a field never marks it.
+
+## Approved follow-up: 0.8.3 (Uang Saku diagnosis)
+
+- Uang Saku error text may append "(kode: …)" (fixed-shape label, never a value). Diagnosis gets one matching line. No new screens, colours or IDs; the page stays read-only with no amounts.

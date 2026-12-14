@@ -43,6 +43,7 @@ object DiagnosticsReport {
             "Sesi lokal: ${flag("sessionPresent", "Ada", "Tidak ada")}",
             "Penyebab sesi tidak tersedia: ${failure("sessionFailure")}",
             "Penyebab pembaruan token gagal: ${failure("renewalFailure")}",
+            "Uang Saku, kegagalan terakhir: ${(values["allowanceFailure"] as? String)?.takeIf { it.matches(Regex("kode [a-z0-9_.]{1,48}(, (baru saja|[0-9]{1,3} (menit|jam) lalu))?")) } ?: "Tidak tercatat"}",
             "Verifikasi sesi: ${if (values["sessionPresent"] == true && values["verified"] == true) "Terverifikasi pada pemeriksaan eksplisit terakhir" else "Belum diverifikasi"}",
             "HTTP terakhir: ${if (http == null) message else "$http: $message"}",
             "Jam penempatan: ${flag("clockAvailable", "Tersedia", "Tidak tersedia")}",

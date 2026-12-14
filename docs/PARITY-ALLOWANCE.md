@@ -222,3 +222,12 @@ python3 -c 'from pathlib import Path; import subprocess; d=Path("/opt/maganghub-
 - **Sedang — tanggal/zona dan stale state:** Date lokal browser, timestamp/zona invalid, respons lambat/ganti periode perlu guard native; offline checks tidak menguji rendering Android maupun server.
 
 Perubahan pekerjaan ini: **hanya dokumen ini**. Tidak ada source/tests aplikasi, commit, push, QA API, login, atau data pribadi nyata.
+
+## 0.8.3: diagnosis dan toleransi bentuk
+
+Keluhan: layar Uang Saku gagal dimuat dengan pesan generik. Tidak ada rekaman respons backend dan API resmi tidak dapat dipanggil dari lingkungan pengembangan, jadi perubahan ini berbasis analisis kode terhadap kontrak caller di atas, **bukan** bukti dari akun nyata.
+
+- Setiap penolakan data kini membawa kode bentuk tetap (`milik.period_start`, `klaim.total_berubah`, `bidang.<nama field>` dan sebagainya), tanpa nilai respons, id, nominal atau rekening. Kode terakhir disimpan lokal (throttle 1 jam), dihapus saat muat sukses, dan tampil di Diagnosis ("Uang Saku, kegagalan terakhir"). Kegagalan jaringan yang dapat diulang tidak dicatat.
+- `period_start` pada baris klaim/detail menerima tanggal yang sama bila ditulis sebagai timestamp (`2030-01-31T00:00:00Z`); tanggal lain tetap dianggap data asing dan ditolak. Hitungan hari menerima string digit murni; tanda, desimal atau teks tetap ditolak. Boolean tetap harus boolean sungguhan.
+- Baris informasi opsional (jam pengajuan, rekening snapshot, tanggal rinci/kalender libur, jendela pengajuan) yang berbentuk tak terduga menjadi "Belum dapat dipastikan" alih-alih menggagalkan seluruh layar. Identitas, kepemilikan (`participant_id`, `schedule_id`, periode), ID klaim, paginasi, hitungan hari, dan `ready` tetap fail-closed.
+- Tetap baca-saja: tanpa nominal, tanpa tombol kirim/preview (`allowSubmitOwn=unproven`).

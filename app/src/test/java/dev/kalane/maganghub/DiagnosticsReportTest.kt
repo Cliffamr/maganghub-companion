@@ -60,4 +60,14 @@ class DiagnosticsReportTest {
         assertTrue(unknown, unknown.contains("Penyebab sesi tidak tersedia: Tidak tercatat"))
         assertTrue(unknown, unknown.contains("Penyebab pembaruan token gagal: Tidak tercatat"))
     }
+
+    @Test fun uangSakuHanyaMenampilkanKodeBerbentukTetap() {
+        val text = format(mapOf("allowanceFailure" to "kode milik.period_start, 5 menit lalu"))
+        assertTrue(text, text.contains("Uang Saku, kegagalan terakhir: kode milik.period_start, 5 menit lalu"))
+        for (bad in listOf("Rp 1.000.000 rek 1234567890", "kode A B", 7)) {
+            val unknown = format(mapOf("allowanceFailure" to bad))
+            assertTrue(unknown, unknown.contains("Uang Saku, kegagalan terakhir: Tidak tercatat"))
+        }
+        assertTrue(format(emptyMap()).contains("Uang Saku, kegagalan terakhir: Tidak tercatat"))
+    }
 }

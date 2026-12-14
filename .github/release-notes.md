@@ -1,9 +1,9 @@
-Perbaikan sesi aplikasi yang tampak hilang padahal WebView masih login, dan error merah palsu di form. Biru first-party, label, ID, rute dan kebijakan kirim tidak berubah. Satu APK final.
+Perbaikan Uang Saku yang gagal dimuat: kode penyebab kini terbaca dan beberapa bentuk data resmi diterima. Biru first-party, label, ID, rute dan kebijakan kirim tidak berubah. Satu APK final.
 
 ## Perubahan
 
-- Sesi ditolak server padahal token belum kedaluwarsa: sebelumnya aplikasi hanya memperbarui token berdasarkan waktu `exp`, sehingga respons 401 tidak memicu apa pun dan layar Beranda/Riwayat gagal "belum terverifikasi". Kini 401 (atau 403 dengan penanda autentikasi) memicu pembaruan token dari WebView dan permintaan baca (GET) diulang satu kali.
-- Pengiriman presensi/laporan, survei, logout dan pengunduran diri tidak pernah diulang otomatis.
-- Bila pembaruan tetap gagal, pesan dan Diagnosis menyebut penyebab terakhir (kode saja, tanpa token/cookie/data akun).
-- Form laporan: kolom wajib yang belum disentuh tidak lagi menjadi merah hanya karena data dimuat ulang atau kolom dinonaktifkan sementara.
-- Catatan jujur: akar masalah disimpulkan dari analisis kode dan Diagnosis 0.8.1; belum terbukti di perangkat/akun nyata. Kotak melayang saat menyorot teks adalah lup bawaan Android.
+- Pesan galat Uang Saku kini menyebut kode penyebab (bentuk tetap, tanpa nilai data/nominal/rekening). Diagnosis menampilkan "Uang Saku, kegagalan terakhir".
+- Tanggal periode klaim yang ditulis sebagai timestamp pada hari yang sama diterima; angka hari berbentuk string digit diterima. Tanggal lain atau akun lain tetap ditolak.
+- Baris informasi opsional yang bentuknya tak terduga (rekening snapshot, tanggal rinci, kalender libur, jendela pengajuan) menjadi "Belum dapat dipastikan", bukan menggagalkan seluruh layar.
+- Uang Saku tetap baca-saja, tanpa nominal dan tanpa tombol kirim.
+- Catatan jujur: API resmi tidak dapat dipanggil dari lingkungan pengembangan dan tidak ada rekaman respons; perubahan ini berdasarkan analisis kode. Belum terbukti pada akun nyata. Jika masih gagal, kirim kode yang tampil di layar atau Diagnosis.
