@@ -17,7 +17,8 @@ class NativeRevisionTest(unittest.TestCase):
 
     def test_reference_palette_is_used_in_native_shell(self):
         source = (ROOT/'app/src/main/java/dev/kalane/maganghub/MainActivity.kt').read_text()
-        self.assertIn('NativeUi.PAGE', source)
+        self.assertIn('NativeUi.pageBackground()', source)
+        self.assertIn('intArrayOf(PAGE, PAGE_END)', (ROOT/'app/src/main/java/dev/kalane/maganghub/NativeUi.kt').read_text())
         self.assertIn('Beranda', source)
         self.assertIn('Riwayat', source)
         self.assertIn('Perkembangan', source)
