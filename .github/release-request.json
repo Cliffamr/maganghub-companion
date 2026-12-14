@@ -1,5 +1,5 @@
 {
-  "tag": "v0.9.0-test",
-  "summary": "tampilan kaca ringan dan navigasi kapsul melayang",
-  "built_sha": "f9aa1c40614e1a6250a6445848deab4846d4b877"
+  "tag": "v0.9.1-test",
+  "summary": "Uang Saku tidak lagi gagal karena nomor halaman, ringkasan Perkembangan lebih ringkas",
+  "built_sha": "626c3a2215f467829c761ba98c7712100ad7899f"
 }
