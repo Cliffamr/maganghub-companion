@@ -699,7 +699,11 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             val tile = NativeUi.column(this).apply { gravity = Gravity.CENTER; if (selected) background = NativeUi.background(NativeUi.BLUE_TINT, 99, this@MainActivity) }
             tile.addView(NativeUi.icon(this, glyph, if (selected) NativeUi.BLUE else NativeUi.MUTED, 23))
             item.addView(tile, LinearLayout.LayoutParams(dp(56), dp(32)))
-            item.addView(NativeUi.space(this, 3)); item.addView(NativeUi.text(this, label, 12, if (selected) NativeUi.BLUE else NativeUi.MUTED, selected).apply { gravity = Gravity.CENTER })
+            item.addView(NativeUi.space(this, 3)); item.addView(NativeUi.text(this, label, 12, if (selected) NativeUi.BLUE else NativeUi.MUTED, selected).apply {
+                gravity = Gravity.CENTER; maxLines = 1
+                // "Perkembangan" must stay one line in a narrow capsule cell; shrink instead of wrapping.
+                setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            }, LinearLayout.LayoutParams(-1, -2))
             item.setOnClickListener { if (label == "Riwayat") startActivity(Intent(this, HistoryActivity::class.java)) else select(label) }
             navigation.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
         }
@@ -746,12 +750,12 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             data != null -> {
                 card.addView(NativeUi.text(this, "${shortDate(data.start)}–${shortDate(data.end)} · dihitung dari data resmi sampai hari ini", 13, NativeUi.MUTED))
                 card.addView(NativeUi.space(this, 8))
-                listOf(
+                card.addView(NativeUi.statGrid(this, listOf(
                     Triple("Hadir disetujui", data.approved, "success"), Triple("Izin disetujui", data.approvedLeave, "success"),
                     Triple("Menunggu peninjauan", data.waiting, "info"), Triple("Perlu revisi", data.needsRevision, "warning"),
                     Triple("Ditolak", data.rejected, "danger"), Triple("Tidak hadir", data.absent, "danger"),
                     Triple("Belum diisi", data.notFilled, "neutral"), Triple("Hari libur", data.dayOff, "neutral")
-                ).forEach { (label, value, tone) -> card.addView(NativeUi.statRow(this, label, value.toString(), tone)) }
+                )))
             }
             summaryLoading -> card.addView(NativeUi.text(this, "Memuat ringkasan dari data resmi…", 14, NativeUi.MUTED))
             summaryError.isNotBlank() -> {

@@ -89,3 +89,4 @@ User-approved: "glass ringan", floating capsule bottom navigation, short motion 
 - Glass surface (`NativeUi.glass`): 90% (light) / 85% (dark) fill with a bright rim instead of a grey border; no blur, so it is identical on every Android version. Used by shared cards, the History period switcher, the attendance location notice and the bottom navigation. Inputs and the calendar grid stay solid `SURFACE`.
 - Bottom navigation: rounded 28dp glass capsule with 16dp side margins, still in the layout flow so it never covers content; targets stay >= 48dp.
 - Motion: pressed buttons scale to 97% (120 ms) and the Home tab content fades in (150 ms), both skipped when system animations are off. No other animation.
+- 0.9.1: the period summary is a two-column tile grid (big number, small label); a zero count uses the neutral tone so colour only marks real items. Bottom-navigation labels stay on one line and shrink (12→9sp) instead of wrapping.
