@@ -15,8 +15,12 @@ data class ReportTemplate(
     val lesson: String,
     val obstacles: String,
     /** ISO weekdays 1 (Monday) to 7 (Sunday). Empty means every day. A label only; never authorizes a send. */
-    val weekdays: Set<Int> = emptySet()
-)
+    val weekdays: Set<Int>
+) {
+    /** Keeps the original five-field constructor (tests and 0.7.x callers construct templates without weekdays). */
+    constructor(id: String, name: String, activity: String, lesson: String, obstacles: String) :
+        this(id, name, activity, lesson, obstacles, emptySet())
+}
 
 data class ScheduledReport(
     val id: String,
