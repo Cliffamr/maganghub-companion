@@ -86,6 +86,9 @@ class AutoSubmitActivity : ThemedActivity() {
     private lateinit var editButton: Button
     private lateinit var deleteButton: Button
     private lateinit var scheduleButton: Button
+    private lateinit var timeButton: Button
+    /** Send minute captured when scheduling starts, so review, consent text and the armed record all show the same time. */
+    private var pendingSendMinute = AutoSubmitPolicy.DEFAULT_SEND_MINUTE
     private lateinit var foregroundButton: Button
     private lateinit var backgroundButton: Button
     private lateinit var cancelButton: Button
@@ -237,10 +240,12 @@ class AutoSubmitActivity : ThemedActivity() {
 
         val scheduleCard = NativeUi.card(this)
         scheduleCard.addView(NativeUi.text(this, "Kirim terjadwal", 18, NativeUi.INK, true))
-        scheduleCard.addView(NativeUi.text(this, "Hanya laporan PRESENT baru untuk tanggal hari ini. Android dapat menunda pekerjaan latar; aplikasi tidak menjanjikan pengiriman tepat detik 23.00.", 14, NativeUi.MUTED).apply {
+        scheduleCard.addView(NativeUi.text(this, "Hanya laporan PRESENT baru untuk tanggal hari ini. Android dapat menunda pekerjaan latar; aplikasi tidak menjanjikan pengiriman tepat detik pada jam yang dipilih. Jam kirim berlaku untuk jadwal berikutnya; setiap jadwal tetap perlu persetujuan per tanggal.", 14, NativeUi.MUTED).apply {
             setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 6), 0, 0)
         })
-        scheduleButton = NativeUi.button(this, "Jadwalkan 23.00 Hari Ini", true) { beginSchedule() }
+        timeButton = NativeUi.button(this, "Jam kirim: ${AutoSubmitPolicy.timeLabel(AutoSubmitTime(this).get())}", false) { chooseSendTime() }
+        scheduleCard.addView(timeButton)
+        scheduleButton = NativeUi.button(this, scheduleLabel(), true) { beginSchedule() }
         scheduleCard.addView(scheduleButton)
         cancelButton = NativeUi.button(this, "Batalkan jadwal hari ini", false) { confirmCancelSchedule() }
         scheduleCard.addView(cancelButton)
@@ -589,7 +594,7 @@ class AutoSubmitActivity : ThemedActivity() {
         cancelButton.alpha = if (cancelButton.isEnabled) 1f else 0.52f
         if (current != null) {
             val zone = clock?.optString("timezone").orEmpty().ifBlank { "waktu server" }
-            statusView.text = "Jadwal ${current.date} · ${current.state} · 23.00 $zone\n${current.message}"
+            statusView.text = "Jadwal ${current.date} · ${current.state} · ${AutoSubmitPolicy.timeLabel(current.sendMinute)} $zone\n${current.message}"
             statusView.setTextColor(if (current.state == "SENT") NativeUi.GREEN else if (current.state == "ARMED") NativeUi.BLUE else NativeUi.MUTED)
         }
     }
@@ -709,9 +714,10 @@ class AutoSubmitActivity : ThemedActivity() {
             return
         }
         val currentClock = AppState(this).serverClock()
-        val delay = try { AutoSubmitPolicy.delay(currentClock, currentClock?.optString("today").orEmpty()) } catch (_: Exception) { null }
+        pendingSendMinute = AutoSubmitTime(this).get()
+        val delay = try { AutoSubmitPolicy.delay(currentClock, currentClock?.optString("today").orEmpty(), pendingSendMinute) } catch (_: Exception) { null }
         if (currentClock == null || delay == null) {
-            showError("Jadwal hanya dapat dibuat sebelum pukul 23.00 menurut waktu server.")
+            showError("Jadwal hanya dapat dibuat sebelum pukul ${AutoSubmitPolicy.timeLabel(pendingSendMinute)} menurut waktu server. Ubah Jam kirim bila perlu.")
             return
         }
         setScheduleLoading(true)
@@ -747,8 +753,8 @@ class AutoSubmitActivity : ThemedActivity() {
         val home = value.home ?: return "Status beranda belum lengkap; jadwal tidak dibuat."
         if (home.optString("date") != date) return "Status beranda belum cocok dengan tanggal server."
         if (home.opt("has_attendance") != false || home.opt("is_holiday") != false || home.opt("is_scheduled_off_day") != false) return "Hari ini bukan tanggal baru PRESENT yang dapat dijadwalkan."
-        val before = try { AutoSubmitPolicy.delay(server, date) } catch (_: Exception) { null }
-        if (before == null) return "Jadwal hanya dapat dibuat sebelum pukul 23.00 menurut waktu server."
+        val before = try { AutoSubmitPolicy.delay(server, date, pendingSendMinute) } catch (_: Exception) { null }
+        if (before == null) return "Jadwal hanya dapat dibuat sebelum pukul ${AutoSubmitPolicy.timeLabel(pendingSendMinute)} menurut waktu server. Ubah Jam kirim bila perlu."
         return null
     }
 
@@ -762,7 +768,7 @@ class AutoSubmitActivity : ThemedActivity() {
             setPadding(NativeUi.dp(this@AutoSubmitActivity, 4), 0, NativeUi.dp(this@AutoSubmitActivity, 4), 0)
         }
         review.addView(NativeUi.text(this, "Tanggal: $date", 15, NativeUi.INK, true))
-        review.addView(NativeUi.text(this, "Waktu lokasi magang: 23.00 · $zone", 14, NativeUi.MUTED))
+        review.addView(NativeUi.text(this, "Waktu lokasi magang: ${AutoSubmitPolicy.timeLabel(pendingSendMinute)} · $zone", 14, NativeUi.MUTED))
         review.addView(NativeUi.space(this, 12))
         review.addView(NativeUi.text(this, "Uraian aktivitas", 13, NativeUi.MUTED, true))
         review.addView(NativeUi.text(this, activityText.text.toString().trim(), 15, NativeUi.INK))
@@ -773,7 +779,7 @@ class AutoSubmitActivity : ThemedActivity() {
         review.addView(NativeUi.text(this, "Kendala yang dialami", 13, NativeUi.MUTED, true))
         review.addView(NativeUi.text(this, obstaclesText.text.toString().trim(), 15, NativeUi.INK))
         val consent = CheckBox(this).apply {
-            text = "Saya mengonfirmasi kegiatan ini benar untuk tanggal $date dan mengizinkan kirim otomatis 23.00 $zone"
+            text = "Saya mengonfirmasi kegiatan ini benar untuk tanggal $date dan mengizinkan kirim otomatis ${AutoSubmitPolicy.timeLabel(pendingSendMinute)} $zone"
             textSize = 15f
             setTextColor(NativeUi.INK)
             minHeight = NativeUi.dp(this@AutoSubmitActivity, 60)
@@ -816,7 +822,8 @@ class AutoSubmitActivity : ThemedActivity() {
             lessonText.text.toString().trim(),
             obstaclesText.text.toString().trim(),
             "ARMED",
-            ""
+            "",
+            pendingSendMinute
         )
         setScheduleLoading(true)
         executor.execute {
@@ -905,7 +912,7 @@ class AutoSubmitActivity : ThemedActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Izinkan lokasi latar?")
-            .setMessage("Untuk jadwal 23.00, pilih izin lokasi sepanjang waktu pada layar Android berikut. Tanpa izin ini, gunakan presensi manual.")
+            .setMessage("Untuk jadwal kirim otomatis, pilih izin lokasi sepanjang waktu pada layar Android berikut. Tanpa izin ini, gunakan presensi manual.")
             .setNegativeButton("Batal", null)
             .setPositiveButton("Buka izin") { _, _ ->
                 if (Build.VERSION.SDK_INT == 29) requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), REQUEST_BACKGROUND_LOCATION)
@@ -997,10 +1004,29 @@ class AutoSubmitActivity : ThemedActivity() {
         deleteButton.isEnabled = enabled && selectedTemplateId != null
     }
 
+    private fun scheduleLabel(): String = "Jadwalkan ${AutoSubmitPolicy.timeLabel(AutoSubmitTime(this).get())} Hari Ini"
+
+    /** 24-hour picker; 23.51 and later is refused because the 10 minute window must end by 23.59. */
+    private fun chooseSendTime() {
+        val current = AutoSubmitTime(this).get()
+        android.app.TimePickerDialog(this, { _, hour, minute ->
+            val chosen = hour * 60 + minute
+            when {
+                !AutoSubmitPolicy.validSendMinute(chosen) -> showError("Jam kirim paling lambat 23.50 agar jendela 10 menit selesai sebelum 23.59.")
+                !AutoSubmitTime(this).set(chosen) -> showError("Jam kirim belum tersimpan. Coba lagi.")
+                else -> {
+                    timeButton.text = "Jam kirim: ${AutoSubmitPolicy.timeLabel(chosen)}"
+                    scheduleButton.text = scheduleLabel()
+                    showStatus("Jam kirim ${AutoSubmitPolicy.timeLabel(chosen)} dipakai untuk jadwal berikutnya. Jadwal yang sudah aktif tidak berubah.", NativeUi.MUTED)
+                }
+            }
+        }, current / 60, current % 60, true).show()
+    }
+
     private fun setScheduleLoading(value: Boolean) {
         if (!::scheduleButton.isInitialized) return
         scheduleButton.isEnabled = !value
-        scheduleButton.text = if (value) "Memeriksa akun…" else "Jadwalkan 23.00 Hari Ini"
+        scheduleButton.text = if (value) "Memeriksa akun…" else scheduleLabel()
         scheduleButton.alpha = if (value) 0.52f else 1f
         cancelButton.isEnabled = !value && scheduled?.state in setOf("ARMED", "CLAIMED")
     }

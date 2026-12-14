@@ -69,4 +69,5 @@ User-approved: stop losing the local session and make recovery one visit to the 
 
 - Akun "Koneksi akun" shows the last recorded cause when the session is unavailable and when a token renewal failed (plain sentence, no codes). Diagnosis gets two matching lines. Unknown causes print "Tidak tercatat", never a guess.
 - When consent exists and the session is gone, the Akun text says to open "Masuk ke SIAPKerja"; the session is saved automatically for the same account once the dashboard loads, with a short toast. A different account still gets the explicit dialog.
+- Kirim Otomatis gets a secondary "Jam kirim: HH.mm" button (24-hour picker, 00.00-23.50, default 23.00). The primary button, review text and consent sentence use the chosen time; an armed schedule keeps the time it was approved with.
 - The 0.8.0 session-warning notification opens the official page directly when that consent exists.

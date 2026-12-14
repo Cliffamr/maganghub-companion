@@ -36,8 +36,8 @@ class AutoSubmitScheduler(context: Context) {
                 AutoSubmitStore(app).scheduled()?.let { it.id == report.id && it.state == "ARMED" } == true) { "Sesi atau jadwal sudah berubah." }
         }
         require(backgroundLocationAllowed(app)) { "Izin lokasi presisi sepanjang waktu diperlukan untuk kirim otomatis." }
-        val delay = AutoSubmitPolicy.delay(AppState(app).serverClock(), report.date)
-            ?: throw IllegalStateException("Jadwal harus dibuat sebelum 23.00 menurut waktu server hari ini.")
+        val delay = AutoSubmitPolicy.delay(AppState(app).serverClock(), report.date, report.sendMinute)
+            ?: throw IllegalStateException("Jadwal harus dibuat sebelum ${AutoSubmitPolicy.timeLabel(report.sendMinute)} menurut waktu server hari ini.")
         val request = OneTimeWorkRequestBuilder<AutoSubmitWorker>()
             .setInputData(workDataOf("report_id" to report.id)).setInitialDelay(delay, TimeUnit.MILLISECONDS).build()
         WorkManager.getInstance(app).enqueueUniqueWork(FALLBACK_WORK, ExistingWorkPolicy.REPLACE, request)
@@ -96,8 +96,9 @@ class AutoSubmitWorker(context: Context, params: WorkerParameters) : Worker(cont
             }
             val clock = state.serverClock() ?: return Result.success()
             val local = java.time.Instant.ofEpochMilli(clock.getLong("epoch_ms")).atZone(java.time.ZoneId.of(clock.getString("timezone")))
-            if (report.date != clock.getString("today") || local.hour != 23 || local.minute >= 10) {
-                finish(store, report, "FAILED", "Jadwal sudah di luar tanggal atau jendela 23.00–23.09 waktu server; kirim manual.")
+            val localMinute = local.hour * 60 + local.minute
+            if (report.date != clock.getString("today") || localMinute !in report.sendMinute..(report.sendMinute + 9)) {
+                finish(store, report, "FAILED", "Jadwal sudah di luar tanggal atau jendela ${AutoSubmitPolicy.timeLabel(report.sendMinute)}–${AutoSubmitPolicy.timeLabel(report.sendMinute + 9)} waktu server; kirim manual.")
                 return Result.success()
             }
             val repository = AttendanceRepository(app)

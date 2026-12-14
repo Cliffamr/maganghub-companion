@@ -1,5 +1,6 @@
 package dev.kalane.maganghub
 
+import android.content.Context
 import org.json.JSONObject
 import java.time.DateTimeException
 import java.time.Instant
@@ -32,16 +33,32 @@ data class ScheduledReport(
     val lesson: String,
     val obstacles: String,
     val state: String,
-    val message: String
-)
+    val message: String,
+    /** Minute of the day (placement zone) the user chose for this one dated report; 0..1430. Default 23.00. */
+    val sendMinute: Int
+) {
+    /** Reports created before the send time became selectable are 23.00 reports. */
+    constructor(
+        id: String, date: String, ownerId: String, sessionVersion: Long, templateId: String,
+        activity: String, lesson: String, obstacles: String, state: String, message: String
+    ) : this(id, date, ownerId, sessionVersion, templateId, activity, lesson, obstacles, state, message,
+        AutoSubmitPolicy.DEFAULT_SEND_MINUTE)
+}
 
 /** Server-clock-only rules for the one explicitly authorized dated report. */
 object AutoSubmitPolicy {
     private const val MIN_TEXT = 100
     private const val MAX_TEXT = 5_000
     private const val MAX_NAME = 80
-    private const val OPEN_MINUTE = 23 * 60
-    private const val CLOSE_MINUTE = OPEN_MINUTE + 9
+    /** Selectable send time: 00.00 to 23.50, so the 10 minute window always ends by 23.59. */
+    const val DEFAULT_SEND_MINUTE = 23 * 60
+    const val MAX_SEND_MINUTE = 23 * 60 + 50
+    private const val WINDOW_MINUTES = 9
+
+    fun validSendMinute(minute: Int): Boolean = minute in 0..MAX_SEND_MINUTE
+
+    /** "23.00" style label shared by every screen and notification. */
+    fun timeLabel(minute: Int): String = String.format(java.util.Locale.ROOT, "%02d.%02d", minute / 60, minute % 60)
     private val uuid = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89a-bA-B][0-9a-fA-F]{3}-[0-9a-fA-F]{12}")
     private val datePattern = Regex("\\d{4}-\\d{2}-\\d{2}")
 
@@ -73,10 +90,14 @@ object AutoSubmitPolicy {
         return errors
     }
 
-    fun delay(clock: JSONObject?, date: String): Long? {
+    fun delay(clock: JSONObject?, date: String): Long? = delay(clock, date, DEFAULT_SEND_MINUTE)
+
+    fun delay(clock: JSONObject?, date: String, sendMinute: Int): Long? {
+        if (!validSendMinute(sendMinute)) return null
         val trusted = trustedClock(clock) ?: return null
-        if (trusted.date.toString() != date || trusted.time >= LocalTime.of(23, 0)) return null
-        val target = trusted.date.atTime(23, 0).atZone(trusted.zone).toInstant().toEpochMilli()
+        val at = LocalTime.of(sendMinute / 60, sendMinute % 60)
+        if (trusted.date.toString() != date || trusted.time >= at) return null
+        val target = trusted.date.atTime(at).atZone(trusted.zone).toInstant().toEpochMilli()
         return (target - trusted.epoch).takeIf { it >= 0L }
     }
 
@@ -87,6 +108,7 @@ object AutoSubmitPolicy {
         currentVersion: Long
     ): Boolean {
         if (report.state != "ARMED" && report.state != "CLAIMED") return false
+        if (!validSendMinute(report.sendMinute)) return false
         if (!validUuid(report.id) || !validUuid(report.ownerId) || !validUuid(report.templateId)) return false
         if (parseDate(report.date) == null ||
             !validText(report.activity) || !validText(report.lesson) || !validText(report.obstacles)
@@ -108,7 +130,7 @@ object AutoSubmitPolicy {
         val trusted = trustedClock(clock) ?: return false
         if (trusted.date.toString() != report.date) return false
         val minute = trusted.time.hour * 60 + trusted.time.minute
-        return minute in OPEN_MINUTE..CLOSE_MINUTE
+        return minute in report.sendMinute..(report.sendMinute + WINDOW_MINUTES)
     }
 
     internal fun validUuid(value: String): Boolean = uuid.matches(value)
@@ -158,4 +180,15 @@ object AutoSubmitPolicy {
             null
         }
     }
+}
+/** The user's default send time. Not sensitive, so plain preferences; each armed report snapshots the value it was approved with. */
+class AutoSubmitTime(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("maganghub_auto_submit_time", Context.MODE_PRIVATE)
+
+    fun get(): Int = try {
+        prefs.getInt("send_minute", AutoSubmitPolicy.DEFAULT_SEND_MINUTE).takeIf { AutoSubmitPolicy.validSendMinute(it) }
+            ?: AutoSubmitPolicy.DEFAULT_SEND_MINUTE
+    } catch (_: Exception) { AutoSubmitPolicy.DEFAULT_SEND_MINUTE }
+
+    fun set(minute: Int): Boolean = AutoSubmitPolicy.validSendMinute(minute) && prefs.edit().putInt("send_minute", minute).commit()
 }

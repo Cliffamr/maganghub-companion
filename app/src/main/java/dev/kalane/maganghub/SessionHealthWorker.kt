@@ -92,7 +92,7 @@ class SessionHealthNotifier(context: Context) {
         if (channel.importance == NotificationManager.IMPORTANCE_NONE) return false
         val now = System.currentTimeMillis()
         if (!SessionHealthPolicy.shouldPost(prefs.getLong(KEY_LAST, 0L), now)) return false
-        val body = if (armed) "Kirim otomatis 23.00 tidak dapat berjalan tanpa sesi yang valid. Buka aplikasi, masuk ke SIAPKerja, lalu pilih Simpan sesi."
+        val body = if (armed) "Kirim otomatis terjadwal tidak dapat berjalan tanpa sesi yang valid. Buka aplikasi, masuk ke SIAPKerja, lalu pilih Simpan sesi."
         else "Pengingat dan pemeriksaan status tidak dapat berjalan sampai Anda masuk lagi. Ini bukan tanda bahwa Anda belum presensi."
         // With one-time consent the official page restores the session, so the notification opens it directly.
         val target = if (SessionRestoreConsent(app).granted()) LoginActivity::class.java else MainActivity::class.java
