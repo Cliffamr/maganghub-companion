@@ -99,7 +99,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         }
         clockContainer.addView(serverPill)
         root.addView(clockContainer)
-        navigation = LinearLayout(this).apply { setBackgroundColor(NativeUi.SURFACE); minimumHeight = dp(64) }
+        navigation = LinearLayout(this).apply { setBackgroundColor(NativeUi.SURFACE); minimumHeight = dp(68); elevation = dp(6).toFloat() }
         root.addView(navigation, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
         render()
@@ -251,49 +251,52 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             })
             content.addView(policy); content.addView(NativeUi.space(this, 16))
         }
+        // Hero: brand header (date/period) over a calm body (status, support, action, deadline).
         val card = NativeUi.card(this).apply {
-            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setPadding(0, 0, 0, 0)
+            clipToOutline = true
             (layoutParams as LinearLayout.LayoutParams).topMargin = dp(16)
         }
-        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val dates = NativeUi.column(this)
-        dates.addView(NativeUi.text(this, "Hari Ini", 20, NativeUi.INK, true))
-        dayView = NativeUi.text(this, "Tanggal server belum tersedia", 14, NativeUi.MUTED, true)
-        dates.addView(NativeUi.space(this, 4)); dates.addView(dayView)
+        val header = NativeUi.column(this).apply {
+            background = NativeUi.primaryBackground(this@MainActivity, 0)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+        header.addView(NativeUi.text(this, "Hari Ini", 20, NativeUi.ON_BLUE, true))
+        dayView = NativeUi.text(this, "Tanggal server belum tersedia", 14, NativeUi.ON_BLUE, true)
+        header.addView(NativeUi.space(this, 4)); header.addView(dayView)
         profile?.let {
             val start = it.optString("internship_start_date").take(10)
             val end = it.optString("internship_end_date").take(10)
-            if (start.isNotBlank() && end.isNotBlank()) { dates.addView(NativeUi.space(this, 3)); dates.addView(NativeUi.text(this, "Periode magang ${shortDate(start)}–${shortDate(end)}", 12, NativeUi.MUTED)) }
+            if (start.isNotBlank() && end.isNotBlank()) { header.addView(NativeUi.space(this, 3)); header.addView(NativeUi.text(this, "Periode magang ${shortDate(start)}–${shortDate(end)}", 12, NativeUi.ON_BLUE)) }
         }
-        header.addView(dates, LinearLayout.LayoutParams(0, -2, 1f))
-        dates.addView(NativeUi.text(this, ParticipantHomePresentation.label(profile, homeDate()), 12, NativeUi.BLUE, true))
+        header.addView(NativeUi.text(this, ParticipantHomePresentation.label(profile, homeDate()), 12, NativeUi.ON_BLUE, true))
         card.addView(header)
-        val center = NativeUi.column(this).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dp(12), 0, dp(12)) }
+        val center = NativeUi.column(this).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(16), dp(20), dp(16), dp(16)) }
         illustration = NativeUi.column(this).apply { gravity = Gravity.CENTER; background = NativeUi.background(NativeUi.BLUE_TINT, 99, this@MainActivity) }
-        center.addView(illustration, LinearLayout.LayoutParams(dp(44), dp(44)))
-        center.addView(NativeUi.space(this, 8))
-        statusView = NativeUi.text(this, "Status laporan belum dapat dimuat", 18, NativeUi.INK, true).apply { id = STATUS_ID; gravity = Gravity.CENTER; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        center.addView(illustration, LinearLayout.LayoutParams(dp(72), dp(72)))
+        center.addView(NativeUi.space(this, 12))
+        statusView = NativeUi.text(this, "Status laporan belum dapat dimuat", 20, NativeUi.INK, true).apply { id = STATUS_ID; gravity = Gravity.CENTER; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         center.addView(statusView)
-        center.addView(NativeUi.space(this, 7))
+        center.addView(NativeUi.space(this, 8))
         supportView = NativeUi.text(this, "Masuk ke akun resmi, lalu periksa status laporan hari ini.", 16, NativeUi.MUTED).apply { gravity = Gravity.CENTER }
         center.addView(supportView)
         primaryButton = NativeUi.button(this, "Isi Laporan Hari Ini", true) { startActivity(Intent(this, AttendanceActivity::class.java)) }.apply {
-            id = PRESENCE_ID; minHeight = dp(48); minimumHeight = dp(48); gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
+            id = PRESENCE_ID; minHeight = dp(56); minimumHeight = dp(56); gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) }
         }
         center.addView(primaryButton)
         card.addView(center)
         val deadline = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(11), dp(12), dp(11))
-            background = NativeUi.background(NativeUi.BLUE_TINT, 12, this@MainActivity, NativeUi.BORDER)
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = NativeUi.background(NativeUi.BLUE_TINT, 0, this@MainActivity)
         }
-        deadline.addView(NativeUi.icon(this, "warning", NativeUi.BLUE, 19))
+        deadline.addView(NativeUi.icon(this, "clock", NativeUi.BLUE, 20))
         deadlineView = NativeUi.text(this, "Batas pengisian mengikuti waktu server, zona lokasi magang", 14, NativeUi.BLUE).apply { setPadding(dp(10), 0, 0, 0) }
         deadline.addView(deadlineView, LinearLayout.LayoutParams(0, -2, 1f)); card.addView(deadline)
         content.addView(card, todayIndex)
         content.addView(NativeUi.button(this, "Kegiatan & Kirim Otomatis", false) { startActivity(Intent(this, AutoSubmitActivity::class.java)) })
         content.addView(NativeUi.space(this, 20))
-        content.addView(NativeUi.text(this, "Informasi Aktivitas", 20, NativeUi.INK, true))
+        content.addView(NativeUi.sectionTitle(this, "Informasi Aktivitas"))
         content.addView(NativeUi.space(this, 12))
         participantHome?.takeIf { it.sessionVersion == state.sessionVersion }?.let { home ->
             if (home.revisionCount == null || home.pendingCount == null) {
@@ -641,12 +644,16 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
                 else -> loadAccount()
             }
         }
-        primaryButton?.background = NativeUi.background(if (status == "complete") NativeUi.GREEN_TINT else NativeUi.BRAND, 12, this)
+        primaryButton?.background = if (status == "complete") NativeUi.background(NativeUi.GREEN_TINT, 14, this) else NativeUi.primaryBackground(this)
         primaryButton?.setTextColor(if (status == "complete") NativeUi.GREEN else NativeUi.ON_BLUE)
         illustration?.let {
-            val tone = if (status == "complete") NativeUi.GREEN else if (status == "off_day") NativeUi.MUTED else NativeUi.BLUE
-            val bg = if (status == "complete") NativeUi.GREEN_TINT else if (status == "off_day") NativeUi.SURFACE else NativeUi.BLUE_TINT
-            if (it.tag != status) { it.tag = status; it.background = NativeUi.background(bg, 99, this); it.removeAllViews(); it.addView(NativeUi.icon(this, if (status == "unknown") "refresh" else "document", tone, 24)) }
+            val tone = if (status == "complete") NativeUi.GREEN else if (status == "off_day") NativeUi.MUTED else if (status == "unknown") NativeUi.WARNING else NativeUi.BLUE
+            val bg = if (status == "complete") NativeUi.GREEN_TINT else if (status == "off_day") NativeUi.BORDER else if (status == "unknown") NativeUi.WARNING_TINT else NativeUi.BLUE_TINT
+            val glyph = when (status) {
+                "complete" -> "check-circle"; "off_day", "upcoming" -> "calendar-check"; "pending" -> "edit"
+                "loading" -> "clock"; "inactive" -> "alert"; "survey" -> "document"; else -> "refresh"
+            }
+            if (it.tag != status) { it.tag = status; it.background = NativeUi.background(bg, 99, this); it.removeAllViews(); it.addView(NativeUi.icon(this, glyph, tone, 36)) }
         }
     }
 
@@ -660,11 +667,11 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             val selected = page == label
             val item = NativeUi.column(this).apply { gravity = Gravity.CENTER; isClickable = true; isFocusable = true; contentDescription = label; setPadding(dp(3), dp(5), dp(3), dp(5)) }
             item.isSelected = selected
-            item.minimumHeight = dp(64)
+            item.minimumHeight = dp(68)
             NativeUi.interactive(item)
-            val tile = NativeUi.column(this).apply { gravity = Gravity.CENTER; if (selected) background = NativeUi.background(NativeUi.BLUE_TINT, 12, this@MainActivity) }
+            val tile = NativeUi.column(this).apply { gravity = Gravity.CENTER; if (selected) background = NativeUi.background(NativeUi.BLUE_TINT, 99, this@MainActivity) }
             tile.addView(NativeUi.icon(this, glyph, if (selected) NativeUi.BLUE else NativeUi.MUTED, 23))
-            item.addView(tile, LinearLayout.LayoutParams(dp(36), dp(32)))
+            item.addView(tile, LinearLayout.LayoutParams(dp(56), dp(32)))
             item.addView(NativeUi.space(this, 3)); item.addView(NativeUi.text(this, label, 12, if (selected) NativeUi.BLUE else NativeUi.MUTED, selected).apply { gravity = Gravity.CENTER })
             item.setOnClickListener { if (label == "Riwayat") startActivity(Intent(this, HistoryActivity::class.java)) else select(label) }
             navigation.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
@@ -682,10 +689,10 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         copy.addView(NativeUi.text(this, title, 16, NativeUi.INK, true)); copy.addView(NativeUi.space(this, 4)); copy.addView(NativeUi.text(this, subtitle, 13, NativeUi.MUTED))
         row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(NativeUi.icon(this, "chevron", NativeUi.MUTED, 18)); card.addView(row)
         card.isClickable = true; card.isFocusable = true; card.contentDescription = "$title. $subtitle"; card.setOnClickListener { action() }; parent.addView(card)
-        NativeUi.interactive(card, 16)
+        NativeUi.interactive(card, 20)
     }
     private fun iconTile(kind: String, color: Int, bg: Int, size: Int): LinearLayout = NativeUi.column(this).apply {
-        gravity = Gravity.CENTER; background = NativeUi.background(bg, 12, this@MainActivity); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)); addView(NativeUi.icon(this@MainActivity, kind, color, 24))
+        gravity = Gravity.CENTER; background = NativeUi.background(bg, 14, this@MainActivity); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)); addView(NativeUi.icon(this@MainActivity, kind, color, 24))
     }
     private fun setReminders(value: Boolean) { state.enabled = value; if (value) { notificationPermission(false); ReminderScheduler(this).reschedule(); ReminderScheduler(this).checkNow() } else ReminderScheduler(this).cancel() }
     private fun chooseTime(start: Boolean) {

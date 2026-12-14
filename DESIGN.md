@@ -41,3 +41,14 @@ No change to API payload/status enums, credentials, authenticated time/placement
 Observe focused RED before production UI correction; verify source-specific GREEN, screenshot ordinary/narrow320dp/font2.0 states, native keyboard focus and input/IME reachability. Existing full JVM/native/release/upgrade gates remain required. Reuse stable signing; version0.6.1/code10 intended. Upgrade data retention must not require uninstall from0.6.0. Device/provider/OEM acceptance remains separate.
 
 Delivery includes before/after native screenshots, an element-action evidence list, correction mapping for findings1-9, and all four anti-slop Delivery Gate blocks. Mark any scope not run honestly; no claim of pixel identity or full real-account acceptance from fixtures.
+
+## Approved follow-up: UI polish (visual hierarchy, same identity)
+
+User request: make the UI/UX more attractive. Scope chosen: large polish with identity kept. Palette, labels, IDs, routes, payloads and policies are unchanged; no new asset, font, dependency or animation (MOTION1).
+
+- Shared tokens in `NativeUi`: `BRAND_DEEP #0546B0` (gradient end, white text 8.4:1), `WARNING_TINT`, `DANGER_TINT`. Cards radius 20 with a 2dp soft lift in light mode (no shadow in dark). Primary buttons use a vertical brand gradient, 52dp; secondary buttons are tonal (tint fill, hairline border) instead of heavy outlines. Control radius 14.
+- New shared pieces: `chip` (status pill), `sectionTitle` (accent bar + heading), `infoRow` (label/value that wraps), plus line icons `check-circle`, `alert`, `edit`, `send`, `calendar-check`.
+- Home: "Hari Ini" is one hero card. Brand header carries date/period/status label; body shows a 72dp status icon that follows the verified status, status text, support text, the primary action and the 23.59 server-zone strip. `STATUS_ID`, `PRESENCE_ID` and `ENABLED_ID` stay. Bottom navigation uses a pill for the selected tab and a subtle top lift; the container still wraps content.
+- History: the selected date is the filled focal circle; today is a ring; the day card shows a tinted status pill. Status symbols and legend remain the official data identity.
+- Attendance form: grouped under "Kehadiran dan lokasi" and "Laporan harian" headings; field radius 14. Validation, gating, GPS and send flow are untouched.
+- New token contrast checked offline (all >= 4.5:1, light and dark). Layout/instrumentation evidence must still come from CI at 320dp, font 2.0, light and dark; nothing here claims it ran.

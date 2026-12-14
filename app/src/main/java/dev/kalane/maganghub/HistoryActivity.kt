@@ -3,6 +3,7 @@ package dev.kalane.maganghub
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.os.Bundle
@@ -214,7 +215,8 @@ class HistoryActivity : ThemedActivity() {
             return AttendancePresentation.status(day?.status.orEmpty(), day?.approvalStatus.orEmpty(), day?.logState.orEmpty())
         }
         val grid = NativeUi.column(this).apply {
-            background = NativeUi.background(NativeUi.SURFACE, 10, this@HistoryActivity, NativeUi.BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, 14, this@HistoryActivity, NativeUi.BORDER)
+            clipToOutline = true
             setPadding(dp(1), dp(1), dp(1), dp(1))
         }
         panel.addView(grid)
@@ -260,7 +262,8 @@ class HistoryActivity : ThemedActivity() {
     private fun periodSwitcher(snapshot: AttendanceHistorySnapshot, start: LocalDate, end: LocalDate): View {
         val switcher = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = NativeUi.background(NativeUi.SURFACE, 12, this@HistoryActivity, NativeUi.BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, 16, this@HistoryActivity, NativeUi.BORDER)
+            elevation = if (AppTheme.dark) 0f else dp(2).toFloat()
             setPadding(dp(8), dp(4), dp(8), dp(4))
         }
         fun arrow(previous: Boolean): View {
@@ -317,11 +320,13 @@ class HistoryActivity : ThemedActivity() {
             val label = date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale))
             contentDescription = "${date}, $label, ${status.label}${if (chosen) ", dipilih" else ""}${if (isToday) ", hari ini" else ""}. ${if (holiday) "Lihat keterangan hari libur." else "Buka detail laporan."}"
             addView(NativeUi.text(this@HistoryActivity, date.dayOfMonth.toString(), 14,
-                if (isToday) NativeUi.ON_BLUE else if (date > today && !holiday) NativeUi.MUTED else NativeUi.INK, true).apply {
+                if (chosen) NativeUi.ON_BLUE else if (date > today && !holiday) NativeUi.MUTED else NativeUi.INK, true).apply {
                 gravity = Gravity.CENTER
-                minimumHeight = dp(26)
-                minimumWidth = dp(26)
-                if (isToday) background = NativeUi.background(NativeUi.BRAND, 24, this@HistoryActivity)
+                minimumHeight = dp(28)
+                minimumWidth = dp(28)
+                // Selected date is the focal point (filled circle); today is a ring so both stay distinguishable.
+                if (chosen) background = NativeUi.background(NativeUi.BRAND, 24, this@HistoryActivity)
+                else if (isToday) background = NativeUi.background(Color.TRANSPARENT, 24, this@HistoryActivity, NativeUi.BRAND)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(-2, -2))
             addView(StatusMark(this@HistoryActivity, status), LinearLayout.LayoutParams(dp(14), dp(14)).apply { topMargin = dp(3) })
@@ -368,8 +373,9 @@ class HistoryActivity : ThemedActivity() {
         val pattern = if (holiday == null) "EEEE, d MMMM yyyy" else "d MMMM yyyy"
         addView(NativeUi.text(this@HistoryActivity, date.format(DateTimeFormatter.ofPattern(pattern, locale)), 18, NativeUi.INK, true))
         addView(NativeUi.text(this@HistoryActivity, status.label, 13, NativeUi.statusColor(status), true).apply {
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = NativeUi.background(NativeUi.SURFACE, 8, this@HistoryActivity, NativeUi.statusColor(status))
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            // Light tint of the status color keeps the label readable while reading as a status pill.
+            background = NativeUi.background((NativeUi.statusColor(status) and 0x00FFFFFF) or 0x1A000000, 99, this@HistoryActivity, NativeUi.statusColor(status))
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
         if (holiday == null) {
             addView(NativeUi.text(this@HistoryActivity, "Buka detail", 14, NativeUi.BLUE, true).apply { setPadding(0, dp(12), 0, 0) })
