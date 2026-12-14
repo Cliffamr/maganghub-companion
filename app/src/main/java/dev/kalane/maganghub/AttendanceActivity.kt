@@ -262,7 +262,7 @@ class AttendanceActivity : ThemedActivity() {
 
     private fun buildUi() {
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(NativeUi.PAGE)
+            background = NativeUi.pageBackground()
             isFillViewport = true
         }
         val body = NativeUi.column(this).apply {
@@ -381,7 +381,7 @@ class AttendanceActivity : ThemedActivity() {
     private fun locationNotice(): View {
         val notice = NativeUi.column(this).apply {
             setPadding(NativeUi.dp(this@AttendanceActivity, 14), NativeUi.dp(this@AttendanceActivity, 12), NativeUi.dp(this@AttendanceActivity, 14), NativeUi.dp(this@AttendanceActivity, 10))
-            background = NativeUi.background(NativeUi.SURFACE, 16, this@AttendanceActivity, NativeUi.BORDER)
+            background = NativeUi.glass(this@AttendanceActivity, 16)
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 16); bottomMargin = NativeUi.dp(this@AttendanceActivity, 14) }
         }
         gatedViews += notice

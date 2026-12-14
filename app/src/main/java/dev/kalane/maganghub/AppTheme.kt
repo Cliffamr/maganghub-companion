@@ -63,7 +63,7 @@ open class ThemedActivity : Activity() {
         @Suppress("DEPRECATION")
         window.statusBarColor = NativeUi.PAGE
         @Suppress("DEPRECATION")
-        window.navigationBarColor = NativeUi.PAGE
+        window.navigationBarColor = NativeUi.PAGE_END
     }
 
     override fun onResume() { super.onResume(); refreshTheme() }

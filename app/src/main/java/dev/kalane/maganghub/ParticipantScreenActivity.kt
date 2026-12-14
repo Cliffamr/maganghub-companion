@@ -18,7 +18,7 @@ abstract class ParticipantScreenActivity : ThemedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val scroll = ScrollView(this).apply { setBackgroundColor(NativeUi.PAGE); fitsSystemWindows = true; isFillViewport = true }
+        val scroll = ScrollView(this).apply { background = NativeUi.pageBackground(); fitsSystemWindows = true; isFillViewport = true }
         body = NativeUi.column(this).apply { setPadding(dp(16), dp(20), dp(16), dp(24)) }
         scroll.addView(body)
         setContentView(scroll)

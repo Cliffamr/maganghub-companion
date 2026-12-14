@@ -48,7 +48,7 @@ class DiagnosticsActivity : ThemedActivity() {
         content.addView(refreshButton)
         content.addView(checkButton)
         content.addView(NativeUi.button(this, "Salin diagnostik", false) { copyReport() }.apply { tag = "diagnostics-copy" })
-        setContentView(ScrollView(this).apply { setBackgroundColor(NativeUi.PAGE); addView(content) })
+        setContentView(ScrollView(this).apply { background = NativeUi.pageBackground(); addView(content) })
     }
 
     override fun onResume() {

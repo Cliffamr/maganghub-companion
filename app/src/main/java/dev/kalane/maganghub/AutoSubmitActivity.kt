@@ -130,7 +130,7 @@ class AutoSubmitActivity : ThemedActivity() {
 
     private fun buildUi() {
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(NativeUi.PAGE)
+            background = NativeUi.pageBackground()
             isFillViewport = true
         }
         val body = NativeUi.column(this).apply {
