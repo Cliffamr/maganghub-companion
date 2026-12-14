@@ -10,10 +10,16 @@ internal object SessionTokenPolicy {
             ?.get(1)?.let { JSONObject(String(Base64.getUrlDecoder().decode(it), Charsets.UTF_8)) }
     } catch (_: Exception) { null }
 
-    @JvmStatic fun needsRefresh(token: String, now: Long): Boolean {
+    /** Official client preflight: refresh when the token expires within a minute. */
+    const val DEFAULT_MARGIN = 60L
+
+    @JvmStatic fun needsRefresh(token: String, now: Long): Boolean = needsRefresh(token, now, DEFAULT_MARGIN)
+
+    /** A wider [margin] only makes background renewal earlier; opaque tokens without exp are never guessed. */
+    @JvmStatic fun needsRefresh(token: String, now: Long, margin: Long): Boolean {
         val value = claims(token)?.opt("exp")
         val expiry = when (value) { is Long -> value; is Int -> value.toLong(); else -> return false }
-        return expiry >= 0 && now >= 0 && expiry <= if (now > Long.MAX_VALUE - 60) Long.MAX_VALUE else now + 60
+        return expiry >= 0 && now >= 0 && margin >= 0 && expiry <= if (now > Long.MAX_VALUE - margin) Long.MAX_VALUE else now + margin
     }
 
     fun subject(token: String): String? = identityClaim(claims(token), "sub")

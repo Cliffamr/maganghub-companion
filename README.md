@@ -15,6 +15,16 @@ Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak ber
 - Jaringan/error/sesi berakhir/data lama adalah **status tidak diketahui**, bukan belum presensi.
 - Alarm kritis dapat memberi peringatan aman saat status belum dapat diperiksa; bunyi maksimal 60 detik. Ini bukan klaim peserta belum hadir.
 
+## Rilis 0.8.0 — sesi lebih tahan, ringkasan periode, template per hari
+
+Status: source di branch `claude/awesome-keller-g92w4g`; angka tes dan tautan unduhan diisi setelah gate CI lulus (lihat catatan rilis).
+
+- **Pembaruan sesi proaktif + peringatan.** Selama pengingat, pemantauan review, atau kirim otomatis aktif, pekerja latar tiap 30 menit memperbarui token resmi lebih awal (30 menit sebelum habis) lewat jalur renewal yang sama dan dengan persetujuan yang sama. Bila token sudah habis dan tidak dapat diperbarui, satu notifikasi (maksimal tiap 6 jam) meminta Anda masuk lagi; notifikasi itu **bukan** tanda belum presensi. Tidak ada login tersembunyi dan tidak ada pengulangan permintaan bisnis.
+- **Ringkasan periode ini** di Akun dan Perkembangan: hadir/izin disetujui, menunggu, perlu revisi, ditolak, tidak hadir, belum diisi, hari libur. Dihitung hanya dari riwayat resmi sampai hari ini; gagal dimuat berarti tidak ada angka.
+- **Foto profil** hanya bila profil resmi membawa URL HTTPS pada host kemnaker.go.id; diambil anonim, tanpa token, disimpan di memori saja. Nama field foto belum terverifikasi dengan akun nyata, jadi avatar inisial tetap dipakai bila tidak ada.
+- **Template per hari kerja**: tiap template boleh diberi hari (Sen–Min); hanya penanda, tidak mengaktifkan kirim otomatis. Backup tetap kompatibel dengan 0.7.x bila hari tidak dipakai.
+- **Salin dari laporan sebelumnya** di form presensi: mengisi draf dari laporan resmi terakhir yang sudah dikirim. Pernyataan tetap harus dicentang ulang dan pengiriman tetap manual.
+
 ## Rilis 0.7.2 — poles tampilan native
 
 [Unduh 0.7.2 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.7.2-test). Biru, label, ID, rute, kebijakan kirim dan data tidak berubah. Kartu dan tombol lebih halus, Beranda memakai kartu hero "Hari Ini" dengan ikon status, navigasi bawah berpil, tanggal terpilih di Riwayat menjadi lingkaran fokus, form presensi dikelompokkan. Source `40a768f`, versi 0.7.2/code14: 196 JVM + 225 native, 57 tes APK release, upgrade 0.7.1 ke 0.7.2 tanpa uninstall dan matriks layout terang/gelap lulus di CI. Tampilan baru hanya diuji pada fixture, belum di HP nyata. Pasang menimpa 0.7.1; signer sama.

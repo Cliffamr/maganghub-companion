@@ -53,6 +53,7 @@ class AutoSubmitActivity : ThemedActivity() {
         private const val KEY_LESSON = "auto_submit.lesson"
         private const val KEY_OBSTACLES = "auto_submit.obstacles"
         private const val KEY_TEMPLATE = "auto_submit.template"
+        private const val KEY_WEEKDAYS = "auto_submit.weekdays"
     }
 
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -66,6 +67,7 @@ class AutoSubmitActivity : ThemedActivity() {
     private var restoredTemplateId: String? = null
     private var selectedTemplateId: String? = null
     private var templateList: List<ReportTemplate> = emptyList()
+    private lateinit var weekdayBoxes: List<CheckBox>
     private var scheduled: ScheduledReport? = null
     private var snapshot: AttendanceSnapshot? = null
     private var clock: JSONObject? = null
@@ -112,6 +114,7 @@ class AutoSubmitActivity : ThemedActivity() {
         outState.putString(KEY_LESSON, lessonText.text.toString())
         outState.putString(KEY_OBSTACLES, obstaclesText.text.toString())
         outState.putString(KEY_TEMPLATE, selectedTemplateId)
+        outState.putString(KEY_WEEKDAYS, AutoSubmitPolicy.weekdayCodes(selectedWeekdays()))
         super.onSaveInstanceState(outState)
     }
 
@@ -189,6 +192,7 @@ class AutoSubmitActivity : ThemedActivity() {
         val form = NativeUi.card(this)
         form.addView(NativeUi.text(this, "Isi template", 18, NativeUi.INK, true))
         nameText = singleLineField(form, "Nama template", MAX_NAME, "Nama template")
+        form.addView(weekdayPicker())
         activityText = multilineField(form, "Uraian aktivitas", "Jelaskan kegiatan nyata yang dilakukan")
         lessonText = multilineField(form, "Pembelajaran yang diperoleh", "Jelaskan pembelajaran nyata yang diperoleh")
         obstaclesText = multilineField(form, "Kendala yang dialami", "Jelaskan kendala nyata yang dialami")
@@ -397,6 +401,37 @@ class AutoSubmitActivity : ThemedActivity() {
         refresh()
     }
 
+    /** Seven day toggles; two rows keep every target 48dp tall and readable at 320dp. */
+    private fun weekdayPicker(): LinearLayout {
+        val group = NativeUi.column(this)
+        group.addView(label("Berlaku pada hari"))
+        group.addView(NativeUi.text(this, "Kosongkan untuk setiap hari. Hanya penanda template; tidak mengaktifkan kirim otomatis.", 13, NativeUi.MUTED))
+        val short = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
+        val full = listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
+        val boxes = short.mapIndexed { index, name ->
+            CheckBox(this).apply {
+                text = name; textSize = 15f; setTextColor(NativeUi.INK)
+                minHeight = NativeUi.dp(this@AutoSubmitActivity, 48)
+                contentDescription = "Berlaku hari ${full[index]}"
+            }
+        }
+        weekdayBoxes = boxes
+        listOf(boxes.subList(0, 4), boxes.subList(4, 7)).forEach { chunk ->
+            val row = LinearLayout(this)
+            chunk.forEach { row.addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
+            if (chunk.size < 4) row.addView(View(this), LinearLayout.LayoutParams(0, 1, (4 - chunk.size).toFloat()))
+            group.addView(row)
+        }
+        return group
+    }
+
+    private fun selectedWeekdays(): Set<Int> =
+        if (!::weekdayBoxes.isInitialized) emptySet() else weekdayBoxes.mapIndexedNotNull { index, box -> if (box.isChecked) index + 1 else null }.toSet()
+
+    private fun showWeekdays(days: Set<Int>) {
+        if (::weekdayBoxes.isInitialized) weekdayBoxes.forEachIndexed { index, box -> box.isChecked = (index + 1) in days }
+    }
+
     private fun label(value: String): TextView = NativeUi.text(this, value, 15, NativeUi.MUTED).apply {
         setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 12), 0, NativeUi.dp(this@AutoSubmitActivity, 3))
     }
@@ -484,7 +519,7 @@ class AutoSubmitActivity : ThemedActivity() {
     private fun renderTemplateSpinner(preserveEditor: Boolean = false) {
         val labels = buildList {
             add(if (templateList.isEmpty()) "Belum ada template tersimpan" else "Pilih template tersimpan")
-            addAll(templateList.map { it.name })
+            addAll(templateList.map { it.name + if (it.weekdays.isEmpty()) "" else " · ${AutoSubmitPolicy.weekdayLabel(it.weekdays)}" })
         }
         suppressTemplateSelection = true
         templateSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, labels).also {
@@ -520,6 +555,7 @@ class AutoSubmitActivity : ThemedActivity() {
         activityText.setText(template.activity)
         lessonText.setText(template.lesson)
         obstaclesText.setText(template.obstacles)
+        showWeekdays(template.weekdays)
         updateTemplateButtons()
     }
 
@@ -532,6 +568,7 @@ class AutoSubmitActivity : ThemedActivity() {
         activityText.setText(state.getString(KEY_ACTIVITY, ""))
         lessonText.setText(state.getString(KEY_LESSON, ""))
         obstaclesText.setText(state.getString(KEY_OBSTACLES, ""))
+        showWeekdays(AutoSubmitPolicy.parseWeekdays(state.getString(KEY_WEEKDAYS, "") ?: "") ?: emptySet())
     }
 
     private fun updateTemplateButtons() {
@@ -564,7 +601,7 @@ class AutoSubmitActivity : ThemedActivity() {
             showError(errors.joinToString("\n"))
             return
         }
-        val value = ReportTemplate(UUID.randomUUID().toString(), nameText.text.toString().trim(), activityText.text.toString().trim(), lessonText.text.toString().trim(), obstaclesText.text.toString().trim())
+        val value = ReportTemplate(UUID.randomUUID().toString(), nameText.text.toString().trim(), activityText.text.toString().trim(), lessonText.text.toString().trim(), obstaclesText.text.toString().trim(), selectedWeekdays())
         persistTemplate(value, "Template tersimpan.")
     }
 
@@ -580,7 +617,7 @@ class AutoSubmitActivity : ThemedActivity() {
             showError(errors.joinToString("\n"))
             return
         }
-        val value = ReportTemplate(id, nameText.text.toString().trim(), activityText.text.toString().trim(), lessonText.text.toString().trim(), obstaclesText.text.toString().trim())
+        val value = ReportTemplate(id, nameText.text.toString().trim(), activityText.text.toString().trim(), lessonText.text.toString().trim(), obstaclesText.text.toString().trim(), selectedWeekdays())
         persistTemplate(value, "Template diperbarui.")
     }
 
@@ -643,6 +680,7 @@ class AutoSubmitActivity : ThemedActivity() {
                     activityText.setText("")
                     lessonText.setText("")
                     obstaclesText.setText("")
+                    showWeekdays(emptySet())
                     showStatus("Template dihapus.", NativeUi.MUTED)
                     refreshTemplates()
                     refreshScheduled()
@@ -787,6 +825,7 @@ class AutoSubmitActivity : ThemedActivity() {
                 store.arm(report)
                 try {
                     AutoSubmitScheduler(this).schedule(report)
+                    try { SessionHealthScheduler(this).schedule() } catch (_: Exception) { /* Best effort. */ }
                     null
                 } catch (error: Exception) {
                     try { store.cancel() } catch (_: Exception) { }

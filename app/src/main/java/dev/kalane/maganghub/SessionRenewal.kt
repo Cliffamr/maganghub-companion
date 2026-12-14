@@ -40,12 +40,17 @@ internal object SessionRenewal {
     }
 
     /** Preflight happens off the UI thread, before repository snapshots capture credentials. */
-    fun prepare(context: Context) {
-        if (Looper.myLooper() == Looper.getMainLooper() || Thread.holdsLock(SessionVault.SESSION_LOCK)) return
-        ensure(context.applicationContext, HttpsAttendanceTransport(), browser)
+    fun prepare(context: Context, margin: Long = SessionTokenPolicy.DEFAULT_MARGIN): Boolean {
+        if (Looper.myLooper() == Looper.getMainLooper() || Thread.holdsLock(SessionVault.SESSION_LOCK)) return false
+        return ensure(context.applicationContext, HttpsAttendanceTransport(), browser, margin)
     }
 
-    @JvmStatic fun ensure(context: Context, transport: AttendanceTransport, cookies: SessionCookieBridge): Boolean = synchronized(flight) renewal@ {
+    @JvmStatic fun ensure(context: Context, transport: AttendanceTransport, cookies: SessionCookieBridge): Boolean =
+        ensure(context, transport, cookies, SessionTokenPolicy.DEFAULT_MARGIN)
+
+    @JvmStatic fun ensure(
+        context: Context, transport: AttendanceTransport, cookies: SessionCookieBridge, margin: Long
+    ): Boolean = synchronized(flight) renewal@ {
         val vault = SessionVault(context)
         val state = AppState(context)
         val version: Long
@@ -70,7 +75,7 @@ internal object SessionRenewal {
                 } catch (_: Exception) { false }
             }
         }
-        if (!SessionTokenPolicy.needsRefresh(old.accessToken, System.currentTimeMillis() / 1000)) return@renewal true
+        if (!SessionTokenPolicy.needsRefresh(old.accessToken, System.currentTimeMillis() / 1000, margin)) return@renewal true
         if (!vault.renewalEnabled()) return@renewal false
         val key = version to old
         if (failed == key && SystemClock.elapsedRealtime() - failedAt < 5000) return@renewal false

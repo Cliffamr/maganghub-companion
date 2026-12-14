@@ -19,6 +19,12 @@ Public first-party `https://monev.maganghub.kemnaker.go.id/_nuxt/Bdl9iSbj.js`, d
 - Tidak ada retry POST/PUT/PATCH/DELETE bisnis, tidak ada kirim ulang otomatis karena refresh. Diagnosis check(refreshSession=false) tetap tidak melakukan POSTrefresh.
 - API/provider/runtime/clock/role/ownership/consent tidak dilonggarkan. Provider boleh mencabut sesi; tidak menjanjikan login permanen atau sukses HP nyata.
 
+## Tambahan 0.8.0: pembaruan proaktif dan peringatan
+
+- Pekerja latar `SessionHealthWorker` (30 menit, perlu jaringan) berjalan hanya bila ada sesi dan fitur yang bergantung padanya aktif (pengingat, pemantauan review, atau kirim otomatis ARMED). Ia memakai `SessionRenewal` yang sama dengan margin 30 menit; persetujuan, single-flight, verifikasi pemilik dan guard generation tidak berubah. Margin hanya memajukan waktu pembaruan, tidak menebak token opaque.
+- Kegagalan awal pada token yang masih sah hanya dicoba lagi pada putaran berikutnya. Peringatan hanya bila token sudah lewat margin standar 60 detik dan pembaruan gagal; maksimal satu notifikasi tiap 6 jam, dihapus saat sesi sehat. Teks tidak menyatakan peserta belum presensi.
+- Tidak ada permintaan bisnis (POST/PUT/PATCH/DELETE) dan tidak ada retry dari worker ini.
+
 ## Penerimaan
 
 Focused RED expiry+cookie-present pada native, CASrotation/generation, concurrent singleflight, crossaccount/replacement/logout, Set-Cookie, networkfailure, absencecookie, read-only diagnostics. Lalu satu gate lengkap/regresi/release/upgrade, tanpa APK intermediatepublik. SDK/NDK tetap remote; cadangan disk minimal1GiB. Userdata produksi tidak dipakaifixture.

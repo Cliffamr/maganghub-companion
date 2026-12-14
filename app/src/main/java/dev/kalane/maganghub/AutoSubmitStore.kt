@@ -173,8 +173,10 @@ class AutoSubmitStore(context: Context) {
     private fun encodeRoot(root: Root): JSONObject {
         val templates = JSONArray()
         root.templates.forEach { template ->
-            templates.put(JSONObject().put("id", template.id).put("name", template.name)
-                .put("activity", template.activity).put("lesson", template.lesson).put("obstacles", template.obstacles))
+            val item = JSONObject().put("id", template.id).put("name", template.name)
+                .put("activity", template.activity).put("lesson", template.lesson).put("obstacles", template.obstacles)
+            if (template.weekdays.isNotEmpty()) item.put("weekdays", AutoSubmitPolicy.weekdayCodes(template.weekdays))
+            templates.put(item)
         }
         val result = JSONObject().put("version", 1).put("templates", templates)
         root.scheduled?.let { result.put("scheduled", encodeReport(it)) }
@@ -197,7 +199,12 @@ class AutoSubmitStore(context: Context) {
             val item = array.optJSONObject(index) ?: throw IllegalStateException("Penyimpanan otomatis rusak")
             val template = ReportTemplate(
                 requiredString(item, "id"), requiredString(item, "name"), requiredString(item, "activity"),
-                requiredString(item, "lesson"), requiredString(item, "obstacles")
+                requiredString(item, "lesson"), requiredString(item, "obstacles"),
+                when (val raw = item.opt("weekdays")) {
+                    null -> emptySet()
+                    is String -> AutoSubmitPolicy.parseWeekdays(raw) ?: throw IllegalStateException("Penyimpanan otomatis rusak")
+                    else -> throw IllegalStateException("Penyimpanan otomatis rusak")
+                }
             )
             if (!validTemplate(template) || !ids.add(template.id)) throw IllegalStateException("Penyimpanan otomatis rusak")
             templates += template

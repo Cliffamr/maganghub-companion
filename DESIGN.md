@@ -52,3 +52,13 @@ User request: make the UI/UX more attractive. Scope chosen: large polish with id
 - History: the selected date is the filled focal circle; today is a ring; the day card shows a tinted status pill. Status symbols and legend remain the official data identity.
 - Attendance form: grouped under "Kehadiran dan lokasi" and "Laporan harian" headings; field radius 14. Validation, gating, GPS and send flow are untouched.
 - New token contrast checked offline (all >= 4.5:1, light and dark). Layout/instrumentation evidence must still come from CI at 320dp, font 2.0, light and dark; nothing here claims it ran.
+
+## Approved follow-up: 0.8.0 (session health, period summary, weekday templates)
+
+User-approved batch, one gate and one release. Boundaries: no fake numbers, unknown stays explicit, every send still needs explicit per-day approval.
+
+- Akun and Perkembangan show a "Ringkasan periode ini" card (`NativeUi.statRow` + `chip`). Counts come only from the verified official history of the current period up to today; load failure shows an error with "Coba lagi", never zeros. "Belum diisi" is separate from "Tidak hadir".
+- Avatar shows a remote photo only when the profile carries an HTTPS kemnaker.go.id URL; fetched anonymously, memory only, no redirects, 2 MiB cap. Field name unverified; the initial avatar is the fallback.
+- Template editor gains "Berlaku pada hari" (seven 48dp toggles, two rows). It labels a template; it never schedules or authorizes a send. Template picker shows the day label.
+- Attendance form gains "Salin dari laporan sebelumnya" (only while the day has no log). It fills editable fields, unticks the statement, and asks before replacing typed text. Nothing is sent or armed.
+- Session health notification: one quiet notification at most every 6 hours when the official token is expired and cannot be renewed. It is not an attendance status.

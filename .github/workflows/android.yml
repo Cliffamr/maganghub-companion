@@ -101,8 +101,8 @@ jobs:
       - name: Fetch verified previous release for real version upgrade
         if: '!inputs.red_ui'
         run: |
-          curl --fail --location --retry 2 --max-time 90 https://github.com/Cliffamr/maganghub-companion/releases/download/v0.7.1-test/magang-pengingat-0.7.1-test.apk --output "$RUNNER_TEMP/magang-0.7.1.apk"
-          printf '%s  %s\n' '8c63706267a058c8aaf93fd648e7578472071793c9d146add90d4ce36badc7f9' "$RUNNER_TEMP/magang-0.7.1.apk" | sha256sum --check
+          curl --fail --location --retry 2 --max-time 90 https://github.com/Cliffamr/maganghub-companion/releases/download/v0.7.2-test/magang-pengingat-0.7.2-test.apk --output "$RUNNER_TEMP/magang-0.7.2.apk"
+          printf '%s  %s\n' '70ed736ce6cdfce194e7f2f4366a6f72cd09fc75ebf3f328fa6c2fdd7226a25f' "$RUNNER_TEMP/magang-0.7.2.apk" | sha256sum --check
       - name: Enable KVM
         run: |
           sudo chmod 666 /dev/kvm

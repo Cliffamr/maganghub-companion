@@ -13,7 +13,9 @@ data class ReportTemplate(
     val name: String,
     val activity: String,
     val lesson: String,
-    val obstacles: String
+    val obstacles: String,
+    /** ISO weekdays 1 (Monday) to 7 (Sunday). Empty means every day. A label only; never authorizes a send. */
+    val weekdays: Set<Int> = emptySet()
 )
 
 data class ScheduledReport(
@@ -38,6 +40,25 @@ object AutoSubmitPolicy {
     private const val CLOSE_MINUTE = OPEN_MINUTE + 9
     private val uuid = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89a-bA-B][0-9a-fA-F]{3}-[0-9a-fA-F]{12}")
     private val datePattern = Regex("\\d{4}-\\d{2}-\\d{2}")
+
+    private val weekdayNames = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
+
+    fun weekdayCodes(days: Set<Int>): String = days.sorted().joinToString(",")
+
+    /** Strict "1,3,5" form; null when malformed, duplicated or out of range. */
+    fun parseWeekdays(value: String): Set<Int>? {
+        if (value.isEmpty()) return emptySet()
+        if (value.length > 13) return null
+        val numbers = value.split(',').map { it.toIntOrNull() ?: return null }
+        if (numbers.any { it !in 1..7 } || numbers.toSet().size != numbers.size) return null
+        return numbers.toSet()
+    }
+
+    fun weekdayLabel(days: Set<Int>): String =
+        if (days.isEmpty()) "Setiap hari" else days.sorted().filter { it in 1..7 }.joinToString(", ") { weekdayNames[it - 1] }
+
+    fun appliesOn(template: ReportTemplate, date: LocalDate): Boolean =
+        template.weekdays.isEmpty() || date.dayOfWeek.value in template.weekdays
 
     fun templateErrors(name: String, activity: String, lesson: String, obstacles: String): List<String> {
         val errors = ArrayList<String>(4)

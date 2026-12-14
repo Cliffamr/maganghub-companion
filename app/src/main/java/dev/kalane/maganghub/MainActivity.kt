@@ -51,6 +51,12 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
     private var profileVersion = -1L
     private var accountGeneration = -1L
     private var accountError = ""
+    private var summary: AttendanceSummary? = null
+    private var summaryVersion = -1L
+    private var summaryLoading = false
+    private var summaryError = ""
+    private var photo: android.graphics.Bitmap? = null
+    private var photoKey = ""
     private var participantHome: ParticipantHome? = null
     private var loading = false
     private var rebuilding = false
@@ -111,6 +117,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(this)
         handler.post(tick)
         synchronizeAccountSession()
+        executor.execute { try { SessionHealthScheduler(this).schedule() } catch (_: Exception) { /* Best effort; foreground use still renews. */ } }
         if (SessionVault(this).hasSession()) {
             loadAccount()
             ReviewMonitorScheduler(this).schedule()
@@ -145,6 +152,8 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         profileVersion = -1L
         participantHome = null
         accountError = ""
+        summary = null; summaryVersion = -1L; summaryError = ""
+        photo = null; photoKey = ""
         render()
         return true
     }
@@ -202,7 +211,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             contentDescription = "Buka akun"; setOnClickListener { select("Akun") }
             NativeUi.interactive(this, 22)
         }
-        row.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(12) })
+        row.addView(withPhoto(avatar), LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(12) })
         content.addView(row)
         val todayIndex = content.childCount
         content.addView(NativeUi.space(this, 16))
@@ -420,7 +429,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             gravity = Gravity.CENTER; background = NativeUi.background(NativeUi.BRAND, 99, this@MainActivity)
             contentDescription = "Avatar peserta"
         }
-        card.addView(avatar, LinearLayout.LayoutParams(dp(48), dp(48)))
+        card.addView(withPhoto(avatar), LinearLayout.LayoutParams(dp(48), dp(48)))
         card.addView(NativeUi.space(this, 14))
         val identity = profile?.optString("name")?.takeIf { it.isNotBlank() } ?: when {
             loading -> "Memuat profil…"
@@ -439,6 +448,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             card.addView(NativeUi.text(this, phone, 15))
         }
         content.addView(card); content.addView(NativeUi.space(this, 16))
+        addSummary()
 
         val placement = NativeUi.card(this)
         placement.addView(NativeUi.text(this, "Informasi Magang", 18, NativeUi.INK, true))
@@ -540,6 +550,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
 
     private fun renderProgress() {
         title("Perkembangan Magang", "Kurikulum, evaluasi bulanan, uang saku, dan survei program.")
+        addSummary()
         addMenu(content, "Kurikulum", "Kurikulum Magang dan Fokus Pembelajaran", "document") {
             startActivity(Intent().setClassName(this, "$packageName.CurriculumActivity"))
         }
@@ -580,6 +591,8 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
                         profileVersion = generation
                         participantHome = account.home
                         accountError = account.homeError
+                        if (page == "Akun" || page == "Perkembangan") startSummary(true)
+                        loadPhoto()
                         render()
                     }
                 }
@@ -677,7 +690,90 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             navigation.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
         }
     }
-    private fun select(value: String) { page = value; render() }
+    private fun select(value: String) {
+        page = value
+        if (value == "Akun" || value == "Perkembangan") startSummary(false)
+        render()
+    }
+
+    /** Counts come only from the verified official history of the current period; failure shows no numbers. */
+    private fun startSummary(force: Boolean) {
+        val version = state.sessionVersion
+        if (summaryLoading || !SessionVault(this).hasSession()) return
+        if (!force && summary != null && summaryVersion == version) return
+        summaryLoading = true
+        summaryError = ""
+        executor.execute {
+            var computed: AttendanceSummary? = null
+            try {
+                SessionRenewal.prepare(applicationContext)
+                val history = AttendanceRepository(this).historySnapshot(null)
+                if (history.sessionVersion == version) computed = AttendanceSummaryPolicy.fromSnapshot(history)
+            } catch (_: Exception) { computed = null }
+            val result = computed
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                summaryLoading = false
+                if (state.sessionVersion != version) return@runOnUiThread
+                if (result != null) { summary = result; summaryVersion = version; summaryError = "" }
+                else summaryError = "Ringkasan belum dapat diverifikasi dari data resmi. Periksa koneksi atau masuk ulang."
+                if (page == "Akun" || page == "Perkembangan") render()
+            }
+        }
+    }
+
+    private fun addSummary() {
+        val card = NativeUi.card(this)
+        card.addView(NativeUi.sectionTitle(this, "Ringkasan periode ini"))
+        card.addView(NativeUi.space(this, 6))
+        val data = summary?.takeIf { summaryVersion == state.sessionVersion }
+        when {
+            data != null -> {
+                card.addView(NativeUi.text(this, "${shortDate(data.start)}–${shortDate(data.end)} · dihitung dari data resmi sampai hari ini", 13, NativeUi.MUTED))
+                card.addView(NativeUi.space(this, 8))
+                listOf(
+                    Triple("Hadir disetujui", data.approved, "success"), Triple("Izin disetujui", data.approvedLeave, "success"),
+                    Triple("Menunggu peninjauan", data.waiting, "info"), Triple("Perlu revisi", data.needsRevision, "warning"),
+                    Triple("Ditolak", data.rejected, "danger"), Triple("Tidak hadir", data.absent, "danger"),
+                    Triple("Belum diisi", data.notFilled, "neutral"), Triple("Hari libur", data.dayOff, "neutral")
+                ).forEach { (label, value, tone) -> card.addView(NativeUi.statRow(this, label, value.toString(), tone)) }
+            }
+            summaryLoading -> card.addView(NativeUi.text(this, "Memuat ringkasan dari data resmi…", 14, NativeUi.MUTED))
+            summaryError.isNotBlank() -> {
+                card.addView(NativeUi.text(this, summaryError, 14, NativeUi.DANGER))
+                card.addView(NativeUi.button(this, "Coba lagi", false) { startSummary(true); render() })
+            }
+            !SessionVault(this).hasSession() -> card.addView(NativeUi.text(this, "Masuk ke akun resmi untuk melihat ringkasan kehadiran.", 14, NativeUi.MUTED))
+            else -> card.addView(NativeUi.text(this, "Ringkasan belum dimuat.", 14, NativeUi.MUTED))
+        }
+        content.addView(card)
+        content.addView(NativeUi.space(this, 14))
+    }
+
+    /** Official photo only when the profile carries an allowlisted HTTPS URL; otherwise the initial avatar stays. */
+    private fun loadPhoto() {
+        val url = ProfilePhotoPolicy.safeUrl(profile)
+        if (url == null) { photo = null; photoKey = ""; return }
+        val version = state.sessionVersion
+        val key = "$version:$url"
+        if (photoKey == key) return
+        photoKey = key
+        executor.execute {
+            val bitmap = ProfilePhotoLoader.fetch(url)
+            runOnUiThread {
+                if (isFinishing || isDestroyed || state.sessionVersion != version || photoKey != key) return@runOnUiThread
+                photo = bitmap
+                if (bitmap != null) render()
+            }
+        }
+    }
+
+    private fun withPhoto(view: TextView): TextView {
+        val bitmap = photo ?: return view
+        view.text = ""
+        view.background = androidx.core.graphics.drawable.RoundedBitmapDrawableFactory.create(resources, bitmap).apply { isCircular = true }
+        return view
+    }
     private fun title(value: String, subtitle: String) {
         content.addView(NativeUi.text(this, value, 30, NativeUi.INK, true)); content.addView(NativeUi.space(this, 6)); content.addView(NativeUi.text(this, subtitle, 16, NativeUi.MUTED)); content.addView(NativeUi.space(this, 22))
     }

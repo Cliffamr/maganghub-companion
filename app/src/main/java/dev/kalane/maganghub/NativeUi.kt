@@ -102,6 +102,15 @@ object NativeUi {
         addView(View(context).apply { background = background(BRAND, 99, context) }, LinearLayout.LayoutParams(dp(context, 4), dp(context, 20)).apply { rightMargin = dp(context, 10) })
         addView(text(context, label, 20, INK, true), LinearLayout.LayoutParams(0, -2, 1f))
     }
+    /** One count line: label on the left, status chip with the value on the right; announced as one item. */
+    fun statRow(context: Context, label: String, value: String, tone: String): LinearLayout = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(context, 44)
+        contentDescription = "$label: $value"
+        addView(text(context, label, 15, INK), LinearLayout.LayoutParams(0, -2, 1f))
+        addView(chip(context, value, tone), LinearLayout.LayoutParams(-2, -2))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
     /** Read-only label/value pair; the value wraps instead of clipping at 320dp or large fonts. */
     fun infoRow(context: Context, label: String, value: String): LinearLayout = column(context).apply {
         setPadding(0, dp(context, 8), 0, dp(context, 8))
