@@ -89,14 +89,15 @@ object NativeUi {
             cornerRadius = dp(context, radius).toFloat()
         }
     /** Status pill; tone is info, success, warning, danger or neutral. Text and tint keep >= 4.5:1. */
+    private fun tone(tone: String): Pair<Int, Int> = when (tone) {
+        "success" -> GREEN to GREEN_TINT
+        "warning" -> WARNING to WARNING_TINT
+        "danger" -> DANGER to DANGER_TINT
+        "neutral" -> MUTED to BORDER
+        else -> BLUE to BLUE_TINT
+    }
     fun chip(context: Context, label: String, tone: String = "info", glyph: String? = null): LinearLayout {
-        val (fg, bg) = when (tone) {
-            "success" -> GREEN to GREEN_TINT
-            "warning" -> WARNING to WARNING_TINT
-            "danger" -> DANGER to DANGER_TINT
-            "neutral" -> MUTED to BORDER
-            else -> BLUE to BLUE_TINT
-        }
+        val (fg, bg) = tone(tone)
         return LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(context, 10), dp(context, 5), dp(context, 12), dp(context, 5))
@@ -111,14 +112,24 @@ object NativeUi {
         addView(View(context).apply { background = background(BRAND, 99, context) }, LinearLayout.LayoutParams(dp(context, 4), dp(context, 20)).apply { rightMargin = dp(context, 10) })
         addView(text(context, label, 20, INK, true), LinearLayout.LayoutParams(0, -2, 1f))
     }
-    /** One count line: label on the left, status chip with the value on the right; announced as one item. */
-    fun statRow(context: Context, label: String, value: String, tone: String): LinearLayout = LinearLayout(context).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(context, 44)
-        contentDescription = "$label: $value"
-        addView(text(context, label, 15, INK), LinearLayout.LayoutParams(0, -2, 1f))
-        addView(chip(context, value, tone), LinearLayout.LayoutParams(-2, -2))
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+    /** Counts as two-column tiles: big number, small label; a zero stays neutral so only real issues draw colour. */
+    fun statGrid(context: Context, items: List<Triple<String, Int, String>>): LinearLayout = column(context).apply {
+        items.chunked(2).forEachIndexed { row, pair ->
+            addView(LinearLayout(context).apply {
+                pair.forEachIndexed { i, (label, value, kind) ->
+                    val (fg, bg) = tone(if (value == 0) "neutral" else kind)
+                    addView(column(context).apply {
+                        setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
+                        background = background(bg, 16, context)
+                        contentDescription = "$label: $value"
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                        addView(text(context, value.toString(), 26, fg, true))
+                        addView(text(context, label, 13, INK), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 4) })
+                    }, LinearLayout.LayoutParams(0, -1, 1f).apply { if (i == 0) rightMargin = dp(context, 10) })
+                }
+                if (pair.size == 1) addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
+            }, LinearLayout.LayoutParams(-1, -2).apply { if (row > 0) topMargin = dp(context, 10) })
+        }
     }
     /** Read-only label/value pair; the value wraps instead of clipping at 320dp or large fonts. */
     fun infoRow(context: Context, label: String, value: String): LinearLayout = column(context).apply {
