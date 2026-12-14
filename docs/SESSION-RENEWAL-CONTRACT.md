@@ -25,6 +25,15 @@ Public first-party `https://monev.maganghub.kemnaker.go.id/_nuxt/Bdl9iSbj.js`, d
 - Kegagalan awal pada token yang masih sah hanya dicoba lagi pada putaran berikutnya. Peringatan hanya bila token sudah lewat margin standar 60 detik dan pembaruan gagal; maksimal satu notifikasi tiap 6 jam, dihapus saat sesi sehat. Teks tidak menyatakan peserta belum presensi.
 - Tidak ada permintaan bisnis (POST/PUT/PATCH/DELETE) dan tidak ada retry dari worker ini.
 
+## Tambahan 0.8.1: sesi hilang dan pemulihan
+
+Keluhan: sesi lokal tampak hilang secara acak ("Masuk ke SIAPKerja lalu pilih Simpan sesi resmi...") padahal SSO tidak meminta login.
+
+- Jalur baca tidak pernah membuat kunci Keystore (`SessionVault`, `AutoSubmitStore`). Kunci hilang pada baca berarti "tidak tersedia", bukan "buat baru": ciphertext lama tidak ditimpa. Kunci dibuat hanya saat menyimpan sesi baru (menggantikan seluruh record) atau, untuk penyimpanan otomatis, saat belum ada data terenkripsi.
+- Alasan tercatat sebagai kode saja (`SessionFailureLog`, tanpa token/cookie/isi respons/id akun) untuk dua hal: sesi tak terbaca (kunci hilang, dekripsi gagal, isi tidak valid, diputus pengguna) dan pembaruan token gagal (belum diizinkan, cookie API tidak ada, server menolak dengan status HTTP, token/akun tidak cocok, cookie gagal ditulis, jaringan). Tampil di Akun dan Diagnosis; tidak dikirim ke mana pun.
+- Persetujuan pemulihan: setelah pengguna sekali menyimpan sesi (dialog menjelaskan ini) atau mengizinkan pembaruan sesi, aplikasi menyimpan penanda terpisah (flag + tag hash pemilik, tanpa id akun). Saat dashboard resmi dibuka di layar Masuk ke SIAPKerja dan sesi lokal hilang atau tokennya sudah kedaluwarsa, token dari sessionStorage dibaca, `/users/me` diverifikasi sebagai peserta, dan sesi disimpan tanpa dialog **hanya bila akun sama dengan penanda**. Akun lain tetap memakai dialog. Token yang masih sehat tidak pernah diganti; akun sama dengan token kedaluwarsa dirotasi di tempat sehingga draf dan persetujuan bertanggal tidak berpindah generasi.
+- Tidak ada login tersembunyi, tidak membaca password, tidak ada permintaan bisnis. Putus tautan/keluar akun mencabut penanda. Pemulihan membutuhkan layar WebView terbuka; tidak berjalan di latar belakang.
+
 ## Penerimaan
 
 Focused RED expiry+cookie-present pada native, CASrotation/generation, concurrent singleflight, crossaccount/replacement/logout, Set-Cookie, networkfailure, absencecookie, read-only diagnostics. Lalu satu gate lengkap/regresi/release/upgrade, tanpa APK intermediatepublik. SDK/NDK tetap remote; cadangan disk minimal1GiB. Userdata produksi tidak dipakaifixture.

@@ -488,8 +488,15 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         connection.addView(NativeUi.text(this, when {
             vault.renewalEnabled() -> "Sesi lokal terenkripsi. Token diperbarui memakai cookie API resmi selama masih berlaku. Sesi yang dicabut server tetap memerlukan masuk resmi."
             vault.hasSession() -> "Sesi lama tetap tersimpan. Izinkan pembaruan token sekali agar tidak perlu Simpan sesi setiap kali token kedaluwarsa."
+            SessionRestoreConsent(this).granted() -> "Sesi lokal tidak tersedia. Buka Masuk ke SIAPKerja; sesi akun yang sama disimpan otomatis setelah dashboard resmi terbuka."
             else -> "Masuk pada halaman resmi, lalu pilih Simpan sesi resmi untuk menghubungkan aplikasi."
         }, 14, NativeUi.MUTED))
+        SessionFailureLog(this).last("session").takeIf { !vault.hasSession() }?.let {
+            connection.addView(NativeUi.text(this, "Penyebab terakhir: $it", 13, NativeUi.MUTED))
+        }
+        SessionFailureLog(this).last("renewal")?.let {
+            connection.addView(NativeUi.text(this, "Pembaruan token terakhir gagal: $it", 13, NativeUi.MUTED))
+        }
         if (vault.hasSession() && !vault.renewalEnabled()) connection.addView(NativeUi.button(this, "Izinkan pembaruan sesi", false) { promptSessionRenewal() })
         connection.addView(NativeUi.button(this, "Masuk ke SIAPKerja") { startActivity(Intent(this, LoginActivity::class.java)) })
         connection.addView(NativeUi.button(this, "Sinkronkan akun", false) { loadAccount() })
@@ -542,7 +549,10 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             .setNegativeButton("Batal", null)
             .setPositiveButton("Izinkan") { _, _ ->
                 try {
-                    if (vault.allowRenewal(version, expected)) { render(); loadAccount() }
+                    if (vault.allowRenewal(version, expected)) {
+                        vault.ownerId()?.let { SessionRestoreConsent(this).grant(it) }
+                        render(); loadAccount()
+                    }
                     else toast("Sesi berubah; tinjau akun aktif dahulu.")
                 } catch (_: Exception) { toast("Persetujuan belum tersimpan; sesi lama tidak dihapus.") }
             }.show()

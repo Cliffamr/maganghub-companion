@@ -62,3 +62,11 @@ User-approved batch, one gate and one release. Boundaries: no fake numbers, unkn
 - Template editor gains "Berlaku pada hari" (seven 48dp toggles, two rows). It labels a template; it never schedules or authorizes a send. Template picker shows the day label.
 - Attendance form gains "Salin dari laporan sebelumnya" (only while the day has no log). It fills editable fields, unticks the statement, and asks before replacing typed text. Nothing is sent or armed.
 - Session health notification: one quiet notification at most every 6 hours when the official token is expired and cannot be renewed. It is not an attendance status.
+
+## Approved follow-up: 0.8.1 (session loss and restore)
+
+User-approved: stop losing the local session and make recovery one visit to the official page. No change to palette, IDs or send policy.
+
+- Akun "Koneksi akun" shows the last recorded cause when the session is unavailable and when a token renewal failed (plain sentence, no codes). Diagnosis gets two matching lines. Unknown causes print "Tidak tercatat", never a guess.
+- When consent exists and the session is gone, the Akun text says to open "Masuk ke SIAPKerja"; the session is saved automatically for the same account once the dashboard loads, with a short toast. A different account still gets the explicit dialog.
+- The 0.8.0 session-warning notification opens the official page directly when that consent exists.

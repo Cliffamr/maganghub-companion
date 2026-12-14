@@ -147,7 +147,7 @@ class AutoSubmitStore(context: Context) {
             val iv = Base64.decode(encodedIv, Base64.DEFAULT)
             if (iv.size != GCM_IV_SIZE || encrypted.isEmpty() || encrypted.size > MAX_BLOB) throw IllegalStateException("Penyimpanan otomatis rusak")
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+            cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, iv))
             cipher.updateAAD(AAD.toByteArray(StandardCharsets.UTF_8))
             decodeRoot(JSONObject(String(cipher.doFinal(encrypted), StandardCharsets.UTF_8)))
         } catch (error: IllegalStateException) {
@@ -159,7 +159,7 @@ class AutoSubmitStore(context: Context) {
 
     private fun writeLocked(root: Root) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key())
+        cipher.init(Cipher.ENCRYPT_MODE, key(true))
         cipher.updateAAD(AAD.toByteArray(StandardCharsets.UTF_8))
         val encrypted = cipher.doFinal(encodeRoot(root).toString().toByteArray(StandardCharsets.UTF_8))
         require(encrypted.size <= MAX_BLOB) { "Penyimpanan otomatis terlalu besar." }
@@ -245,9 +245,11 @@ class AutoSubmitStore(context: Context) {
         else -> throw IllegalStateException("Penyimpanan otomatis rusak")
     }
 
-    private fun key(): SecretKey {
+    /** A missing key is created only when nothing encrypted exists yet; otherwise the stored data is kept untouched. */
+    private fun key(create: Boolean): SecretKey {
         val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        check(create && !prefs.contains(KEY_CIPHERTEXT)) { "Kunci penyimpanan otomatis tidak tersedia; data terenkripsi dipertahankan." }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)

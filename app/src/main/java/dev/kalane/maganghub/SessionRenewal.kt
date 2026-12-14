@@ -76,55 +76,62 @@ internal object SessionRenewal {
             }
         }
         if (!SessionTokenPolicy.needsRefresh(old.accessToken, System.currentTimeMillis() / 1000, margin)) return@renewal true
-        if (!vault.renewalEnabled()) return@renewal false
+        val log = SessionFailureLog(context)
+        if (!vault.renewalEnabled()) { log.record("renewal", SessionFailure.NO_CONSENT); return@renewal false }
         val key = version to old
         if (failed == key && SystemClock.elapsedRealtime() - failedAt < 5000) return@renewal false
         fun current() = state.sessionVersion == version && vault.credentials() == old && vault.renewalEnabled()
+        fun fail(reason: SessionFailure, status: Int = 0): Boolean { log.record("renewal", reason, status); return false }
         fun attempt(): Boolean { return try {
             var candidate = pending
             if (candidate == null || SessionTokenPolicy.needsRefresh(candidate.token, System.currentTimeMillis() / 1000)) {
                 val previous = candidate
                 val browserCookie = cookies.read()?.takeIf { CredentialPolicy.validCookie(it) }.orEmpty()
                 val cookie = if (previous == null) browserCookie else rotatedCookie(browserCookie, previous.cookies)
-                if (cookie.isBlank() || !CredentialPolicy.validCookie(cookie)) return false
+                if (cookie.isBlank() || !CredentialPolicy.validCookie(cookie)) return fail(SessionFailure.NO_COOKIE)
                 if (!synchronized(SessionVault.SESSION_LOCK) { current() }) return false
                 val refresh = transport.execute(AttendanceRequest("/auth/refresh", "POST", credentials = SessionVault.Credentials("", cookie)))
-                if (refresh.status !in 200..299 || refresh.authenticationRequired || refresh.body.length > 1_048_576) return false
-                val token = JSONObject(refresh.body).opt("access_token") as? String ?: return false
-                if (!CredentialPolicy.validToken(token) || SessionTokenPolicy.needsRefresh(token, System.currentTimeMillis() / 1000)) return false
+                if (refresh.status !in 200..299 || refresh.authenticationRequired || refresh.body.length > 1_048_576) return fail(SessionFailure.REFRESH_REJECTED, refresh.status)
+                val token = JSONObject(refresh.body).opt("access_token") as? String ?: return fail(SessionFailure.TOKEN_INVALID)
+                if (!CredentialPolicy.validToken(token) || SessionTokenPolicy.needsRefresh(token, System.currentTimeMillis() / 1000)) return fail(SessionFailure.TOKEN_INVALID)
                 val rotated = (previous?.cookies.orEmpty() + refresh.setCookies).associateBy { header ->
                     val parsed = java.net.HttpCookie.parse(header).single()
                     listOf(parsed.name, parsed.domain?.lowercase().orEmpty(), parsed.path.orEmpty())
                 }.values.toList()
-                if (rotated.size > 16 || rotated.any { it.length > 16_384 || it.any(Char::isISOControl) }) return false
+                if (rotated.size > 16 || rotated.any { it.length > 16_384 || it.any(Char::isISOControl) }) return fail(SessionFailure.TOKEN_INVALID)
                 candidate = Candidate(version, old, token, rotated)
                 pending = candidate
             }
             val token = candidate.token
             if (!synchronized(SessionVault.SESSION_LOCK) { current() }) { pending = null; return false }
             val pinned = vault.ownerId()
-            if (pinned == null && !SessionTokenPolicy.sameIdentity(old.accessToken, token)) { pending = null; return false }
+            if (pinned == null && !SessionTokenPolicy.sameIdentity(old.accessToken, token)) { pending = null; return fail(SessionFailure.OWNER_MISMATCH) }
             val profile = transport.execute(AttendanceRequest("/users/me", "GET", credentials = SessionVault.Credentials(token, "")))
             if (profile.status !in 200..299 || profile.authenticationRequired || profile.body.length > 1_048_576) {
                 if (profile.status in 400..499 && profile.status != 429) pending = null
-                return false
+                return fail(SessionFailure.PROFILE_REJECTED, profile.status)
             }
-            val owner = verifiedOwner(profile.body) ?: run { pending = null; return false }
+            val owner = verifiedOwner(profile.body) ?: run { pending = null; return fail(SessionFailure.OWNER_MISMATCH) }
             if ((pinned != null && pinned != owner) || (pinned == null && SessionTokenPolicy.subject(old.accessToken) != owner)) {
-                pending = null; return false
+                pending = null; return fail(SessionFailure.OWNER_MISMATCH)
             }
             val rotatedCookies = candidate.cookies
             synchronized(SessionVault.SESSION_LOCK) {
                 if (!current() || !vault.rotate(version, old, token, owner)) false else {
                     // Logout cannot overtake this guarded cookie write; no password/cookie is saved in the vault.
-                    if (rotatedCookies.isNotEmpty()) cookies.write(rotatedCookies)
+                    if (rotatedCookies.isNotEmpty()) {
+                        try { cookies.write(rotatedCookies) } catch (error: Exception) { log.record("renewal", SessionFailure.COOKIE_WRITE_FAILED); throw error }
+                    }
                     pending = null
                     true
                 }
             }
-        } catch (_: Exception) { false } }
+        } catch (error: Exception) {
+            if (error is java.io.IOException || error is javax.net.ssl.SSLException || error is AttendanceTransportException) log.record("renewal", SessionFailure.NETWORK)
+            false
+        } }
         val success = attempt()
-        if (success) failed = null else { failed = key; failedAt = SystemClock.elapsedRealtime() }
+        if (success) { failed = null; log.clear("renewal") } else { failed = key; failedAt = SystemClock.elapsedRealtime() }
         success
     }
 

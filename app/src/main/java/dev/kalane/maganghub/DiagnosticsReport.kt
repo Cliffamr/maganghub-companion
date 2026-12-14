@@ -16,6 +16,8 @@ object DiagnosticsReport {
             false -> no
             else -> unknown
         }
+        // Only known codes are printed; anything else is treated as absent.
+        fun failure(key: String) = (values[key] as? String)?.let { code -> SessionFailurePolicy.parse(code)?.label } ?: "Tidak tercatat"
         val version = (values["appVersion"] as? String)?.takeIf { it.matches(Regex("[0-9]+(?:\\.[0-9]+){1,3}(?:-[A-Za-z0-9.-]{1,24})?")) }
         val code = number("versionCode")?.takeIf { it > 0 }
         val http = number("lastHttpStatus")?.takeIf { it in 100..599 }
@@ -39,6 +41,8 @@ object DiagnosticsReport {
         return listOf("Akun & server" to listOf(
             "Versi aplikasi: ${if (version != null && code != null) "$version ($code)" else unknown}",
             "Sesi lokal: ${flag("sessionPresent", "Ada", "Tidak ada")}",
+            "Penyebab sesi tidak tersedia: ${failure("sessionFailure")}",
+            "Penyebab pembaruan token gagal: ${failure("renewalFailure")}",
             "Verifikasi sesi: ${if (values["sessionPresent"] == true && values["verified"] == true) "Terverifikasi pada pemeriksaan eksplisit terakhir" else "Belum diverifikasi"}",
             "HTTP terakhir: ${if (http == null) message else "$http: $message"}",
             "Jam penempatan: ${flag("clockAvailable", "Tersedia", "Tidak tersedia")}",

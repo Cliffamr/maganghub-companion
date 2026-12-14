@@ -15,6 +15,10 @@ Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak ber
 - Jaringan/error/sesi berakhir/data lama adalah **status tidak diketahui**, bukan belum presensi.
 - Alarm kritis dapat memberi peringatan aman saat status belum dapat diperiksa; bunyi maksimal 60 detik. Ini bukan klaim peserta belum hadir.
 
+## Rilis 0.8.1 — sesi hilang dan pemulihan
+
+Status: diisi setelah gate CI lulus. Memperbaiki satu jalur kehilangan sesi yang masuk akal (pembacaan tidak lagi membuat kunci Keystore baru yang menimpa kunci lama), mencatat alasan sesi hilang atau pembaruan token gagal di Akun dan Diagnosis, dan memulihkan sesi otomatis untuk akun yang sama saat dashboard resmi dibuka setelah persetujuan sekali. Penyebab sebenarnya di HP nyata belum terbukti; jika sesi hilang lagi, baca "Penyebab sesi tidak tersedia" di Diagnosis.
+
 ## Rilis 0.8.0 — sesi lebih tahan, ringkasan periode, template per hari
 
 [Unduh 0.8.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.8.0-test). Source `ff0b068`, versi 0.8.0/code15: 211 JVM + 225 native, 57 tes APK release, upgrade 0.7.2 ke 0.8.0 tanpa uninstall dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.7.2; signer sama. Belum diuji di HP nyata: SSO, GPS fisik, perilaku latar OEM, notifikasi peringatan sesi, dan nama field foto profil.

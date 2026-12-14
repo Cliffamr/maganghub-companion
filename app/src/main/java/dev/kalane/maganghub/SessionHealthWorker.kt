@@ -94,7 +94,9 @@ class SessionHealthNotifier(context: Context) {
         if (!SessionHealthPolicy.shouldPost(prefs.getLong(KEY_LAST, 0L), now)) return false
         val body = if (armed) "Kirim otomatis 23.00 tidak dapat berjalan tanpa sesi yang valid. Buka aplikasi, masuk ke SIAPKerja, lalu pilih Simpan sesi."
         else "Pengingat dan pemeriksaan status tidak dapat berjalan sampai Anda masuk lagi. Ini bukan tanda bahwa Anda belum presensi."
-        val intent = Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        // With one-time consent the official page restores the session, so the notification opens it directly.
+        val target = if (SessionRestoreConsent(app).granted()) LoginActivity::class.java else MainActivity::class.java
+        val intent = Intent(app, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val click = PendingIntent.getActivity(app, 0, intent, PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)

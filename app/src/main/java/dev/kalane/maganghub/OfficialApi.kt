@@ -69,6 +69,8 @@ class OfficialApi(context: Context) {
     fun disconnect() {
         val generation = synchronized(SessionVault.SESSION_LOCK) {
             vault.clear()
+            SessionRestoreConsent(appContext).revoke()
+            SessionFailureLog(appContext).apply { clear("renewal"); record("session", SessionFailure.USER_DISCONNECT) }
             state.bumpSessionVersion()
             state.enabled = false
             appContext.getSharedPreferences("maganghub_review_monitor", Context.MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
