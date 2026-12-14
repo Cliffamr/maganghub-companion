@@ -32,7 +32,7 @@ class OfficialApi(context: Context) {
         var response: HttpResponse? = null
         try {
             response = request("/users/me/home", "GET", credentials)
-            if (response.status == 401 && response.authenticationRequired && refreshSession && refresh(version, credentials)) {
+            if (SessionRejectionPolicy.isRejected(response.status, response.authenticationRequired) && refreshSession && refresh(version, credentials)) {
                 credentials = synchronized(SessionVault.SESSION_LOCK) {
                     if (state.sessionVersion == version) vault.credentials() else null
                 }
@@ -69,6 +69,8 @@ class OfficialApi(context: Context) {
     fun disconnect() {
         val generation = synchronized(SessionVault.SESSION_LOCK) {
             vault.clear()
+            SessionRestoreConsent(appContext).revoke()
+            SessionFailureLog(appContext).apply { clear("renewal"); record("session", SessionFailure.USER_DISCONNECT) }
             state.bumpSessionVersion()
             state.enabled = false
             appContext.getSharedPreferences("maganghub_review_monitor", Context.MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
@@ -207,7 +209,7 @@ class OfficialApi(context: Context) {
 
     private fun refresh(version: Long, old: SessionVault.Credentials): Boolean {
         if (state.sessionVersion != version) return false
-        SessionRenewal.prepare(appContext)
+        if (Looper.myLooper() != Looper.getMainLooper()) SessionRenewal.refreshAfterRejection(appContext, old.accessToken)
         return synchronized(SessionVault.SESSION_LOCK) {
             state.sessionVersion == version && vault.credentials()?.accessToken?.let { it != old.accessToken } == true
         }

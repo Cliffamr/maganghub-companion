@@ -113,6 +113,10 @@ class DiagnosticsActivity : ThemedActivity() {
             val present = SessionVault(app).hasSession()
             val clock = state.serverClock()
             values["sessionPresent"] = present
+            val failures = SessionFailureLog(app)
+            values["sessionFailure"] = if (present) null else failures.lastCode("session")
+            values["renewalFailure"] = failures.lastCode("renewal")
+            values["allowanceFailure"] = AllowanceFailureLog(app).last()
             values["verified"] = verified && present && generation == expectedGeneration
             values["lastHttpStatus"] = state.lastHttpStatus
             values["checkedAt"] = state.lastCheckedAt

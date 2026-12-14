@@ -7,7 +7,7 @@ data class ParticipantAccount(val profile: JSONObject, val home: ParticipantHome
 
 /** A failed optional Home read must not discard an already verified own profile. */
 class ParticipantAccountRepository private constructor(private val context: Context?, private val transport: AttendanceTransport) {
-    constructor(context: Context) : this(context.applicationContext, HttpsAttendanceTransport())
+    constructor(context: Context) : this(context.applicationContext, RenewingTransport.forContext(context))
     internal constructor(transport: AttendanceTransport) : this(null, transport)
 
     fun load(): ParticipantAccount {

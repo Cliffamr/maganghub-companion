@@ -9,7 +9,7 @@ internal data class CurriculumMaterial(val subject: String, val typeLabel: Strin
 internal data class CurriculumSnapshot(val periods: List<AttendancePeriod>, val selectedIndex: Int, val materials: List<CurriculumMaterial>, val focus: String, val state: String, val sessionVersion: Long, val clockKnown: Boolean)
 
 internal class CurriculumRepository private constructor(private val context: Context?, private val transport: AttendanceTransport) {
-    constructor(context: Context) : this(context.applicationContext, HttpsAttendanceTransport())
+    constructor(context: Context) : this(context.applicationContext, RenewingTransport.forContext(context))
     internal constructor(transport: AttendanceTransport) : this(null, transport)
 
     fun load(period: String?): CurriculumSnapshot {

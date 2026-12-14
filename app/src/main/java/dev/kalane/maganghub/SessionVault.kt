@@ -101,6 +101,7 @@ class SessionVault(context: Context, accessToken: String? = null, refreshCookie:
             .putString(KEY_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .commit()
         if (!committed) throw IllegalStateException("Unable to persist session")
+        SessionFailureLog(app).clear("session")
     }
 
     fun clear() = synchronized(SESSION_LOCK) { clearLocked() }
@@ -115,30 +116,37 @@ class SessionVault(context: Context, accessToken: String? = null, refreshCookie:
         Credentials(it.getString("accessToken"), it.getString("refreshCookie"))
     }
     private fun payloadLocked(): JSONObject? {
+        val encoded = prefs.getString(KEY_CIPHERTEXT, null) ?: return null
+        val encodedIv = prefs.getString(KEY_IV, null) ?: return null
+        fun unreadable(reason: SessionFailure): JSONObject? { SessionFailureLog(app).record("session", reason); return null }
         return try {
-            val encoded = prefs.getString(KEY_CIPHERTEXT, null) ?: return null
-            val encodedIv = prefs.getString(KEY_IV, null) ?: return null
-            if (encoded.length > MAX_BLOB || encodedIv.length > MAX_BLOB) return null
+            if (encoded.length > MAX_BLOB || encodedIv.length > MAX_BLOB) return unreadable(SessionFailure.INVALID_PAYLOAD)
             val encrypted = Base64.decode(encoded, Base64.DEFAULT)
             val iv = Base64.decode(encodedIv, Base64.DEFAULT)
-            if (iv.size != 12 || encrypted.isEmpty() || encrypted.size > MAX_BLOB) return null
+            if (iv.size != 12 || encrypted.isEmpty() || encrypted.size > MAX_BLOB) return unreadable(SessionFailure.INVALID_PAYLOAD)
+            // Reading must never create a key: a transient Keystore miss would otherwise orphan the stored session.
+            val key = existingKey() ?: return unreadable(SessionFailure.KEY_MISSING)
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
             cipher.updateAAD(AAD.toByteArray(StandardCharsets.UTF_8))
             val payload = JSONObject(String(cipher.doFinal(encrypted), StandardCharsets.UTF_8))
             val token = payload.optString("accessToken", "")
             val cookie = payload.optString("refreshCookie", "")
-            if (!CredentialPolicy.validToken(token) || !CredentialPolicy.validCookie(cookie)) null
+            if (!CredentialPolicy.validToken(token) || !CredentialPolicy.validCookie(cookie)) unreadable(SessionFailure.INVALID_PAYLOAD)
             else payload
         } catch (_: Exception) {
-            null
+            unreadable(SessionFailure.DECRYPT_FAILED)
         }
     }
 
+    /** Read-only lookup. Null means "not available right now", never "create a new one". */
+    private fun existingKey(): SecretKey? = try {
+        KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.getKey(KEY_ALIAS, null) as? SecretKey
+    } catch (_: Exception) { null }
+
+    /** Persisting replaces the whole record, so a missing key may be created here and only here. */
     private fun key(): SecretKey {
-        val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = store.getKey(KEY_ALIAS, null) as? SecretKey
-        if (existing != null) return existing
+        existingKey()?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(

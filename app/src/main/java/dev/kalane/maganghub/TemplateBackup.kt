@@ -15,8 +15,13 @@ object TemplateBackup {
     fun encode(templates: List<ReportTemplate>): ByteArray {
         validate(templates)
         val items = JSONArray()
-        templates.forEach { items.put(JSONObject().put("id", it.id).put("name", it.name)
-            .put("activity", it.activity).put("lesson", it.lesson).put("obstacles", it.obstacles)) }
+        templates.forEach {
+            val item = JSONObject().put("id", it.id).put("name", it.name)
+                .put("activity", it.activity).put("lesson", it.lesson).put("obstacles", it.obstacles)
+            // Optional key, written only when used, so backups without weekdays stay readable by 0.7.x.
+            if (it.weekdays.isNotEmpty()) item.put("weekdays", AutoSubmitPolicy.weekdayCodes(it.weekdays))
+            items.put(item)
+        }
         return JSONObject().put("schema", 1).put("templates", items).toString().toByteArray(Charsets.UTF_8)
             .also { require(it.size <= MAX_BYTES) { "Berkas melebihi 1 MiB." } }
     }
@@ -44,9 +49,10 @@ object TemplateBackup {
         require(items.size <= 20) { "Maksimal 20 template." }
         val templates = items.map { value ->
             val item = value as? Map<*, *> ?: error("Template tidak valid.")
-            require(item.keys == fields && item.values.all { it is String }) { "Kolom template tidak valid." }
+            require((item.keys == fields || item.keys == fields + "weekdays") && item.values.all { it is String }) { "Kolom template tidak valid." }
+            val weekdays = AutoSubmitPolicy.parseWeekdays(item["weekdays"] as? String ?: "") ?: error("Hari template tidak valid.")
             ReportTemplate(item["id"] as String, item["name"] as String, item["activity"] as String,
-                item["lesson"] as String, item["obstacles"] as String)
+                item["lesson"] as String, item["obstacles"] as String, weekdays)
         }
         validate(templates)
         require(templates.map { it.id }.toSet().size == templates.size) { "ID template duplikat." }

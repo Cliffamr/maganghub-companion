@@ -15,7 +15,7 @@ internal data class EvaluationFinal(val gradeLabel: String, val recordedAt: Stri
 internal data class EvaluationSnapshot(val periods: List<AttendancePeriod>, val selectedIndex: Int, val reports: List<EvaluationReport>, val report: EvaluationReport?, val finalState: String, val finalAssessment: EvaluationFinal?, val finalError: String, val reminder: String, val sessionVersion: Long, val today: String)
 
 internal class EvaluationRepository private constructor(private val context: Context?, private val transport: AttendanceTransport) {
-    constructor(context: Context) : this(context.applicationContext, HttpsAttendanceTransport())
+    constructor(context: Context) : this(context.applicationContext, RenewingTransport.forContext(context))
     internal constructor(transport: AttendanceTransport) : this(null, transport)
     private lateinit var api: ParticipantApi
     private var enrollment = ""

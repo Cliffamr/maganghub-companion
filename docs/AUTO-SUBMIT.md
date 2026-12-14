@@ -2,6 +2,10 @@
 
 User requested auto-send23.00 when no attendance exists, using their saved activities/messages. Clarification chosen: saved templates selected/confirmed for work actually done, plus custom activity list filling report drafts. This supersedes earlier no-auto-submit design only for a user-armed dated report; no general recurring attendance without daily confirmation.
 
+## Send time (0.8.1)
+
+User request: choose when the automatic send happens. The send time is one default setting (Jam kirim, 00.00 to 23.50, default 23.00) kept in plain preferences. Each armed dated report snapshots the minute it was approved with (`sendMinute`, stored encrypted; records without it are 23.00). The review dialog and consent sentence show that exact time and zone. The dispatch window is that minute through minute+9 on the same server date in the placement zone; the 23.50 cap keeps it before 23.59. Changing the setting never alters an already armed report. Everything else stays: per-date approval, trusted server clock, real GPS, no retry of uncertain sends, server decides whether attendance is open.
+
 ## Latest timezone correction
 
 The trusted instant remains authenticated `/system/time.data.datetime`; deadlines and report date use the internship placement province/regency in `/users/me`, not provider default zone, device timezone, domicile, or current GPS. Mapping WIB/WITA/WIT follows BMKG regional coverage. Unknown/malformed/conflicting placement codes block scheduling. Cached pre-placement clocks are invalidated; detected zone changes cancel the old dated authorization and require a new review. A mismatch between the API home date and placement date remains unknown/fail-closed; this does not prove provider cutoff rules differ per province.

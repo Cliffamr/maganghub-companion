@@ -8,7 +8,7 @@ import java.security.MessageDigest
 
 /** First-party own-session surveys. No paging parameters: the consumer contract has none. */
 class SurveyRepository private constructor(private val context: Context?, private val transport: AttendanceTransport) {
-    constructor(context: Context) : this(context.applicationContext, HttpsAttendanceTransport())
+    constructor(context: Context) : this(context.applicationContext, RenewingTransport.forContext(context))
     internal constructor(transport: AttendanceTransport) : this(null, transport)
     private val api = ParticipantApi(context, transport)
     private var rows = emptyList<JSONObject>()

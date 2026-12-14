@@ -55,6 +55,7 @@ jobs:
             # Push mode: the request file names the tag, title suffix and the exact commit CI built.
             TAG=$(python3 -c 'import json; print(json.load(open(".github/release-request.json"))["tag"])')
             SUMMARY=$(python3 -c 'import json; print(json.load(open(".github/release-request.json"))["summary"])')
+            NOTES_ONLY=$(python3 -c 'import json; print("true" if json.load(open(".github/release-request.json")).get("notes_only") is True else "false")')
             BUILT=$(python3 -c 'import json; print(json.load(open(".github/release-request.json"))["built_sha"])')
             [[ "$BUILT" =~ ^[0-9a-f]{40}$ ]] || { echo "built_sha must be a full commit SHA"; exit 1; }
             latest() {
@@ -64,14 +65,17 @@ jobs:
             BUILD_RUN=$(latest .github/workflows/android.yml)
             LAYOUT_RUN=$(latest .github/workflows/ui-layout.yml)
             [ -n "$BUILD_RUN" ] && [ -n "$LAYOUT_RUN" ] || { echo "No passing build and layout runs for $BUILT"; exit 1; }
-            { echo "TAG=$TAG"; echo "BUILD_RUN=$BUILD_RUN"; echo "LAYOUT_RUN=$LAYOUT_RUN"; echo "SUMMARY=$SUMMARY"; } >> "$GITHUB_ENV"
+            { echo "TAG=$TAG"; echo "BUILD_RUN=$BUILD_RUN"; echo "LAYOUT_RUN=$LAYOUT_RUN"; echo "SUMMARY=$SUMMARY"; echo "NOTES_ONLY=${NOTES_ONLY:-false}"; } >> "$GITHUB_ENV"
           fi
       - name: Validate inputs and the runs being released
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-test$ ]] || { echo "Tag must look like v0.7.2-test"; exit 1; }
           [[ "$BUILD_RUN" =~ ^[0-9]+$ && "$LAYOUT_RUN" =~ ^[0-9]+$ ]] || { echo "Run ids must be numeric"; exit 1; }
-          if gh api "repos/$REPO/releases/tags/$TAG" >/dev/null 2>&1; then echo "Release $TAG already exists; refusing to overwrite"; exit 1; fi
+          if gh api "repos/$REPO/releases/tags/$TAG" >/dev/null 2>&1; then
+            # notes_only corrects the text of an existing release; assets and tag are never touched.
+            [ "${NOTES_ONLY:-false}" = "true" ] || { echo "Release $TAG already exists; refusing to overwrite"; exit 1; }
+          elif [ "${NOTES_ONLY:-false}" = "true" ]; then echo "notes_only needs an existing release"; exit 1; fi
           check() {
             local id="$1" path="$2"
             gh api "repos/$REPO/actions/runs/$id" --jq '[.path,.status,.conclusion,.head_sha]|@tsv' > run.tsv
@@ -81,7 +85,7 @@ jobs:
             [ "$rstatus" = completed ] && [ "$rconclusion" = success ] || { echo "Run $id is $rstatus/$rconclusion"; exit 1; }
             # The ref may only add this workflow and its request file on top of the commit that CI actually built.
             git merge-base --is-ancestor "$rsha" HEAD || { echo "Run $id built $rsha, not an ancestor of this ref"; exit 1; }
-            CHANGED=$(git diff --name-only "$rsha" HEAD | grep -Ev '^\.github/(workflows/release\.yml|release-request\.json)$' || true)
+            CHANGED=$(git diff --name-only "$rsha" HEAD | grep -Ev '^\.github/(workflows/release\.yml|release-request\.json|release-notes\.md)$' || true)
             [ -z "$CHANGED" ] || { echo "Files changed since the built commit $rsha: $CHANGED"; exit 1; }
             echo "$rsha" >> built-shas.txt
           }
@@ -162,19 +166,11 @@ jobs:
           SHORT=${BUILT_SHA:0:7}
           BUILD_URL="https://github.com/$REPO/actions/runs/$BUILD_RUN"
           LAYOUT_URL="https://github.com/$REPO/actions/runs/$LAYOUT_RUN"
-          PREV=0.7.1
+          PREV=0.8.2
           cat > release/RELEASE-NOTES.md <<EOF
           # Magang Pengingat ${VERSION_NAME}-test
 
-          Pembaruan tampilan native. Biru first-party, label, ID, rute, kebijakan kirim dan data tidak berubah. Satu APK final.
-
-          ## Perubahan
-
-          - Komponen bersama: kartu lebih bulat dengan bayangan halus di mode terang, tombol utama bergradien biru, tombol sekunder bertint, komponen chip status dan judul bagian beraksen, lima ikon garis baru.
-          - Beranda: Hari Ini menjadi satu kartu hero dengan header tanggal/periode, ikon status 72dp yang mengikuti status laporan terverifikasi, tombol utama lebih besar, dan strip batas 23.59. Navigasi bawah memakai pil pada tab terpilih.
-          - Riwayat: tanggal terpilih menjadi lingkaran biru, hari ini berupa cincin, status hari tampil sebagai pil bertint. Simbol dan legenda status resmi tetap.
-          - Form presensi: dikelompokkan "Kehadiran dan lokasi" dan "Laporan harian"; sudut field lebih halus. Validasi, GPS dan alur kirim tidak diubah.
-          - Layar lain mengikuti komponen bersama tanpa tata letak baru.
+          $(cat .github/release-notes.md)
 
           ## Setelah memasang
 
@@ -216,6 +212,11 @@ jobs:
       - name: Create pre-release
         run: |
           set -euo pipefail
+          if [ "${NOTES_ONLY:-false}" = "true" ]; then
+            gh release edit "$TAG" --repo "$REPO" --title "Magang Pengingat ${VERSION_NAME}-test: ${SUMMARY}" --notes-file release/RELEASE-NOTES.md
+            gh release upload "$TAG" release/RELEASE-NOTES.md --repo "$REPO" --clobber
+            exit 0
+          fi
           gh release create "$TAG" --repo "$REPO" --target "$BUILT_SHA" --prerelease \
             --title "Magang Pengingat ${VERSION_NAME}-test: ${SUMMARY}" \
             --notes-file release/RELEASE-NOTES.md \

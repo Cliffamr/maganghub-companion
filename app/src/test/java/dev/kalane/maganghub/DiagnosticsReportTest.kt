@@ -49,4 +49,25 @@ class DiagnosticsReportTest {
         assertTrue(text, text.contains("Zona penempatan: Asia/Jakarta"))
         assertFalse(format(mapOf("lastHttpStatus" to 200, "sessionPresent" to true)).contains("Verifikasi sesi: Terverifikasi"))
     }
+
+    @Test fun penyebabSesiHanyaMenampilkanKodeYangDikenal() {
+        val text = format(mapOf("sessionPresent" to false, "sessionFailure" to "KEY_MISSING", "renewalFailure" to "REFRESH_REJECTED"))
+        assertTrue(text, text.contains("Penyebab sesi tidak tersedia: kunci enkripsi perangkat tidak tersedia"))
+        assertTrue(text, text.contains("Penyebab pembaruan token gagal: server menolak pembaruan token"))
+        val secret = "eyJ-secret-token-123"
+        val unknown = format(mapOf("sessionFailure" to secret, "renewalFailure" to 42))
+        assertFalse(unknown, unknown.contains(secret))
+        assertTrue(unknown, unknown.contains("Penyebab sesi tidak tersedia: Tidak tercatat"))
+        assertTrue(unknown, unknown.contains("Penyebab pembaruan token gagal: Tidak tercatat"))
+    }
+
+    @Test fun uangSakuHanyaMenampilkanKodeBerbentukTetap() {
+        val text = format(mapOf("allowanceFailure" to "kode milik.period_start, 5 menit lalu"))
+        assertTrue(text, text.contains("Uang Saku, kegagalan terakhir: kode milik.period_start, 5 menit lalu"))
+        for (bad in listOf("Rp 1.000.000 rek 1234567890", "kode A B", 7)) {
+            val unknown = format(mapOf("allowanceFailure" to bad))
+            assertTrue(unknown, unknown.contains("Uang Saku, kegagalan terakhir: Tidak tercatat"))
+        }
+        assertTrue(format(emptyMap()).contains("Uang Saku, kegagalan terakhir: Tidak tercatat"))
+    }
 }

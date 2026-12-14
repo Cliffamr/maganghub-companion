@@ -59,8 +59,8 @@ class AutoSubmitStore(context: Context) {
         require(validReport(report)) { "Laporan terjadwal tidak valid." }
         require(SessionVault(app).hasSession()) { "Login resmi diperlukan." }
         require(AppState(app).sessionVersion == report.sessionVersion) { "Sesi laporan sudah berubah." }
-        require(AutoSubmitPolicy.delay(AppState(app).serverClock(), report.date) != null) {
-            "Jadwal harus dibuat sebelum 23.00 menurut waktu server hari ini."
+        require(AutoSubmitPolicy.delay(AppState(app).serverClock(), report.date, report.sendMinute) != null) {
+            "Jadwal harus dibuat sebelum ${AutoSubmitPolicy.timeLabel(report.sendMinute)} menurut waktu server hari ini."
         }
         val root = readLocked()
         require(root.templates.any { it.id == report.templateId }) { "Template tidak ditemukan." }
@@ -131,7 +131,7 @@ class AutoSubmitStore(context: Context) {
         AutoSubmitPolicy.validUuid(report.id) && AutoSubmitPolicy.validDate(report.date) &&
             AutoSubmitPolicy.validUuid(report.ownerId) && report.sessionVersion >= 0L &&
             AutoSubmitPolicy.validUuid(report.templateId) &&
-            report.state == "ARMED" &&
+            report.state == "ARMED" && AutoSubmitPolicy.validSendMinute(report.sendMinute) &&
             AutoSubmitPolicy.templateErrors("valid", report.activity, report.lesson, report.obstacles).isEmpty() &&
             report.message.length <= MAX_MESSAGE
 
@@ -147,7 +147,7 @@ class AutoSubmitStore(context: Context) {
             val iv = Base64.decode(encodedIv, Base64.DEFAULT)
             if (iv.size != GCM_IV_SIZE || encrypted.isEmpty() || encrypted.size > MAX_BLOB) throw IllegalStateException("Penyimpanan otomatis rusak")
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+            cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, iv))
             cipher.updateAAD(AAD.toByteArray(StandardCharsets.UTF_8))
             decodeRoot(JSONObject(String(cipher.doFinal(encrypted), StandardCharsets.UTF_8)))
         } catch (error: IllegalStateException) {
@@ -159,7 +159,7 @@ class AutoSubmitStore(context: Context) {
 
     private fun writeLocked(root: Root) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key())
+        cipher.init(Cipher.ENCRYPT_MODE, key(true))
         cipher.updateAAD(AAD.toByteArray(StandardCharsets.UTF_8))
         val encrypted = cipher.doFinal(encodeRoot(root).toString().toByteArray(StandardCharsets.UTF_8))
         require(encrypted.size <= MAX_BLOB) { "Penyimpanan otomatis terlalu besar." }
@@ -173,8 +173,10 @@ class AutoSubmitStore(context: Context) {
     private fun encodeRoot(root: Root): JSONObject {
         val templates = JSONArray()
         root.templates.forEach { template ->
-            templates.put(JSONObject().put("id", template.id).put("name", template.name)
-                .put("activity", template.activity).put("lesson", template.lesson).put("obstacles", template.obstacles))
+            val item = JSONObject().put("id", template.id).put("name", template.name)
+                .put("activity", template.activity).put("lesson", template.lesson).put("obstacles", template.obstacles)
+            if (template.weekdays.isNotEmpty()) item.put("weekdays", AutoSubmitPolicy.weekdayCodes(template.weekdays))
+            templates.put(item)
         }
         val result = JSONObject().put("version", 1).put("templates", templates)
         root.scheduled?.let { result.put("scheduled", encodeReport(it)) }
@@ -185,7 +187,7 @@ class AutoSubmitStore(context: Context) {
         .put("id", report.id).put("date", report.date).put("owner_id", report.ownerId)
         .put("session_version", report.sessionVersion).put("template_id", report.templateId)
         .put("activity", report.activity).put("lesson", report.lesson).put("obstacles", report.obstacles)
-        .put("state", report.state).put("message", report.message)
+        .put("state", report.state).put("message", report.message).put("send_minute", report.sendMinute)
 
     private fun decodeRoot(root: JSONObject): Root {
         require(root.optInt("version", -1) == 1 && root.opt("templates") is JSONArray) { "Penyimpanan otomatis rusak" }
@@ -197,7 +199,12 @@ class AutoSubmitStore(context: Context) {
             val item = array.optJSONObject(index) ?: throw IllegalStateException("Penyimpanan otomatis rusak")
             val template = ReportTemplate(
                 requiredString(item, "id"), requiredString(item, "name"), requiredString(item, "activity"),
-                requiredString(item, "lesson"), requiredString(item, "obstacles")
+                requiredString(item, "lesson"), requiredString(item, "obstacles"),
+                when (val raw = item.opt("weekdays")) {
+                    null -> emptySet()
+                    is String -> AutoSubmitPolicy.parseWeekdays(raw) ?: throw IllegalStateException("Penyimpanan otomatis rusak")
+                    else -> throw IllegalStateException("Penyimpanan otomatis rusak")
+                }
             )
             if (!validTemplate(template) || !ids.add(template.id)) throw IllegalStateException("Penyimpanan otomatis rusak")
             templates += template
@@ -216,7 +223,13 @@ class AutoSubmitStore(context: Context) {
             requiredString(item, "id"), requiredString(item, "date"), requiredString(item, "owner_id"),
             requiredLong(item, "session_version"),
             requiredString(item, "template_id"), requiredString(item, "activity"), requiredString(item, "lesson"),
-            requiredString(item, "obstacles"), requiredString(item, "state"), requiredString(item, "message")
+            requiredString(item, "obstacles"), requiredString(item, "state"), requiredString(item, "message"),
+            // Records saved before 0.8.1 have no send_minute and were always 23.00.
+            when (val raw = item.opt("send_minute")) {
+                null -> AutoSubmitPolicy.DEFAULT_SEND_MINUTE
+                is Int -> raw
+                else -> throw IllegalStateException("Penyimpanan otomatis rusak")
+            }
         )
         if (!validReportStored(report)) throw IllegalStateException("Penyimpanan otomatis rusak")
         return report
@@ -226,6 +239,7 @@ class AutoSubmitStore(context: Context) {
         AutoSubmitPolicy.validUuid(report.id) && AutoSubmitPolicy.validDate(report.date) &&
             AutoSubmitPolicy.validUuid(report.ownerId) && report.sessionVersion >= 0L &&
             AutoSubmitPolicy.validUuid(report.templateId) && report.state in ALL_STATES &&
+            AutoSubmitPolicy.validSendMinute(report.sendMinute) &&
             AutoSubmitPolicy.templateErrors("valid", report.activity, report.lesson, report.obstacles).isEmpty() &&
             report.message.length <= MAX_MESSAGE
 
@@ -238,9 +252,11 @@ class AutoSubmitStore(context: Context) {
         else -> throw IllegalStateException("Penyimpanan otomatis rusak")
     }
 
-    private fun key(): SecretKey {
+    /** A missing key is created only when nothing encrypted exists yet; otherwise the stored data is kept untouched. */
+    private fun key(create: Boolean): SecretKey {
         val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        check(create && !prefs.contains(KEY_CIPHERTEXT)) { "Kunci penyimpanan otomatis tidak tersedia; data terenkripsi dipertahankan." }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)

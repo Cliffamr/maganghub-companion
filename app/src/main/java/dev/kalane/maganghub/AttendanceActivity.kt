@@ -76,6 +76,8 @@ class AttendanceActivity : ThemedActivity() {
     private lateinit var submitButton: Button
     private lateinit var locationButton: Button
     private var snapshot: AttendanceSnapshot? = null
+    private lateinit var copyButton: Button
+    private var copyGeneration = 0
     private var locationFix: GpsFix? = null
     private var locationListener: LocationListener? = null
     private var locationRequest = 0
@@ -100,6 +102,7 @@ class AttendanceActivity : ThemedActivity() {
     private val gatedViews = mutableListOf<View>()
     private val fieldGroups = mutableMapOf<Int, List<View>>()
     private val interactedFields = mutableSetOf<Int>()
+    private val touchedFields = mutableSetOf<Int>()
     private var validationAttempted = false
     private val draftStore by lazy { AttendanceDraftStore(applicationContext) }
     private data class DraftBinding(val owner: String, val date: String, val session: Long, val credentials: SessionVault.Credentials?)
@@ -329,6 +332,9 @@ class AttendanceActivity : ThemedActivity() {
         val reportSection = NativeUi.sectionTitle(this, "Laporan harian")
         gatedViews += reportSection
         card.addView(reportSection, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 20); bottomMargin = NativeUi.dp(this@AttendanceActivity, 4) })
+        copyButton = linkButton("Salin dari laporan sebelumnya") { copyPreviousReport() }
+        gatedViews += copyButton
+        card.addView(copyButton, LinearLayout.LayoutParams(-1, -2))
         activityText = multilineField(card, "Uraian aktivitas", ID_ACTIVITY)
         lessonText = multilineField(card, "Pembelajaran yang diperoleh", ID_LESSON)
         obstaclesText = multilineField(card, "Kendala yang dialami", ID_OBSTACLES)
@@ -395,6 +401,7 @@ class AttendanceActivity : ThemedActivity() {
         setPadding(0, NativeUi.dp(this@AttendanceActivity, 6), 0, NativeUi.dp(this@AttendanceActivity, 3))
     }
 
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun multilineField(parent: LinearLayout, name: String, id: Int): EditText {
         val fieldLabel = label(name).apply { labelFor = id }
         parent.addView(fieldLabel)
@@ -419,7 +426,12 @@ class AttendanceActivity : ThemedActivity() {
                 override fun afterTextChanged(s: Editable?) = Unit
             })
         }
-        edit.setOnFocusChangeListener { _, focused -> if (!focused) interactedFields += id; updateSubmitState() }
+        // Focus lost because the field was disabled/hidden by a reload is not the person leaving it empty.
+        edit.setOnTouchListener { _, event -> if (event.actionMasked == android.view.MotionEvent.ACTION_UP) touchedFields += id; false }
+        edit.setOnFocusChangeListener { view, focused ->
+            if (!focused && FieldValidationPolicy.countsAsInteraction(id in touchedFields, view.isEnabled, view.isShown)) interactedFields += id
+            updateSubmitState()
+        }
         NativeUi.interactive(edit, role = EditText::class.java.name)
         gatedViews += edit
         parent.addView(edit, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 12); bottomMargin = NativeUi.dp(this@AttendanceActivity, 3) })
@@ -544,6 +556,7 @@ class AttendanceActivity : ThemedActivity() {
             }
         }
         listOf(activityText, lessonText, obstaclesText, leaveReasonText, confirmation).forEach { it.isEnabled = result.editable && !result.surveyBlocked }
+        copyButton.visibility = if (result.editable && !result.surveyBlocked && result.log == null && !uncertainSubmission) View.VISIBLE else View.GONE
         if (!restored) leaveReasonText.setText(result.attendance?.optString("leave_reason", "") ?: "")
         locationButton.isEnabled = result.editable && !result.surveyBlocked && !statusLocked
         locationButton.alpha = if (locationButton.isEnabled) 1f else 0.5f
@@ -603,6 +616,67 @@ class AttendanceActivity : ThemedActivity() {
         }
         detailContent.visibility = View.VISIBLE
         updateSubmitState()
+    }
+
+    /** Fills the editor from the latest earlier official report; the user must still review, tick and send. */
+    private fun copyPreviousReport() {
+        val current = snapshot ?: return
+        if (!current.editable || current.surveyBlocked || current.log != null) return
+        val generation = ++copyGeneration
+        val version = current.sessionVersion
+        val date = current.date
+        copyButton.isEnabled = false
+        showCopyMessage("Mencari laporan sebelumnya di data resmi…", false)
+        executor.execute {
+            var found: Pair<String, AttendanceSnapshot>? = null
+            var failed = false
+            try {
+                SessionRenewal.prepare(applicationContext)
+                val earlier = ReportCopyPolicy.latestEarlier(AttendanceRepository(this).historySnapshot(null).days, date)
+                if (earlier != null) {
+                    found = AttendanceRepository(this).load(earlier).takeIf { it.sessionVersion == version }?.let { earlier to it }
+                }
+            } catch (_: Exception) { failed = true }
+            if (!alive) return@execute
+            runOnUiThread {
+                if (!alive || generation != copyGeneration) return@runOnUiThread
+                copyButton.isEnabled = true
+                val live = snapshot
+                if (live == null || live.date != date || live.sessionVersion != version || !SessionVault(this).matches(version)) return@runOnUiThread
+                val source = found
+                when {
+                    failed -> showCopyMessage("Laporan sebelumnya belum dapat dimuat dari data resmi. Isi manual atau coba lagi.", true)
+                    source == null -> showCopyMessage("Belum ada laporan sebelumnya yang dapat disalin pada periode ini.", false)
+                    else -> applyCopiedReport(source.first, source.second.log)
+                }
+            }
+        }
+    }
+
+    private fun showCopyMessage(message: String, error: Boolean) {
+        stateView.text = message
+        stateView.setTextColor(if (error) NativeUi.DANGER else NativeUi.MUTED)
+        stateView.visibility = View.VISIBLE
+    }
+
+    private fun applyCopiedReport(date: String, log: org.json.JSONObject?) {
+        val activity = log?.optString("activity_log").orEmpty().trim()
+        val lesson = log?.optString("lesson_learned").orEmpty().trim()
+        val obstacles = log?.optString("obstacles").orEmpty().trim()
+        if (activity.isEmpty() && lesson.isEmpty() && obstacles.isEmpty()) {
+            showCopyMessage("Laporan ${displayDate(date)} tidak memuat isian yang dapat disalin.", false)
+            return
+        }
+        fun fill() {
+            activityText.setText(activity); lessonText.setText(lesson); obstaclesText.setText(obstacles)
+            confirmation.isChecked = false
+            showCopyMessage("Isian disalin dari laporan ${displayDate(date)}. Tinjau dan sesuaikan dengan kegiatan hari ini, lalu centang pernyataan sebelum mengirim.", false)
+        }
+        if (listOf(activityText, lessonText, obstaclesText).any { it.text.isNotBlank() }) {
+            AlertDialog.Builder(this).setTitle("Ganti isian saat ini?")
+                .setMessage("Isian yang sudah ada akan diganti dengan laporan ${displayDate(date)}.")
+                .setNegativeButton("Batal", null).setPositiveButton("Ganti") { _, _ -> fill() }.show()
+        } else fill()
     }
 
     private fun isRevision(value: AttendanceSnapshot): Boolean {
@@ -675,7 +749,7 @@ class AttendanceActivity : ThemedActivity() {
             listOf(activityText, lessonText, obstaclesText, leaveReasonText, confirmation).forEach { it.isEnabled = editable }
             for (field in listOf(activityText, lessonText, obstaclesText, leaveReasonText)) {
                 val length = field.text.toString().trim().length
-                val invalid = current?.editable == true && length < MIN_TEXT && (validationAttempted || field.id in interactedFields)
+                val invalid = FieldValidationPolicy.isInvalid(length, MIN_TEXT, current?.editable == true, validationAttempted, field.id in interactedFields)
                 setFieldBorder(field, if (invalid) NativeUi.DANGER else if (field.hasFocus()) NativeUi.BLUE else NativeUi.CONTROL_BORDER)
                 field.setHintTextColor(NativeUi.MUTED)
                 findViewById<View>(android.R.id.content)?.findViewWithTag<TextView>("helper:${field.id}")?.apply {
