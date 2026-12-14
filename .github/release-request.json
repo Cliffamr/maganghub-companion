@@ -1,5 +1,5 @@
 {
-  "tag": "v0.8.2-test",
-  "summary": "token ditolak server diperbarui otomatis, kolom form tidak merah palsu",
-  "built_sha": "5fa8eb98c784603130e33536ddb29073428a18ce"
+  "tag": "v0.8.3-test",
+  "summary": "Uang Saku menampilkan kode penyebab dan menerima bentuk data wajar",
+  "built_sha": "26b457c4015ca15cbbd57e34f88e2914ab3bc25d"
 }
