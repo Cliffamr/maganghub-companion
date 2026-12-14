@@ -15,6 +15,26 @@ Pendamping MagangHub **tidak resmi**, Android native dengan inti Rust. Tidak ber
 - Jaringan/error/sesi berakhir/data lama adalah **status tidak diketahui**, bukan belum presensi.
 - Alarm kritis dapat memberi peringatan aman saat status belum dapat diperiksa; bunyi maksimal 60 detik. Ini bukan klaim peserta belum hadir.
 
+## Rilis 0.7.2 — poles tampilan native
+
+[Unduh 0.7.2 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.7.2-test). Biru, label, ID, rute, kebijakan kirim dan data tidak berubah. Kartu dan tombol lebih halus, Beranda memakai kartu hero "Hari Ini" dengan ikon status, navigasi bawah berpil, tanggal terpilih di Riwayat menjadi lingkaran fokus, form presensi dikelompokkan. Source `40a768f`, versi 0.7.2/code14: 196 JVM + 225 native, 57 tes APK release, upgrade 0.7.1 ke 0.7.2 tanpa uninstall dan matriks layout terang/gelap lulus di CI. Tampilan baru hanya diuji pada fixture, belum di HP nyata. Pasang menimpa 0.7.1; signer sama.
+
+## Rilis 0.7.1 — pembaruan sesi native
+
+[Unduh 0.7.1 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.7.1-test). Token yang mendekati kedaluwarsa diperbarui lewat endpoint refresh API resmi dengan cookie API yang dikelola WebView, **setelah persetujuan pengguna sekali** di Akun (Izinkan pembaruan sesi). Pemilik dan peran peserta diperiksa sebelum token baru diterima; rotasi akun yang sama tidak mengganti draf, template atau persetujuan jadwal per tanggal. Tidak ada pengulangan otomatis laporan, survei, unggahan, pengunduran diri atau logout; diagnosis tetap hanya GET. Source `cfdb19b`: 196 JVM + 225 native, 57 tes APK release lulus. SSO/cookie di HP nyata belum diuji; sesi yang dicabut server tetap memerlukan masuk resmi.
+
+## Rilis 0.7.0 — mode malam dan empat menu
+
+[Unduh 0.7.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.7.0-test). Tema Sistem/Terang/Gelap (Akun, Tema aplikasi; default Sistem, preferensi lokal). Akun dipisah menjadi identitas, Informasi Magang dan koneksi. Uang Saku, Evaluasi Bulanan dan Kurikulum memakai pemilih periode ringkas dengan panah 48dp, tanggal lengkap dan label terpisah; halaman Uang Saku tetap baca-saja. Source `695464e`: 194 JVM + 206 native, 38 tes APK release, matriks 10 konfigurasi terang/gelap (224 PNG). Foto remote belum ditambahkan; avatar inisial dipakai.
+
+## Rilis 0.6.2 — panah kembali ringkas
+
+[Unduh 0.6.2 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.6.2-test). Tombol Kembali besar diganti panah kiri kecil di samping judul pada tujuh layar peserta dan diagnosis; area sentuh tetap 48dp dan nama aksesibel "Kembali". Tidak ada perubahan API, sesi, template/draf, GPS atau persetujuan kirim. Source `3e28c97`: 194 JVM + 191 native lulus.
+
+## Rilis 0.6.1 — perapian UI native
+
+[Unduh 0.6.1 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.6.1-test). Perapian berdasarkan sembilan temuan audit: Beranda memprioritaskan status dan tindakan hari ini, label dan error kolom lebih jelas, kontras dan fokus diperjelas, kalender tetap tujuh kolom dengan target 44dp pada 320dp, keyboard tidak menutup editor, diagnosis dikelompokkan. Source `8d335de`: 194 JVM + 189 native lulus. Pasang menimpa 0.6.0 tanpa uninstall; signer sama.
+
 ## Rilis0.6.0 — perlindungan data lokal
 
 [Unduh0.6.0 dan peringatan instalasi](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.6.0-test). Signing tetap, backup–restore template melalui SAF, draft terenkripsi dengan pemulihan eksplisit, diagnosis native aman. Logout mempertahankan template dan mencabut jadwal/draft pribadi. Exacte4db6dd:193JVM+180native lulus;20tes tambahan pada APK release dan penggantian tanpa uninstall mempertahankan fixture terenkripsi.
@@ -49,9 +69,9 @@ Bagian ini menjelaskan source pengembangan, **bukan jaminan seluruh fitur sudah 
 
 Login dilakukan pengguna pada halaman HTTPS SIAPKerja di dalam WebView resmi. Callback SSO tidak diganti. Aplikasi tidak membaca kolom password, memasang JavaScript-native bridge, atau mengirim password ke server.
 
-Setelah login, pengguna memilih apakah sesi resmi boleh disimpan **secara lokal** untuk pemeriksaan status dan tindakan form yang dikonfirmasi sendiri. Token disimpan dengan AES/GCM dan kunci AndroidKeyStore. Cookie refresh belum disalin; saat token kedaluwarsa aplikasi meminta login ulang. Tidak ada backend penyimpan sesi, pengiriman telemetry tambahan, data peserta contoh, maupun credential di source/build CI. Backup aplikasi dimatikan.
+Setelah login, pengguna memilih apakah sesi resmi boleh disimpan **secara lokal** untuk pemeriksaan status dan tindakan form yang dikonfirmasi sendiri. Token disimpan dengan AES/GCM dan kunci AndroidKeyStore. Sejak 0.7.1, token yang mendekati kedaluwarsa dapat diperbarui lewat endpoint refresh API resmi setelah persetujuan pengguna; bila pembaruan tidak mungkin, aplikasi meminta login ulang. Tidak ada backend penyimpan sesi, pengiriman telemetry tambahan, data peserta contoh, maupun credential di source/build CI. Backup aplikasi dimatikan.
 
-API resmi yang dipakai untuk pengingat: `GET https://monev-api.maganghub.kemnaker.go.id/api/v1/users/me/home` dan `GET /system/time` melalui sesi akun yang sama. Waktu server disimpan bersama titik penghitung monotonik dan identitas boot; cache maksimum 24 jam, tidak ditebak dari jam HP. Jika clock belum valid, alarm deadline belum dijadwalkan. Refresh tanpa cookie belum didukung; token kedaluwarsa meminta login ulang. Aplikasi tidak mengakses daftar peserta/admin. Form presensi/laporan dan riwayat dirender native mengikuti web resmi. Pengiriman manual setelah tinjauan dan tombol Kirim; pengiriman terjadwal setelah persetujuan isi/tanggal pada layar Kegiatan & Kirim Otomatis. Lokasi GPS asli diambil setelah izin eksplisit; tidak ada lokasi palsu. Draft/revisi mengikuti kontrak endpoint resmi. Riwayat memakai periode bulanan yang dimulai dari tanggal awal magang pada profil resmi, termasuk periode lintas bulan; kegagalan atau hasil kirim tidak pasti tidak dianggap sukses dan tidak diulang otomatis.
+API resmi yang dipakai untuk pengingat: `GET https://monev-api.maganghub.kemnaker.go.id/api/v1/users/me/home` dan `GET /system/time` melalui sesi akun yang sama. Waktu server disimpan bersama titik penghitung monotonik dan identitas boot; cache maksimum 24 jam, tidak ditebak dari jam HP. Jika clock belum valid, alarm deadline belum dijadwalkan. Refresh tanpa cookie API tidak didukung; token yang tidak dapat diperbarui meminta login ulang. Aplikasi tidak mengakses daftar peserta/admin. Form presensi/laporan dan riwayat dirender native mengikuti web resmi. Pengiriman manual setelah tinjauan dan tombol Kirim; pengiriman terjadwal setelah persetujuan isi/tanggal pada layar Kegiatan & Kirim Otomatis. Lokasi GPS asli diambil setelah izin eksplisit; tidak ada lokasi palsu. Draft/revisi mengikuti kontrak endpoint resmi. Riwayat memakai periode bulanan yang dimulai dari tanggal awal magang pada profil resmi, termasuk periode lintas bulan; kegagalan atau hasil kirim tidak pasti tidak dianggap sukses dan tidak diulang otomatis.
 
 **Login WebView, refresh sesi background dan aturan layanan pihak ketiga harus diverifikasi dengan akun/perangkat pengguna.** Login yang pernah berhasil pada alat audit bukan bukti login aplikasi ini sudah lolos. Provider dapat mengubah atau menolak integrasi; aplikasi harus gagal aman dan meminta login ulang.
 
@@ -77,4 +97,4 @@ WorkManager dapat ditunda Doze/penghemat baterai; interval 30 menit bukan jamina
 
 ## Distribusi
 
-APK debug untuk sideload/pengujian, bukan release Play Store. Jangan mengunggah ke Play sebelum aturan provider, penandatanganan release, kebijakan exact alarm/foreground service, privasi dan acceptance perangkat terpenuhi. Repo publik maupun privat tidak boleh berisi password/token, surat pribadi, roster atau screenshot akun nyata. APK uji ditandatangani kunci debug runner; periksa perbedaan sertifikat sebelum upgrade. Uninstall menghapus sesi/pengaturan/template lokal, bukan data resmi MagangHub.
+APK uji (pre-release `-test`) untuk sideload, bukan release Play Store. Jangan mengunggah ke Play sebelum aturan provider, penandatanganan release, kebijakan exact alarm/foreground service, privasi dan acceptance perangkat terpenuhi. Repo publik maupun privat tidak boleh berisi password/token, surat pribadi, roster atau screenshot akun nyata. Sejak 0.6.0 APK ditandatangani kunci tetap (sertifikat SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`), sehingga pembaruan menimpa tanpa uninstall; APK 0.5.x memakai sertifikat berbeda, periksa sebelum upgrade. Uninstall menghapus sesi/pengaturan/template lokal, bukan data resmi MagangHub.
