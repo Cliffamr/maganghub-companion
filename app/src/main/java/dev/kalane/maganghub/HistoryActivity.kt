@@ -75,11 +75,11 @@ class HistoryActivity : ThemedActivity() {
     }
 
     private fun buildUi() {
-        val root = ScrollView(this).apply {
+        val frame = NativeUi.column(this).apply {
             background = NativeUi.pageBackground()
-            isFillViewport = true
             fitsSystemWindows = true
         }
+        val root = ScrollView(this).apply { isFillViewport = true }
         val body = NativeUi.column(this).apply { setPadding(dp(4), dp(16), dp(4), dp(16)) }
         root.addView(body)
         body.addView(NativeUi.text(this, "Riwayat Kehadiran", 24, NativeUi.INK, true).apply { id = ID_TITLE; setPadding(dp(12), 0, dp(12), 0) })
@@ -101,8 +101,22 @@ class HistoryActivity : ThemedActivity() {
         body.addView(retryButton)
         rows = NativeUi.column(this).apply { id = ID_ROWS; setPadding(dp(12), 0, dp(12), 0) }
         body.addView(rows)
-        setContentView(root)
+        frame.addView(root, LinearLayout.LayoutParams(-1, 0, 1f))
+        // Same capsule as the home shell so Riwayat reads as a tab, not a separate screen.
+        frame.addView(NativeUi.navigation(this, "Riwayat") { openTab(it) },
+            LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(4), dp(16), dp(12)) })
+        setContentView(frame)
     }
+
+    private fun openTab(label: String) {
+        if (label == "Riwayat") return
+        startActivity(Intent(this, MainActivity::class.java).putExtra("page", label)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        finish()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun finish() { super.finish(); overridePendingTransition(0, 0) }
 
     private fun loadHistory(index: Int? = null) {
         if (!alive) return

@@ -1,5 +1,5 @@
 {
-  "tag": "v0.9.1-test",
-  "summary": "Uang Saku tidak lagi gagal karena nomor halaman, ringkasan Perkembangan lebih ringkas",
-  "built_sha": "626c3a2215f467829c761ba98c7712100ad7899f"
+  "tag": "v0.9.2-test",
+  "summary": "Riwayat memakai kapsul navigasi yang sama, dan kapsul bisa digeser untuk pindah tab",
+  "built_sha": "62788e129ea3e9be17e59f2cd64497413f95e201"
 }

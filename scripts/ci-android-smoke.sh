@@ -17,7 +17,7 @@ gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunner
 timeout 20s adb uninstall dev.kalane.maganghub.test || true
 timeout 20s adb uninstall dev.kalane.maganghub || true
 for phase in seed verify; do
-    apk="$RUNNER_TEMP/magang-0.9.0.apk"
+    apk="$RUNNER_TEMP/magang-0.9.1.apk"
     [ "$phase" = seed ] || apk=app/build/outputs/apk/release/app-release.apk
     timeout 30s adb install -r "$apk"
     timeout 30s adb install -r app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
