@@ -50,6 +50,32 @@ internal object SessionRenewal {
 
     @JvmStatic fun ensure(
         context: Context, transport: AttendanceTransport, cookies: SessionCookieBridge, margin: Long
+    ): Boolean = renew(context, transport, cookies, margin, null)
+
+    /**
+     * The server rejected [rejectedToken] although its `exp` may still be in the future (for example rotated by the
+     * official page). Renew without the `exp` preflight; true also when the vault already holds a newer token.
+     */
+    @JvmStatic fun refreshAfterRejection(
+        context: Context, transport: AttendanceTransport, cookies: SessionCookieBridge, rejectedToken: String
+    ): Boolean = renew(context, transport, cookies, SessionTokenPolicy.DEFAULT_MARGIN, rejectedToken)
+
+    /** Credentials to retry a rejected read with, or null when renewal did not happen or the session generation changed. */
+    internal fun credentialsAfterRejection(context: Context, rejectedToken: String): SessionVault.Credentials? {
+        if (Looper.myLooper() == Looper.getMainLooper() || Thread.holdsLock(SessionVault.SESSION_LOCK)) return null
+        val app = context.applicationContext
+        val state = AppState(app)
+        val version = synchronized(SessionVault.SESSION_LOCK) { state.sessionVersion }
+        if (!refreshAfterRejection(app, HttpsAttendanceTransport(), browser, rejectedToken)) return null
+        return synchronized(SessionVault.SESSION_LOCK) { if (state.sessionVersion == version) SessionVault(app).credentials() else null }
+    }
+
+    /** Boolean form for callers that re-read the vault themselves. */
+    internal fun refreshAfterRejection(context: Context, rejectedToken: String): Boolean =
+        credentialsAfterRejection(context, rejectedToken) != null
+
+    private fun renew(
+        context: Context, transport: AttendanceTransport, cookies: SessionCookieBridge, margin: Long, rejected: String?
     ): Boolean = synchronized(flight) renewal@ {
         val vault = SessionVault(context)
         val state = AppState(context)
@@ -75,9 +101,13 @@ internal object SessionRenewal {
                 } catch (_: Exception) { false }
             }
         }
-        if (!SessionTokenPolicy.needsRefresh(old.accessToken, System.currentTimeMillis() / 1000, margin)) return@renewal true
+        if (rejected == null) {
+            if (!SessionTokenPolicy.needsRefresh(old.accessToken, System.currentTimeMillis() / 1000, margin)) return@renewal true
+        } else if (old.accessToken != rejected) return@renewal true
         val log = SessionFailureLog(context)
         if (!vault.renewalEnabled()) { log.record("renewal", SessionFailure.NO_CONSENT); return@renewal false }
+        // Overwritten by a more specific reason below; kept when the attempt ends without one.
+        if (rejected != null) log.record("renewal", SessionFailure.TOKEN_REJECTED)
         val key = version to old
         if (failed == key && SystemClock.elapsedRealtime() - failedAt < 5000) return@renewal false
         fun current() = state.sessionVersion == version && vault.credentials() == old && vault.renewalEnabled()

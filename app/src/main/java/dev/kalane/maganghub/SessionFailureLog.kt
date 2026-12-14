@@ -10,6 +10,7 @@ internal enum class SessionFailure(val label: String) {
     INVALID_PAYLOAD("isi sesi tersimpan tidak valid"),
     USER_DISCONNECT("sesi diputus dari aplikasi"),
     NO_CONSENT("pembaruan token belum diizinkan"),
+    TOKEN_REJECTED("server menolak token tersimpan; pembaruan dicoba"),
     NO_COOKIE("cookie API resmi tidak ditemukan di WebView"),
     REFRESH_REJECTED("server menolak pembaruan token"),
     PROFILE_REJECTED("server menolak verifikasi profil"),

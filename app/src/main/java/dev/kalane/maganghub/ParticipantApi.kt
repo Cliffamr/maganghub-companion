@@ -49,8 +49,9 @@ internal class ParticipantApi(private val context: Context?, private val transpo
                 else "Tidak dapat terhubung ke server resmi. Periksa koneksi dan coba lagi.", retryable = true)
         }
         guard()
-        if (response.status == 401 || response.authenticationRequired) throw AttendanceRepositoryException(
-            "Sesi resmi tidak diterima (HTTP ${response.status}). Masuk kembali ke SIAPKerja lalu simpan sesi resmi.")
+        if (response.status == 401 || response.authenticationRequired) throw AttendanceRepositoryException(SessionRejectionPolicy.message(
+            "Sesi resmi tidak diterima (HTTP ${response.status}). Masuk kembali ke SIAPKerja lalu simpan sesi resmi.",
+            context?.let { SessionFailureLog(it).last("renewal") }))
         if (response.status == 403) throw AttendanceRepositoryException(
             "Akses data ditolak (HTTP 403). Periksa akses akun melalui login resmi.")
         if (response.status == 429) throw AttendanceRepositoryException(

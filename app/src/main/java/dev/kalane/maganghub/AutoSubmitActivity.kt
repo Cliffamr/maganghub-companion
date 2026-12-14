@@ -73,6 +73,7 @@ class AutoSubmitActivity : ThemedActivity() {
     private var clock: JSONObject? = null
     private val fieldHelpers = mutableMapOf<EditText, TextView>()
     private val interactedFields = mutableSetOf<EditText>()
+    private val touchedFields = mutableSetOf<EditText>()
     private var validationAttempted = false
 
     private lateinit var statusView: TextView
@@ -382,6 +383,7 @@ class AutoSubmitActivity : ThemedActivity() {
         return field
     }
 
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun attachHelper(parent: LinearLayout, field: EditText, minimum: Int, maximum: Int) {
         val helper = NativeUi.text(this, "", 13, NativeUi.MUTED).apply {
             setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 5), 0, NativeUi.dp(this@AutoSubmitActivity, 8))
@@ -402,7 +404,11 @@ class AutoSubmitActivity : ThemedActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { if (field.hasFocus()) interactedFields += field; refresh() }
             override fun afterTextChanged(s: Editable?) = Unit
         })
-        field.setOnFocusChangeListener { _, focused -> if (!focused) interactedFields += field; refresh() }
+        field.setOnTouchListener { _, event -> if (event.actionMasked == android.view.MotionEvent.ACTION_UP) touchedFields += field; false }
+        field.setOnFocusChangeListener { view, focused ->
+            if (!focused && FieldValidationPolicy.countsAsInteraction(field in touchedFields, view.isEnabled, view.isShown)) interactedFields += field
+            refresh()
+        }
         refresh()
     }
 

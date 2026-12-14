@@ -13,7 +13,7 @@ data class ParticipantHome(val accountId: String, val date: String, val underSup
     val pendingCount: Int? = null)
 
 class ParticipantHomeRepository private constructor(private val context: Context?, private val transport: AttendanceTransport) {
-    constructor(context: Context) : this(context.applicationContext, HttpsAttendanceTransport())
+    constructor(context: Context) : this(context.applicationContext, RenewingTransport.forContext(context))
     internal constructor(transport: AttendanceTransport) : this(null, transport)
 
     fun load(): ParticipantHome {

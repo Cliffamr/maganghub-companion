@@ -102,6 +102,7 @@ class AttendanceActivity : ThemedActivity() {
     private val gatedViews = mutableListOf<View>()
     private val fieldGroups = mutableMapOf<Int, List<View>>()
     private val interactedFields = mutableSetOf<Int>()
+    private val touchedFields = mutableSetOf<Int>()
     private var validationAttempted = false
     private val draftStore by lazy { AttendanceDraftStore(applicationContext) }
     private data class DraftBinding(val owner: String, val date: String, val session: Long, val credentials: SessionVault.Credentials?)
@@ -400,6 +401,7 @@ class AttendanceActivity : ThemedActivity() {
         setPadding(0, NativeUi.dp(this@AttendanceActivity, 6), 0, NativeUi.dp(this@AttendanceActivity, 3))
     }
 
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun multilineField(parent: LinearLayout, name: String, id: Int): EditText {
         val fieldLabel = label(name).apply { labelFor = id }
         parent.addView(fieldLabel)
@@ -424,7 +426,12 @@ class AttendanceActivity : ThemedActivity() {
                 override fun afterTextChanged(s: Editable?) = Unit
             })
         }
-        edit.setOnFocusChangeListener { _, focused -> if (!focused) interactedFields += id; updateSubmitState() }
+        // Focus lost because the field was disabled/hidden by a reload is not the person leaving it empty.
+        edit.setOnTouchListener { _, event -> if (event.actionMasked == android.view.MotionEvent.ACTION_UP) touchedFields += id; false }
+        edit.setOnFocusChangeListener { view, focused ->
+            if (!focused && FieldValidationPolicy.countsAsInteraction(id in touchedFields, view.isEnabled, view.isShown)) interactedFields += id
+            updateSubmitState()
+        }
         NativeUi.interactive(edit, role = EditText::class.java.name)
         gatedViews += edit
         parent.addView(edit, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 12); bottomMargin = NativeUi.dp(this@AttendanceActivity, 3) })
@@ -742,7 +749,7 @@ class AttendanceActivity : ThemedActivity() {
             listOf(activityText, lessonText, obstaclesText, leaveReasonText, confirmation).forEach { it.isEnabled = editable }
             for (field in listOf(activityText, lessonText, obstaclesText, leaveReasonText)) {
                 val length = field.text.toString().trim().length
-                val invalid = current?.editable == true && length < MIN_TEXT && (validationAttempted || field.id in interactedFields)
+                val invalid = FieldValidationPolicy.isInvalid(length, MIN_TEXT, current?.editable == true, validationAttempted, field.id in interactedFields)
                 setFieldBorder(field, if (invalid) NativeUi.DANGER else if (field.hasFocus()) NativeUi.BLUE else NativeUi.CONTROL_BORDER)
                 field.setHintTextColor(NativeUi.MUTED)
                 findViewById<View>(android.R.id.content)?.findViewWithTag<TextView>("helper:${field.id}")?.apply {

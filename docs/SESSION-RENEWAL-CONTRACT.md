@@ -34,6 +34,15 @@ Keluhan: sesi lokal tampak hilang secara acak ("Masuk ke SIAPKerja lalu pilih Si
 - Persetujuan pemulihan: setelah pengguna sekali menyimpan sesi (dialog menjelaskan ini) atau mengizinkan pembaruan sesi, aplikasi menyimpan penanda terpisah (flag + tag hash pemilik, tanpa id akun). Saat dashboard resmi dibuka di layar Masuk ke SIAPKerja dan sesi lokal hilang atau tokennya sudah kedaluwarsa, token dari sessionStorage dibaca, `/users/me` diverifikasi sebagai peserta, dan sesi disimpan tanpa dialog **hanya bila akun sama dengan penanda**. Akun lain tetap memakai dialog. Token yang masih sehat tidak pernah diganti; akun sama dengan token kedaluwarsa dirotasi di tempat sehingga draf dan persetujuan bertanggal tidak berpindah generasi.
 - Tidak ada login tersembunyi, tidak membaca password, tidak ada permintaan bisnis. Putus tautan/keluar akun mencabut penanda. Pemulihan membutuhkan layar WebView terbuka; tidak berjalan di latar belakang.
 
+## Tambahan 0.8.2: token ditolak padahal belum kedaluwarsa
+
+Keluhan: layar native gagal ("belum terverifikasi") padahal sesi di WebView masih hidup. Diagnosis 0.8.1 menunjukkan sesi lokal ada dan tidak ada pembaruan gagal tercatat, jadi pembaruan tidak pernah dicoba: sebelumnya pembaruan hanya dipicu pra-cek `exp` JWT, sedangkan respons 401 tidak memicunya.
+
+- `SessionRenewal.refreshAfterRejection` memperbarui tanpa pra-cek `exp` bila server menolak token yang sama dengan yang tersimpan (401, atau 403 dengan `X-Authentication-Required`). Alur lain tidak berubah: persetujuan, single-flight, cookie API dari WebView, verifikasi pemilik `/users/me`, guard generasi, cache gagal 5 detik. Bila vault sudah memegang token lebih baru, hanya mengembalikan "coba lagi".
+- `RenewingTransport` membungkus repositori baca: **hanya GET**, diulang **sekali** dengan token baru dan hanya bila generasi sesi sama. POST/PUT/PATCH/DELETE (presensi, laporan, survei, logout, pengunduran diri) tidak pernah dibungkus ulang atau diulang. `OfficialApi.check` memakai jalur yang sama.
+- Alasan baru `TOKEN_REJECTED` dicatat di slot "renewal" lalu ditimpa alasan yang lebih spesifik bila pembaruan gagal; pesan error layar menambahkan penyebab terakhir (kode saja).
+- Belum diverifikasi di perangkat/akun nyata: dasar perubahan adalah analisis kode dan kontrak klien resmi.
+
 ## Penerimaan
 
 Focused RED expiry+cookie-present pada native, CASrotation/generation, concurrent singleflight, crossaccount/replacement/logout, Set-Cookie, networkfailure, absencecookie, read-only diagnostics. Lalu satu gate lengkap/regresi/release/upgrade, tanpa APK intermediatepublik. SDK/NDK tetap remote; cadangan disk minimal1GiB. Userdata produksi tidak dipakaifixture.

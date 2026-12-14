@@ -21,7 +21,7 @@ class ReviewMonitorRepository private constructor(
     private val appContext: Context?,
     private val transport: AttendanceTransport
 ) {
-    constructor(context: Context) : this(context.applicationContext, HttpsAttendanceTransport())
+    constructor(context: Context) : this(context.applicationContext, RenewingTransport.forContext(context))
     internal constructor(transport: AttendanceTransport) : this(null, transport)
 
     fun snapshot(): ReviewMonitorSnapshot {

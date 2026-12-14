@@ -71,3 +71,8 @@ User-approved: stop losing the local session and make recovery one visit to the 
 - When consent exists and the session is gone, the Akun text says to open "Masuk ke SIAPKerja"; the session is saved automatically for the same account once the dashboard loads, with a short toast. A different account still gets the explicit dialog.
 - Kirim Otomatis gets a secondary "Jam kirim: HH.mm" button (24-hour picker, 00.00-23.50, default 23.00). The primary button, review text and consent sentence use the chosen time; an armed schedule keeps the time it was approved with.
 - The 0.8.0 session-warning notification opens the official page directly when that consent exists.
+
+## Approved follow-up: 0.8.2 (rejected token and false red fields)
+
+- Home/Riwayat errors may append "Penyebab pembaruan token: …" (a recorded cause label, never a code, token or account id). No new screens, colours or IDs.
+- Required text fields turn red only after the person touched and left them, or after a send attempt; a reload that disables or hides a field never marks it.

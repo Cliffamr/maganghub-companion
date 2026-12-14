@@ -1,9 +1,9 @@
-Perbaikan sesi hilang dan pemulihan lebih mudah. Biru first-party, label, ID, rute dan kebijakan kirim tidak berubah. Satu APK final.
+Perbaikan sesi aplikasi yang tampak hilang padahal WebView masih login, dan error merah palsu di form. Biru first-party, label, ID, rute dan kebijakan kirim tidak berubah. Satu APK final.
 
 ## Perubahan
 
-- Sesi hilang acak: membaca sesi terenkripsi tidak lagi membuat kunci Keystore baru bila kunci sesaat tidak tersedia, sehingga data lama tidak lagi tertimpa (juga untuk template/jadwal kirim otomatis).
-- Alasan tercatat (kode saja, tanpa token/cookie/data akun): di Akun, "Koneksi akun", dan di Diagnosis ada "Penyebab sesi tidak tersedia" dan "Penyebab pembaruan token gagal".
-- Pemulihan otomatis: setelah sekali Simpan sesi (dialog kini menjelaskannya) atau Izinkan pembaruan sesi, sesi akun yang sama disimpan otomatis saat dashboard resmi terbuka di Masuk ke SIAPKerja, tanpa dialog. Akun lain tetap meminta persetujuan. Putus tautan mencabut izin ini.
-- Notifikasi peringatan sesi membuka halaman resmi langsung bila izin pemulihan ada.
-- Kirim otomatis: jam kirim dapat dipilih (tombol "Jam kirim", 00.00–23.50, bawaan 23.00). Setiap jadwal menyimpan jam yang kamu setujui; persetujuan tetap per tanggal dan jendela kirim 10 menit dari jam itu. Jadwal yang sudah aktif tidak berubah.
+- Sesi ditolak server padahal token belum kedaluwarsa: sebelumnya aplikasi hanya memperbarui token berdasarkan waktu `exp`, sehingga respons 401 tidak memicu apa pun dan layar Beranda/Riwayat gagal "belum terverifikasi". Kini 401 (atau 403 dengan penanda autentikasi) memicu pembaruan token dari WebView dan permintaan baca (GET) diulang satu kali.
+- Pengiriman presensi/laporan, survei, logout dan pengunduran diri tidak pernah diulang otomatis.
+- Bila pembaruan tetap gagal, pesan dan Diagnosis menyebut penyebab terakhir (kode saja, tanpa token/cookie/data akun).
+- Form laporan: kolom wajib yang belum disentuh tidak lagi menjadi merah hanya karena data dimuat ulang atau kolom dinonaktifkan sementara.
+- Catatan jujur: akar masalah disimpulkan dari analisis kode dan Diagnosis 0.8.1; belum terbukti di perangkat/akun nyata. Kotak melayang saat menyorot teks adalah lup bawaan Android.

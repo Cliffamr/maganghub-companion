@@ -118,7 +118,7 @@ class AttendanceRepository private constructor(
     private val appContext: Context?,
     private val transport: AttendanceTransport
 ) {
-    constructor(context: Context) : this(context.applicationContext, HttpsAttendanceTransport())
+    constructor(context: Context) : this(context.applicationContext, RenewingTransport.forContext(context))
 
     /** JVM-only injection point; production callers use the Context constructor. */
     internal constructor(transport: AttendanceTransport) : this(null, transport)
@@ -477,7 +477,7 @@ class AttendanceRepository private constructor(
             if (!generationMatches(expectedVersion)) throw AttendanceRepositoryException("Sesi berubah; hasil harus diperiksa pada riwayat akun semula.")
         }
         if (response.status == 401 || response.status == 403 || response.authenticationRequired) {
-            throw AttendanceRepositoryException("Login resmi kedaluwarsa; masuk kembali diperlukan.")
+            throw AttendanceRepositoryException(SessionRejectionPolicy.message("Login resmi kedaluwarsa; masuk kembali diperlukan.", renewalCause()))
         }
         return response
     }
@@ -504,6 +504,8 @@ class AttendanceRepository private constructor(
             return Session(version, credentials)
         }
     }
+
+    private fun renewalCause(): String? = appContext?.let { SessionFailureLog(it).last("renewal") }
 
     private fun generationMatches(version: Long): Boolean = appContext == null || sessionVersion() == version
 
