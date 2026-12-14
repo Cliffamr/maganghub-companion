@@ -80,7 +80,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         accountGeneration = state.sessionVersion
         page = savedInstanceState?.getString("page") ?: "Beranda"
         val root = NativeUi.column(this).apply {
-            setBackgroundColor(NativeUi.PAGE)
+            background = NativeUi.pageBackground()
             setOnApplyWindowInsetsListener { v, insets ->
                 if (Build.VERSION.SDK_INT >= 30) {
                     val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
@@ -105,8 +105,12 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         }
         clockContainer.addView(serverPill)
         root.addView(clockContainer)
-        navigation = LinearLayout(this).apply { setBackgroundColor(NativeUi.SURFACE); minimumHeight = dp(68); elevation = dp(6).toFloat() }
-        root.addView(navigation, LinearLayout.LayoutParams(-1, -2))
+        // Floating glass capsule; stays in the layout flow so it never covers content.
+        navigation = LinearLayout(this).apply {
+            background = NativeUi.glass(this@MainActivity, 28); minimumHeight = dp(68); elevation = dp(8).toFloat()
+            setPadding(dp(6), 0, dp(6), 0)
+        }
+        root.addView(navigation, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(4), dp(16), dp(12)) })
         setContentView(root)
         render()
     }
@@ -704,6 +708,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         page = value
         if (value == "Akun" || value == "Perkembangan") startSummary(false)
         render()
+        if (NativeUi.motion) { content.alpha = 0f; content.animate().alpha(1f).setDuration(150).start() }
     }
 
     /** Counts come only from the verified official history of the current period; failure shows no numbers. */

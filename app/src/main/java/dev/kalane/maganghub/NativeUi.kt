@@ -22,6 +22,10 @@ import android.widget.TextView
 object NativeUi {
     fun color(light: String, dark: String): Int = Color.parseColor(if (AppTheme.dark) dark else light)
     val PAGE get() = color("#E9EEF5", "#111827")
+    /** Bottom of the page gradient; MUTED text keeps >= 4.5:1 on it. */
+    val PAGE_END get() = color("#DCE6F6", "#0D1B33")
+    /** Short motion only when the system allows animations ("Hapus animasi" turns it off). */
+    val motion: Boolean get() = android.animation.ValueAnimator.areAnimatorsEnabled()
     val SURFACE get() = color("#FFFFFF", "#1B2535")
     val INK get() = color("#101828", "#F1F5FB")
     val MUTED get() = color("#596579", "#B4C0D2")
@@ -67,12 +71,17 @@ object NativeUi {
         }, LinearLayout.LayoutParams(dp(context, 48), dp(context, 48)).apply { rightMargin = dp(context, 8) })
         addView(text(context, title, 24, INK, true), LinearLayout.LayoutParams(0, -2, 1f))
     }
+    /** Soft blue page backdrop the glass surfaces sit on. */
+    fun pageBackground(): GradientDrawable = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(PAGE, PAGE_END))
+    /** Light glass: mostly opaque fill (text contrast unchanged) with a bright rim instead of a grey border. */
+    fun glass(context: Context, radius: Int = 20): GradientDrawable =
+        background(color("#E6FFFFFF", "#D91B2535"), radius, context, color("#CCFFFFFF", "#33FFFFFF"))
     fun card(context: Context): LinearLayout = column(context).apply {
         val p = dp(context, 18); setPadding(p, p, p, p)
-        background = background(SURFACE, 20, context, BORDER)
+        background = glass(context)
         layoutParams = LinearLayout.LayoutParams(-1, -2)
         // Soft lift in light mode only; dark mode separates surfaces by tone, not shadow.
-        elevation = if (AppTheme.dark) 0f else dp(context, 2).toFloat()
+        elevation = if (AppTheme.dark) 0f else dp(context, 3).toFloat()
     }
     /** Primary action surface: subtle vertical blue gradient, same brand identity. */
     fun primaryBackground(context: Context, radius: Int = 14): GradientDrawable =
@@ -149,6 +158,15 @@ object NativeUi {
         }
         view.foreground = RippleDrawable(ColorStateList.valueOf(color("#260759D8", "#3380B4FF")), states, background(Color.WHITE, radius, context))
         view.isFocusable = true
+        // Pressed buttons sink slightly; skipped for text fields and when system animations are off.
+        if (motion && role != android.widget.EditText::class.java.name) view.stateListAnimator = android.animation.StateListAnimator().apply {
+            fun scale(to: Float) = android.animation.AnimatorSet().apply {
+                playTogether(android.animation.ObjectAnimator.ofFloat(view, View.SCALE_X, to), android.animation.ObjectAnimator.ofFloat(view, View.SCALE_Y, to))
+                duration = 120
+            }
+            addState(intArrayOf(android.R.attr.state_pressed), scale(.97f))
+            addState(intArrayOf(), scale(1f))
+        }
         view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         view.setAccessibilityDelegate(object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {

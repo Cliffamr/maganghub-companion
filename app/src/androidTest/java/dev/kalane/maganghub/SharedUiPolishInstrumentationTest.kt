@@ -16,6 +16,7 @@ import org.junit.runner.RunWith
 class SharedUiPolishInstrumentationTest {
     @Test fun secondaryTextOnPageMeetsNormalTextContrast() {
         assertTrue("Secondary page text must meet 4.5:1", contrast(NativeUi.MUTED, NativeUi.PAGE) >= 4.5)
+        assertTrue("Also at the bottom of the page gradient", contrast(NativeUi.MUTED, NativeUi.PAGE_END) >= 4.5)
     }
 
     @Test fun controlBoundaryIsDistinctFromDecorativeDivider() {

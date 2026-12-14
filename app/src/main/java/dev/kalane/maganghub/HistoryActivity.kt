@@ -76,7 +76,7 @@ class HistoryActivity : ThemedActivity() {
 
     private fun buildUi() {
         val root = ScrollView(this).apply {
-            setBackgroundColor(NativeUi.PAGE)
+            background = NativeUi.pageBackground()
             isFillViewport = true
             fitsSystemWindows = true
         }
@@ -262,7 +262,7 @@ class HistoryActivity : ThemedActivity() {
     private fun periodSwitcher(snapshot: AttendanceHistorySnapshot, start: LocalDate, end: LocalDate): View {
         val switcher = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = NativeUi.background(NativeUi.SURFACE, 16, this@HistoryActivity, NativeUi.BORDER)
+            background = NativeUi.glass(this@HistoryActivity, 16)
             elevation = if (AppTheme.dark) 0f else dp(2).toFloat()
             setPadding(dp(8), dp(4), dp(8), dp(4))
         }

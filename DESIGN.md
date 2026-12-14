@@ -80,3 +80,12 @@ User-approved: stop losing the local session and make recovery one visit to the 
 ## Approved follow-up: 0.8.3 (Uang Saku diagnosis)
 
 - Uang Saku error text may append "(kode: …)" (fixed-shape label, never a value). Diagnosis gets one matching line. No new screens, colours or IDs; the page stays read-only with no amounts.
+
+## Approved follow-up: 0.9.0 (light glass + floating navigation)
+
+User-approved: "glass ringan", floating capsule bottom navigation, short motion that follows the system setting, one release. This replaces the earlier no-animation rule (MOTION1) for these two cases only.
+
+- Page backdrop: vertical gradient `PAGE` → `PAGE_END` (#E9EEF5 → #DCE6F6 light, #111827 → #0D1B33 dark). MUTED keeps >= 4.5:1 on both ends. Navigation bar uses `PAGE_END`.
+- Glass surface (`NativeUi.glass`): 90% (light) / 85% (dark) fill with a bright rim instead of a grey border; no blur, so it is identical on every Android version. Used by shared cards, the History period switcher, the attendance location notice and the bottom navigation. Inputs and the calendar grid stay solid `SURFACE`.
+- Bottom navigation: rounded 28dp glass capsule with 16dp side margins, still in the layout flow so it never covers content; targets stay >= 48dp.
+- Motion: pressed buttons scale to 97% (120 ms) and the Home tab content fades in (150 ms), both skipped when system animations are off. No other animation.

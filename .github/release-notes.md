@@ -1,9 +1,9 @@
-Perbaikan Uang Saku yang gagal dimuat: kode penyebab kini terbaca dan beberapa bentuk data resmi diterima. Biru first-party, label, ID, rute dan kebijakan kirim tidak berubah. Satu APK final.
+Tampilan baru bergaya kaca ringan dengan navigasi bawah kapsul melayang. Biru first-party, label, ID, rute dan kebijakan kirim tidak berubah. Satu APK final.
 
 ## Perubahan
 
-- Pesan galat Uang Saku kini menyebut kode penyebab (bentuk tetap, tanpa nilai data/nominal/rekening). Diagnosis menampilkan "Uang Saku, kegagalan terakhir".
-- Tanggal periode klaim yang ditulis sebagai timestamp pada hari yang sama diterima; angka hari berbentuk string digit diterima. Tanggal lain atau akun lain tetap ditolak.
-- Baris informasi opsional yang bentuknya tak terduga (rekening snapshot, tanggal rinci, kalender libur, jendela pengajuan) menjadi "Belum dapat dipastikan", bukan menggagalkan seluruh layar.
-- Uang Saku tetap baca-saja, tanpa nominal dan tanpa tombol kirim.
-- Catatan jujur: API resmi tidak dapat dipanggil dari lingkungan pengembangan dan tidak ada rekaman respons; perubahan ini berdasarkan analisis kode. Belum terbukti pada akun nyata. Jika masih gagal, kirim kode yang tampil di layar atau Diagnosis.
+- Latar halaman gradasi biru lembut; kartu bergaya kaca ringan (semi-transparan dengan tepi terang, tanpa blur) sehingga sama di semua versi Android dan kontras teks tetap ≥ 4.5:1.
+- Navigasi bawah menjadi kapsul kaca yang melayang dengan sudut membulat; tidak menutupi konten.
+- Animasi halus: tombol sedikit mengecil saat ditekan dan konten tab memudar masuk. Otomatis mati bila animasi sistem dimatikan.
+- Kolom isian dan kalender tetap solid agar mudah dibaca.
+- Catatan: dinilai dari screenshot fixture CI, belum di HP pengguna.
