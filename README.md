@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis terbaru: [0.8.2](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.8.2-test)** (pre-release `-test`, untuk sideload).
+**Rilis terbaru: [0.9.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.9.0-test)** (pre-release `-test`, untuk sideload).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -59,6 +59,24 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.9.0 — kaca ringan, navigasi kapsul
+
+[Unduh 0.9.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.9.0-test). Source `f9aa1c4`, versi 0.9.0/code19: 247 JVM + 228 native, 57 tes APK release, upgrade 0.8.3 ke 0.9.0 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.8.3; signer sama.
+
+- **Latar gradasi biru lembut** dan **kartu bergaya kaca ringan** (semi-transparan, tepi terang, tanpa blur); kontras teks tetap ≥ 4.5:1 di semua versi Android.
+- **Navigasi bawah kapsul melayang** yang tidak menutupi konten.
+- **Animasi halus** saat menekan tombol dan berpindah tab; mati otomatis bila animasi sistem dimatikan.
+- Kolom isian dan kalender tetap solid. Dinilai dari screenshot fixture CI, belum di HP pengguna.
+
+### 0.8.3 — Uang Saku: kode penyebab
+
+[Unduh 0.8.3 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.8.3-test). Source `26b457c`, versi 0.8.3/code18: 247 JVM + 228 native, 57 tes APK release, upgrade 0.8.2 ke 0.8.3 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.8.2; signer sama.
+
+- **Kode penyebab terlihat.** Galat Uang Saku kini menyebut kode bentuk tetap (tanpa nilai data, nominal, atau rekening); Diagnosis menampilkan "Uang Saku, kegagalan terakhir".
+- **Bentuk data wajar diterima:** tanggal periode klaim berupa timestamp pada hari yang sama, dan angka hari berupa string digit. Akun atau periode lain tetap ditolak.
+- **Baris informasi opsional** yang bentuknya tak terduga menjadi "Belum dapat dipastikan", tidak menggagalkan seluruh layar. Tetap baca-saja, tanpa nominal.
+- Catatan jujur: API resmi tidak dapat dipanggil dari lingkungan pengembangan; belum terbukti di akun nyata.
 
 ### 0.8.2 — token ditolak server, kolom form
 
