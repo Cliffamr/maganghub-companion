@@ -36,7 +36,13 @@ object AppTheme {
 }
 
 class MagangApplication : Application() {
-    override fun onCreate() { super.onCreate(); AppTheme.initialize(this) }
+    // Held as a field: SharedPreferences keeps listeners weakly.
+    private val widgetSync = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> StatusWidget.refresh(this) }
+    override fun onCreate() {
+        super.onCreate(); AppTheme.initialize(this)
+        // Any status, clock or session write in this process refreshes the home-screen widget.
+        getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(widgetSync)
+    }
 }
 
 /** Only the night mask is overridden; locale, font scale, density and other settings survive. */
