@@ -1,0 +1,200 @@
+name: Publish test release
+# Manual only. Publishes the APK that a passing "Android native build" run already produced and signed with
+# the persistent key; it never rebuilds, re-signs or touches signing secrets. Result is always a pre-release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v0.7.2-test
+        required: true
+        type: string
+      build_run_id:
+        description: Run id of the passing "Android native build" run for this exact commit
+        required: true
+        type: string
+      layout_run_id:
+        description: Run id of the passing "Native UI light and dark layout matrix" run for this exact commit
+        required: true
+        type: string
+      summary:
+        description: One-line release title suffix
+        required: true
+        type: string
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      BUILD_RUN: ${{ inputs.build_run_id }}
+      LAYOUT_RUN: ${{ inputs.layout_run_id }}
+      SUMMARY: ${{ inputs.summary }}
+      EXPECTED_SIGNER: fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate inputs and the runs being released
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-test$ ]] || { echo "Tag must look like v0.7.2-test"; exit 1; }
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ && "$LAYOUT_RUN" =~ ^[0-9]+$ ]] || { echo "Run ids must be numeric"; exit 1; }
+          if gh api "repos/$REPO/releases/tags/$TAG" >/dev/null 2>&1; then echo "Release $TAG already exists; refusing to overwrite"; exit 1; fi
+          check() {
+            local id="$1" path="$2"
+            gh api "repos/$REPO/actions/runs/$id" --jq '[.path,.status,.conclusion,.head_sha]|@tsv' > run.tsv
+            read -r rpath rstatus rconclusion rsha < run.tsv
+            rpath="${rpath%%@*}"
+            [ "$rpath" = "$path" ] || { echo "Run $id is $rpath, expected $path"; exit 1; }
+            [ "$rstatus" = completed ] && [ "$rconclusion" = success ] || { echo "Run $id is $rstatus/$rconclusion"; exit 1; }
+            # The ref may only add this workflow file on top of the commit that CI actually built.
+            git merge-base --is-ancestor "$rsha" HEAD || { echo "Run $id built $rsha, not an ancestor of this ref"; exit 1; }
+            CHANGED=$(git diff --name-only "$rsha" HEAD | grep -v '^\.github/workflows/release\.yml$' || true)
+            [ -z "$CHANGED" ] || { echo "Files changed since the built commit $rsha: $CHANGED"; exit 1; }
+            echo "$rsha" >> built-shas.txt
+          }
+          check "$BUILD_RUN" .github/workflows/android.yml
+          check "$LAYOUT_RUN" .github/workflows/ui-layout.yml
+          [ "$(sort -u built-shas.txt | wc -l)" = 1 ] || { echo "Build and layout runs are for different commits"; exit 1; }
+          echo "BUILT_SHA=$(head -n 1 built-shas.txt)" >> "$GITHUB_ENV"
+          VERSION_NAME=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          VERSION_CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
+          [ "v${VERSION_NAME}-test" = "$TAG" ] || { echo "Tag $TAG does not match versionName $VERSION_NAME"; exit 1; }
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+      - name: Download artifacts from the verified runs
+        run: |
+          set -euo pipefail
+          fetch() {
+            local id="$1" dir="$2" name
+            name=$(gh api "repos/$REPO/actions/runs/$id/artifacts" --jq '.artifacts[0].name')
+            [ -n "$name" ] || { echo "Run $id has no artifact"; exit 1; }
+            gh run download "$id" --repo "$REPO" -n "$name" -D "$dir"
+            echo "$name"
+          }
+          fetch "$BUILD_RUN" build > build-artifact-name.txt
+          fetch "$LAYOUT_RUN" layout > layout-artifact-name.txt
+      - name: Verify APK identity, signer, hash and manifest
+        run: |
+          set -euo pipefail
+          APK=$(find build -path '*outputs/apk/release/*' -name '*.apk' | head -n 1)
+          [ -f "$APK" ] || { echo "Release APK not found"; exit 1; }
+          SIGNER_FILE=$(find build -name SIGNING-CERTIFICATE.txt | head -n 1)
+          grep -q "certificate SHA-256 digest: $EXPECTED_SIGNER" "$SIGNER_FILE" || { echo "Unexpected signer"; exit 1; }
+          SUMS=$(find build -name SHA256SUMS | head -n 1)
+          ACTUAL=$(sha256sum "$APK" | cut -d' ' -f1)
+          grep -q "^$ACTUAL " "$SUMS" || { echo "APK hash does not match the CI checksum"; exit 1; }
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee apksigner.txt
+          grep -q "certificate SHA-256 digest: $EXPECTED_SIGNER" apksigner.txt || { echo "Signer mismatch on re-verify"; exit 1; }
+          "$BUILD_TOOLS/aapt2" dump badging "$APK" > badging.txt
+          grep -q "versionName='$VERSION_NAME'" badging.txt && grep -q "versionCode='$VERSION_CODE'" badging.txt || { echo "Manifest version mismatch"; exit 1; }
+          if grep -q "application-debuggable" badging.txt; then echo "APK is debuggable"; exit 1; fi
+          mkdir -p release
+          cp "$APK" "release/magang-pengingat-${VERSION_NAME}-test.apk"
+          (cd release && sha256sum "magang-pengingat-${VERSION_NAME}-test.apk" > SHA256SUMS)
+          echo "APK_SHA256=$ACTUAL" >> "$GITHUB_ENV"
+          echo "APK_BYTES=$(stat -c %s "$APK")" >> "$GITHUB_ENV"
+      - name: Summarize measured test results
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob, os, re, xml.etree.ElementTree as ET
+          def total(files):
+              t = f = e = s = 0
+              for path in files:
+                  root = ET.parse(path).getroot()
+                  suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+                  for x in suites:
+                      t += int(x.get("tests", 0)); f += int(x.get("failures", 0)); e += int(x.get("errors", 0)); s += int(x.get("skipped", 0))
+              return t, f, e, s
+          jvm_files = glob.glob("build/**/test-results/testDebugUnitTest/*.xml", recursive=True)
+          native_files = glob.glob("build/**/androidTest-results/connected/**/*.xml", recursive=True)
+          jvm, native = total(jvm_files), total(native_files)
+          def read(pattern):
+              hits = glob.glob(pattern, recursive=True)
+              return open(hits[0]).read() if hits else ""
+          smoke = re.search(r"OK \(([0-9]+) tests?\)", read("build/**/release-native-smoke.txt"))
+          upgrade = [bool(re.search(r"OK \(1 test\)", read(f"build/**/upgrade-{p}.txt"))) for p in ("seed", "verify")]
+          assert jvm[0] > 0 and native[0] > 0, "No test results found in the artifact"
+          assert jvm[1] + jvm[2] == 0 and native[1] + native[2] == 0, "Artifact contains failing tests"
+          assert smoke and all(upgrade), "Release smoke or upgrade evidence missing"
+          shots = len(glob.glob("layout/**/*.png", recursive=True))
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"JVM_TESTS={jvm[0]}\nNATIVE_TESTS={native[0]}\nNATIVE_FILES={len(native_files)}\n")
+              env.write(f"RELEASE_SMOKE={smoke.group(1)}\nLAYOUT_SHOTS={shots}\n")
+          PY
+      - name: Write release notes and delivery gate
+        run: |
+          set -euo pipefail
+          SHORT=${BUILT_SHA:0:7}
+          BUILD_URL="https://github.com/$REPO/actions/runs/$BUILD_RUN"
+          LAYOUT_URL="https://github.com/$REPO/actions/runs/$LAYOUT_RUN"
+          PREV=0.7.1
+          cat > release/RELEASE-NOTES.md <<EOF
+          # Magang Pengingat ${VERSION_NAME}-test
+
+          Pembaruan tampilan native. Biru first-party, label, ID, rute, kebijakan kirim dan data tidak berubah. Satu APK final.
+
+          ## Perubahan
+
+          - Komponen bersama: kartu lebih bulat dengan bayangan halus di mode terang, tombol utama bergradien biru, tombol sekunder bertint, komponen chip status dan judul bagian beraksen, lima ikon garis baru.
+          - Beranda: Hari Ini menjadi satu kartu hero dengan header tanggal/periode, ikon status 72dp yang mengikuti status laporan terverifikasi, tombol utama lebih besar, dan strip batas 23.59. Navigasi bawah memakai pil pada tab terpilih.
+          - Riwayat: tanggal terpilih menjadi lingkaran biru, hari ini berupa cincin, status hari tampil sebagai pil bertint. Simbol dan legenda status resmi tetap.
+          - Form presensi: dikelompokkan "Kehadiran dan lokasi" dan "Laporan harian"; sudut field lebih halus. Validasi, GPS dan alur kirim tidak diubah.
+          - Layar lain mengikuti komponen bersama tanpa tata letak baru.
+
+          ## Setelah memasang
+
+          Pasang APK menimpa ${PREV}, jangan uninstall atau hapus data. Sesi, template dan draf terenkripsi dipertahankan; ini diuji pada CI dengan APK publik ${PREV}.
+
+          ## Bukti dan batas
+
+          Source \`${BUILT_SHA}\`, versi ${VERSION_NAME}/code${VERSION_CODE}.
+          Build final: ${BUILD_URL}
+          Matriks layout terang/gelap: ${LAYOUT_URL}
+
+          ${JVM_TESTS} tes JVM dan ${NATIVE_TESTS} tes native lulus; ${RELEASE_SMOKE} tes pada APK release non-debuggable lulus. Upgrade publik ${PREV} ke ${VERSION_NAME} memakai install -r dan mempertahankan fixture terenkripsi. Signer tetap sama.
+
+          Hasil visual diperiksa lewat CI pada fixture, bukan di HP nyata. SSO akun pengguna, GPS fisik, submit nyata dan perilaku latar OEM tetap belum diuji. Tidak ada transaksi produksi yang dijalankan saat QA. Rilis ${PREV} tetap tersedia.
+          EOF
+          cat > release/DELIVERY-GATE.md <<EOF
+          # Gate pengiriman ${VERSION_NAME}
+
+          ## Artefak yang diterima
+
+          - Source: \`${BUILT_SHA}\` (${SHORT}), ref ${GITHUB_REF_NAME}. Run build dan run matriks dibaca balik: keduanya completed/success dengan head SHA yang sama.
+          - Build final: ${BUILD_URL}. Matriks layout terang/gelap: ${LAYOUT_URL}.
+          - Package \`dev.kalane.maganghub\`, versionName ${VERSION_NAME}, versionCode ${VERSION_CODE}. Manifest diperiksa dengan aapt2: bukan debuggable.
+          - APK SHA256 \`${APK_SHA256}\`, ${APK_BYTES} byte. Hash cocok dengan SHA256SUMS dari CI.
+          - Signer SHA256 \`${EXPECTED_SIGNER}\`, sama dengan rilis sebelumnya; apksigner dijalankan ulang saat publikasi.
+
+          ## Hasil eksekusi (dihitung dari artifact)
+
+          - JVM: ${JVM_TESTS} tes, 0 failure/error. Native emulator API 35: ${NATIVE_TESTS} tes pada ${NATIVE_FILES} berkas hasil, 0 failure/error.
+          - Release-native-smoke pada APK release: OK (${RELEASE_SMOKE} tests).
+          - Upgrade: APK publik ${PREV} (checksum terpin) ke ${VERSION_NAME}; fase seed dan verify masing-masing OK (1 test), tanpa uninstall antar fase.
+          - Matriks layout terang/gelap: lulus; ${LAYOUT_SHOTS} screenshot terlampir pada artifact rilis.
+
+          ## Batas penerimaan
+
+          Tidak ada review independen atau perbandingan piksel pada rilis ini. Screenshot berasal dari fixture, bukan akun nyata. SSO/cookie, GPS fisik, submit nyata dan perilaku latar OEM belum diverifikasi di HP pengguna. Rilis ini dipublikasikan otomatis dari artifact CI yang sudah lulus; tidak ada build ulang.
+          EOF
+          (cd layout && zip -qr "../release/native-ui-layout-evidence-${VERSION_NAME}.zip" .)
+      - name: Create pre-release
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" --repo "$REPO" --target "$BUILT_SHA" --prerelease \
+            --title "Magang Pengingat ${VERSION_NAME}-test: ${SUMMARY}" \
+            --notes-file release/RELEASE-NOTES.md \
+            "release/magang-pengingat-${VERSION_NAME}-test.apk" \
+            release/SHA256SUMS release/RELEASE-NOTES.md release/DELIVERY-GATE.md \
+            "release/native-ui-layout-evidence-${VERSION_NAME}.zip"
