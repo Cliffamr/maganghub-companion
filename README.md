@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis terbaru: [0.8.1](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.8.1-test)** (pre-release `-test`, untuk sideload).
+**Rilis terbaru: [0.8.2](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.8.2-test)** (pre-release `-test`, untuk sideload).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -59,6 +59,15 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.8.2 — token ditolak server, kolom form
+
+[Unduh 0.8.2 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.8.2-test). Source `5fa8eb9`, versi 0.8.2/code17: 239 JVM + 228 native, 57 tes APK release, upgrade 0.8.1 ke 0.8.2 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.8.1; signer sama.
+
+- **Token ditolak server kini diperbarui.** Sebelumnya pembaruan hanya berdasarkan waktu kedaluwarsa token, sehingga respons 401 padahal sesi WebView masih hidup tidak memicu apa pun dan layar menampilkan "belum terverifikasi". Kini 401 memicu pembaruan dari cookie WebView dan permintaan baca diulang **satu kali**. Kirim presensi/laporan, survei, logout, dan pengunduran diri tidak pernah diulang otomatis.
+- **Penyebab tampil di pesan error dan Diagnosis** (kode saja) bila pembaruan tetap gagal.
+- **Kolom wajib tidak merah palsu:** kolom yang belum disentuh tidak lagi merah hanya karena data dimuat ulang.
+- Catatan jujur: akar masalah disimpulkan dari analisis kode dan Diagnosis 0.8.1; belum terbukti di HP/akun nyata.
 
 ### 0.8.1 — sesi hilang, pemulihan, jam kirim
 
@@ -123,6 +132,7 @@ Setelah login, pengguna memilih apakah sesi resmi boleh disimpan **secara lokal*
 | 0.7.1 | Token yang mendekati kedaluwarsa diperbarui lewat endpoint refresh API resmi, setelah persetujuan pengguna sekali. |
 | 0.8.0 | Pembaruan proaktif oleh pekerja latar dan satu notifikasi peringatan bila token habis dan tidak dapat diperbarui. |
 | 0.8.1 | Kunci Keystore tidak ditimpa saat membaca; alasan kegagalan tercatat; pemulihan otomatis untuk akun yang sama di dashboard resmi setelah persetujuan sekali. |
+| 0.8.2 | Token yang ditolak server (401) diperbarui otomatis dari cookie WebView dan permintaan baca diulang sekali; permintaan kirim tidak pernah diulang. |
 
 Bila pembaruan tidak mungkin atau sesi dicabut server, aplikasi meminta masuk ulang; tidak ada login tersembunyi dan tidak ada pembacaan password.
 
