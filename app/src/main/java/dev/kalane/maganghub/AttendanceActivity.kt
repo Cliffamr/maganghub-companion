@@ -297,6 +297,9 @@ class AttendanceActivity : ThemedActivity() {
         }.apply { id = ID_LOGIN; visibility = View.GONE }
         card.addView(login)
 
+        val attendanceSection = NativeUi.sectionTitle(this, "Kehadiran dan lokasi")
+        gatedViews += attendanceSection
+        card.addView(attendanceSection, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 4) })
         card.addView(locationNotice())
         val attendanceLabel = label("Kehadiran").apply { labelFor = ID_STATUS }
         gatedViews += attendanceLabel
@@ -305,7 +308,7 @@ class AttendanceActivity : ThemedActivity() {
             id = ID_STATUS
             contentDescription = "Kehadiran"
             minimumHeight = NativeUi.dp(this@AttendanceActivity, 48)
-            background = NativeUi.background(NativeUi.SURFACE, 12, this@AttendanceActivity, NativeUi.CONTROL_BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, 14, this@AttendanceActivity, NativeUi.CONTROL_BORDER)
             adapter = ArrayAdapter(this@AttendanceActivity, android.R.layout.simple_spinner_item, arrayOf("Hadir", "Tidak Hadir Dengan Keterangan", "Tidak Hadir Tanpa Keterangan")).also {
                 it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             }
@@ -323,6 +326,9 @@ class AttendanceActivity : ThemedActivity() {
         gatedViews += statusBox
         card.addView(statusBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 4) })
 
+        val reportSection = NativeUi.sectionTitle(this, "Laporan harian")
+        gatedViews += reportSection
+        card.addView(reportSection, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 20); bottomMargin = NativeUi.dp(this@AttendanceActivity, 4) })
         activityText = multilineField(card, "Uraian aktivitas", ID_ACTIVITY)
         lessonText = multilineField(card, "Pembelajaran yang diperoleh", ID_LESSON)
         obstaclesText = multilineField(card, "Kendala yang dialami", ID_OBSTACLES)
@@ -369,7 +375,7 @@ class AttendanceActivity : ThemedActivity() {
     private fun locationNotice(): View {
         val notice = NativeUi.column(this).apply {
             setPadding(NativeUi.dp(this@AttendanceActivity, 14), NativeUi.dp(this@AttendanceActivity, 12), NativeUi.dp(this@AttendanceActivity, 14), NativeUi.dp(this@AttendanceActivity, 10))
-            background = NativeUi.background(NativeUi.SURFACE, 13, this@AttendanceActivity, NativeUi.BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, 16, this@AttendanceActivity, NativeUi.BORDER)
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 16); bottomMargin = NativeUi.dp(this@AttendanceActivity, 14) }
         }
         gatedViews += notice
@@ -406,7 +412,7 @@ class AttendanceActivity : ThemedActivity() {
             maxLines = 5
             minLines = 3
             filters = arrayOf(InputFilter.LengthFilter(MAX_TEXT))
-            background = NativeUi.background(NativeUi.SURFACE, 12, this@AttendanceActivity, NativeUi.CONTROL_BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, 14, this@AttendanceActivity, NativeUi.CONTROL_BORDER)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { if (hasFocus() && !suppressDraft) interactedFields += id; updateSubmitState(); draftChanged() }
@@ -1034,7 +1040,7 @@ class AttendanceActivity : ThemedActivity() {
     }
 
     private fun setFieldBorder(field: EditText, color: Int) {
-        field.background = NativeUi.background(NativeUi.SURFACE, 12, this, color)
+        field.background = NativeUi.background(NativeUi.SURFACE, 14, this, color)
     }
 
     private fun statusLabel(code: String): String = when (code) {

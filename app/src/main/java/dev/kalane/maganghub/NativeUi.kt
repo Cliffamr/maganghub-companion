@@ -27,6 +27,8 @@ object NativeUi {
     val MUTED get() = color("#596579", "#B4C0D2")
     val BLUE get() = color("#0759D8", "#80B4FF")
     val BRAND = Color.parseColor("#0759D8")
+    /** Deeper end of the primary gradient; white text keeps >= 4.5:1 on both ends. */
+    val BRAND_DEEP = Color.parseColor("#0546B0")
     val ON_BLUE = Color.WHITE
     val BORDER get() = color("#DCE5F3", "#3C4B61")
     val CONTROL_BORDER get() = color("#7B8799", "#8292A8")
@@ -34,6 +36,8 @@ object NativeUi {
     val GREEN get() = color("#15803D", "#72D9A1")
     val GREEN_TINT get() = color("#E9F8EE", "#17392D")
     val DANGER get() = color("#B42318", "#FF9A91")
+    val DANGER_TINT get() = color("#FEECEA", "#3E1B19")
+    val WARNING_TINT get() = color("#FFF3E6", "#3A2A12")
     val WARNING get() = color("#B44B0B", "#FFD18A")
     /** Keep policy colors Android-free; only native rendering adapts their presentation. */
     fun statusColor(status: ReportStatus): Int = if (!AppTheme.dark) status.color else when (status.key) {
@@ -65,29 +69,65 @@ object NativeUi {
     }
     fun card(context: Context): LinearLayout = column(context).apply {
         val p = dp(context, 18); setPadding(p, p, p, p)
-        background = background(SURFACE, 16, context, BORDER)
+        background = background(SURFACE, 20, context, BORDER)
         layoutParams = LinearLayout.LayoutParams(-1, -2)
-        elevation = 0f
+        // Soft lift in light mode only; dark mode separates surfaces by tone, not shadow.
+        elevation = if (AppTheme.dark) 0f else dp(context, 2).toFloat()
+    }
+    /** Primary action surface: subtle vertical blue gradient, same brand identity. */
+    fun primaryBackground(context: Context, radius: Int = 14): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(BRAND, BRAND_DEEP)).apply {
+            cornerRadius = dp(context, radius).toFloat()
+        }
+    /** Status pill; tone is info, success, warning, danger or neutral. Text and tint keep >= 4.5:1. */
+    fun chip(context: Context, label: String, tone: String = "info", glyph: String? = null): LinearLayout {
+        val (fg, bg) = when (tone) {
+            "success" -> GREEN to GREEN_TINT
+            "warning" -> WARNING to WARNING_TINT
+            "danger" -> DANGER to DANGER_TINT
+            "neutral" -> MUTED to BORDER
+            else -> BLUE to BLUE_TINT
+        }
+        return LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(context, 10), dp(context, 5), dp(context, 12), dp(context, 5))
+            background = background(bg, 99, context)
+            glyph?.let { addView(icon(context, it, fg, 14), LinearLayout.LayoutParams(dp(context, 14), dp(context, 14)).apply { rightMargin = dp(context, 6) }) }
+            addView(text(context, label, 12, fg, true))
+        }
+    }
+    /** Section heading with a short brand accent, so groups read as groups. */
+    fun sectionTitle(context: Context, label: String): LinearLayout = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(View(context).apply { background = background(BRAND, 99, context) }, LinearLayout.LayoutParams(dp(context, 4), dp(context, 20)).apply { rightMargin = dp(context, 10) })
+        addView(text(context, label, 20, INK, true), LinearLayout.LayoutParams(0, -2, 1f))
+    }
+    /** Read-only label/value pair; the value wraps instead of clipping at 320dp or large fonts. */
+    fun infoRow(context: Context, label: String, value: String): LinearLayout = column(context).apply {
+        setPadding(0, dp(context, 8), 0, dp(context, 8))
+        addView(text(context, label, 13, MUTED))
+        addView(text(context, value, 16, INK, true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 2) })
     }
     fun button(context: Context, label: String, primary: Boolean = true, action: () -> Unit): Button = Button(context).apply {
         text = label; isAllCaps = false; textSize = 16f
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        minHeight = dp(context, 48); minimumHeight = dp(context, 48)
+        minHeight = dp(context, 52); minimumHeight = dp(context, 52)
         setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12))
         setTextColor(ColorStateList(
             arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
             intArrayOf(if (primary) ON_BLUE else MUTED, if (primary) ON_BLUE else BLUE)
         ))
-        background = background(if (primary) BRAND else SURFACE, 12, context, if (primary) null else BLUE)
+        // Primary: brand gradient. Secondary: tonal fill instead of a heavy outline.
+        background = if (primary) primaryBackground(context) else background(BLUE_TINT, 14, context, BORDER)
         backgroundTintList = null
         stateListAnimator = null
         elevation = 0f
         interactive(this)
-        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 10) }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 12) }
         setOnClickListener { action() }
     }
     /** Foreground preserves the caller's status surface while exposing pressed/focused targets. */
-    fun interactive(view: View, radius: Int = 12, role: String = Button::class.java.name) {
+    fun interactive(view: View, radius: Int = 14, role: String = Button::class.java.name) {
         val context = view.context
         val focus = if (AppTheme.dark) Color.WHITE else Color.BLACK
         val focused = background(Color.TRANSPARENT, radius, context, focus).apply { setStroke(dp(context, 2).coerceAtLeast(2), focus) }
@@ -161,6 +201,11 @@ object NativeUi {
                 "back" -> { path(15f,5f,8f,12f,15f,19f); line(8f,12f,21f,12f) }
                 "warning" -> { c.drawCircle(12f,12f,9f,p); line(12f,7f,12f,13f); line(12f,17f,12f,17.1f) }
                 "refresh" -> { c.drawArc(4f,4f,20f,20f,35f,290f,false,p); path(20f,4f,20f,10f,14f,10f) }
+                "check-circle" -> { c.drawCircle(12f,12f,9f,p); path(8f,12.5f,11f,15.5f,16f,9f) }
+                "alert" -> { path(12f,3f,22f,20f,2f,20f,12f,3f); line(12f,9f,12f,14f); line(12f,17f,12f,17.1f) }
+                "edit" -> { path(4f,20f,4f,16f,16f,4f,20f,8f,8f,20f,4f,20f); line(13f,7f,17f,11f) }
+                "send" -> { path(3f,11f,21f,3f,13f,21f,11f,13f,3f,11f); line(11f,13f,21f,3f) }
+                "calendar-check" -> { c.drawRoundRect(4f,5f,20f,21f,2f,2f,p); line(4f,10f,20f,10f); line(8f,3f,8f,7f); line(16f,3f,16f,7f); path(8.5f,15.5f,11f,18f,15.5f,13f) }
                 "progress" -> { line(5f,20f,5f,12f); line(12f,20f,12f,5f); line(19f,20f,19f,9f) }
                 else -> c.drawCircle(12f,12f,8f,p)
             }
