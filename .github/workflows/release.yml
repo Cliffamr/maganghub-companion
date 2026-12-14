@@ -32,6 +32,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
+    # A rebase force-push rewrites history so the request file looks changed; only real requests publish.
+    if: github.event_name == 'workflow_dispatch' || !github.event.forced
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
