@@ -76,20 +76,19 @@ class AllowanceRepositoryTest {
         rejects(Transport().apply { profile.put("internship_end_date", "2029-01-01") })
     }
 
-    @Test fun listPaginationCompletesBeforeFirstClaimDetailWithoutReadinessOrParticipantFilters() {
-        val t = Transport().apply {
-            pages = mutableListOf(JSONObject().put("data", JSONArray().put(JSONObject().put("id", "claim-fixture")))
-                .put("total", 2).put("page", 1).put("page_size", 1),
-                JSONObject().put("data", JSONArray().put(JSONObject().put("id", "second-claim")))
-                .put("total", 2).put("page", 2).put("page_size", 1))
+    @Test fun listIsOneOfficialRequestAndPaginationFieldsNeverBlockTheFirstClaim() {
+        for (meta in listOf(JSONObject().put("total", 2).put("page", 0).put("page_size", 1).put("has_more", true),
+                JSONObject().put("page", 7).put("limit", 0).put("last_page", 0))) {
+            val t = Transport().apply {
+                pages = mutableListOf(JSONObject(meta.toString()).put("data", JSONArray().put(JSONObject().put("id", "claim-fixture"))))
+            }
+            val s = load(t)
+            assertEquals(listOf("/users/me", "/payment/claims", "/payment/claims/claim-fixture"), t.requests.map { it.path })
+            assertEquals(mapOf("period_start" to "2030-01-31"), t.requests[1].query)
+            assertTrue(t.requests.last().query.isEmpty())
+            assertTrue(text(s).contains("Pembayaran uang saku telah diajukan"))
+            assertFalse(text(s).contains("uang diterima", true))
         }
-        val s = load(t)
-        assertEquals(listOf("/users/me", "/payment/claims", "/payment/claims", "/payment/claims/claim-fixture"), t.requests.map { it.path })
-        assertEquals(mapOf("period_start" to "2030-01-31", "page" to "2", "limit" to "1"), t.requests[2].query)
-        assertTrue(t.requests.last().query.isEmpty())
-        assertTrue(text(s).contains("Pembayaran uang saku telah diajukan"))
-        assertFalse(text(s).contains("uang diterima", true))
-        rejects(Transport().apply { pages[0].put("total", 2).put("has_more", true) })
     }
 
     @Test fun ownOwnershipBindingsAndListDerivedClaimIdRejectCrossAccountOrPeriodAndMalformedWire() {

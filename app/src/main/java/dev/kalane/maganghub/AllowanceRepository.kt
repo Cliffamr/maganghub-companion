@@ -103,39 +103,13 @@ class AllowanceRepository private constructor(private val context: Context?, pri
         }, rows, pending)
     }
 
-    /** First request mirrors participant caller exactly; continuation parameters only follow pagination evidence. */
+    /**
+     * Mirrors the official participant caller: one request with only period_start, and only data[0] is used.
+     * Pagination fields are not interpreted (the official API sent a page value this app had rejected).
+     */
     private fun claims(api: ParticipantApi, period: String): List<JSONObject> {
-        val rows = mutableListOf<JSONObject>()
-        var size = 100L
-        var expected: Long? = null
-        for (page in 1..20) {
-            val query = mapOf("period_start" to period) + if (page == 1) emptyMap() else mapOf("page" to "$page", "limit" to "$size")
-            val root = api.read("/payment/claims", query)
-            val data = root.opt("data") as? JSONArray ?: invalid("klaim.data")
-            val meta = obj(root, "pagination") ?: obj(root, "meta")
-            fun field(key: String): JSONObject = if (root.has(key)) root else meta ?: root
-            fun number(key: String) = integer(field(key), key)
-            fun boolean(key: String) = flag(field(key), key)
-            val total = number("total")
-            if (page == 1) expected = total else if (total != expected) invalid("klaim.total_berubah")
-            if (total != null && total > 2_000) invalid("klaim.total_besar")
-            number("page")?.let { if (it != page.toLong()) invalid("klaim.halaman") }
-            size = minOf(number("page_size") ?: size, number("limit") ?: size)
-            if (size !in 1..100 || data.length() > size) invalid("klaim.ukuran_halaman")
-            val next = number("next_page")
-            if (next != null && next != 0L && next != page + 1L) invalid("klaim.next_page")
-            val last = number("last_page") ?: number("total_pages")
-            if (last != null && last < page && !(last == 0L && page == 1 && data.length() == 0)) invalid("klaim.last_page")
-            val more = boolean("has_more") == true || boolean("hasNext") == true || (next ?: 0L) > 0 || (last ?: page.toLong()) > page
-            for (i in 0 until data.length()) rows += data.opt(i) as? JSONObject ?: invalid("klaim.baris")
-            if (rows.size > 2_000 || (total != null && rows.size > total)) invalid("klaim.jumlah")
-            if (total != null && rows.size.toLong() == total) { if (more) invalid("klaim.masih_ada"); return rows }
-            val explicitEnd = boolean("has_more") == false || boolean("hasNext") == false || last == page.toLong() || (root.has("next_page") && next == null)
-            if (!more && (total == null && (data.length() < size || explicitEnd))) return rows
-            if (explicitEnd && (more || total != null && rows.size < total)) invalid("klaim.tidak_lengkap")
-            if (data.length() == 0) invalid("klaim.halaman_kosong")
-        }
-        invalid("klaim.batas_halaman")
+        val data = api.read("/payment/claims", mapOf("period_start" to period)).opt("data") as? JSONArray ?: invalid("klaim.data")
+        return (0 until data.length()).map { data.opt(it) as? JSONObject ?: invalid("klaim.baris") }
     }
 
     private fun detailRows(data: JSONObject): List<AllowanceRow> {

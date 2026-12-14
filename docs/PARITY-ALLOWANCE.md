@@ -231,3 +231,7 @@ Keluhan: layar Uang Saku gagal dimuat dengan pesan generik. Tidak ada rekaman re
 - `period_start` pada baris klaim/detail menerima tanggal yang sama bila ditulis sebagai timestamp (`2030-01-31T00:00:00Z`); tanggal lain tetap dianggap data asing dan ditolak. Hitungan hari menerima string digit murni; tanda, desimal atau teks tetap ditolak. Boolean tetap harus boolean sungguhan.
 - Baris informasi opsional (jam pengajuan, rekening snapshot, tanggal rinci/kalender libur, jendela pengajuan) yang berbentuk tak terduga menjadi "Belum dapat dipastikan" alih-alih menggagalkan seluruh layar. Identitas, kepemilikan (`participant_id`, `schedule_id`, periode), ID klaim, paginasi, hitungan hari, dan `ready` tetap fail-closed.
 - Tetap baca-saja: tanpa nominal, tanpa tombol kirim/preview (`allowSubmitOwn=unproven`).
+
+## 0.9.1: daftar klaim satu permintaan
+
+Laporan pengguna di akun nyata: `kode: klaim.halaman`, yaitu nilai `page` di respons daftar klaim tidak sama dengan nomor halaman yang diasumsikan aplikasi. Caller resmi peserta (tabel di atas) memanggil `GET /payment/claims` sekali dengan `period_start` saja dan hanya memakai `data[0].id`. Aplikasi kini melakukan hal yang sama: satu permintaan, field paginasi tidak ditafsirkan. Pemeriksaan kepemilikan tiap baris, ID ganda, dan ID klaim tetap fail-closed.
