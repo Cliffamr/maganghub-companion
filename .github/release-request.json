@@ -1,5 +1,5 @@
 {
-  "tag": "v0.9.2-test",
-  "summary": "Riwayat memakai kapsul navigasi yang sama, dan kapsul bisa digeser untuk pindah tab",
-  "built_sha": "62788e129ea3e9be17e59f2cd64497413f95e201"
+  "tag": "v0.10.0-test",
+  "summary": "Widget layar utama untuk status laporan hari ini",
+  "built_sha": "f97220c68cdabf881813929921833ad301699fc6"
 }

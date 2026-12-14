@@ -1,8 +1,8 @@
-Riwayat Kehadiran kini terasa seperti tab, dan kapsul navigasi bawah bisa digeser. Biru first-party, label, ID, rute dan kebijakan kirim tidak berubah. Satu APK final.
+Widget layar utama untuk status laporan hari ini. Biru first-party, label, ID, rute dan kebijakan kirim tidak berubah. Satu APK final.
 
 ## Perubahan
 
-- Halaman Riwayat Kehadiran kini memakai kapsul navigasi bawah yang sama dengan Beranda, dengan "Riwayat" tersorot. Perpindahan antara Riwayat dan tab lain tanpa animasi pindah layar.
-- Kapsul navigasi bisa digeser: tahan jari di kapsul, geser ke kiri atau kanan, sorotan ikut pindah (dengan getar halus), lalu angkat jari untuk pindah tab. Ketuk biasa tetap berfungsi; TalkBack tidak berubah.
-- Efek membesar saat digeser hanya muncul bila animasi sistem aktif.
-- Tidak ada perubahan data, API, atau pengiriman.
+- Widget baru "Laporan hari ini": tekan lama layar utama, pilih Widget, lalu Magang Pengingat. Menampilkan Sudah diisi, Belum diisi (dengan batas 23.59), Hari libur, atau Belum login.
+- Isi widget berasal dari pemeriksaan resmi terakhir yang sudah tersimpan, lengkap dengan jam pemeriksaannya. Bila status belum terverifikasi, widget menulis "Belum dapat diperiksa", bukan menebak.
+- Ketuk widget untuk membuka aplikasi. Widget tidak mengirim laporan dan tidak menampilkan nama atau data pribadi.
+- Widget diperbarui saat aplikasi atau pemeriksaan latar memperbarui status, dan paling jarang tiap 30 menit sesuai jadwal Android.
