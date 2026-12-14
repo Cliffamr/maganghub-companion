@@ -212,6 +212,73 @@ object NativeUi {
             setPadding(0, dp(context, 8), 0, 0)
         }, LinearLayout.LayoutParams(-1, -2))
     }
+    val TABS = listOf("Beranda" to "home", "Riwayat" to "history", "Perkembangan" to "progress", "Akun" to "account")
+    /** Shared floating glass tab capsule; tap a tab, or slide along it and lift to switch. */
+    fun navigation(context: Context, selected: String, onSelect: (String) -> Unit): LinearLayout = NavCapsule(context, selected, onSelect)
+    private class NavCapsule(context: Context, selected: String, private val onSelect: (String) -> Unit) : LinearLayout(context) {
+        private val current = TABS.indexOfFirst { it.first == selected }
+        private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        private var downX = 0f
+        private var dragging = false
+        private var hovered = current
+        init {
+            background = glass(context, 28); minimumHeight = dp(context, 68); elevation = dp(context, 8).toFloat()
+            setPadding(dp(context, 6), 0, dp(context, 6), 0)
+            TABS.forEachIndexed { index, (label, glyph) ->
+                val on = index == current
+                val item = column(context).apply { gravity = Gravity.CENTER; isClickable = true; isFocusable = true; contentDescription = label; setPadding(dp(context, 3), dp(context, 5), dp(context, 3), dp(context, 5)) }
+                item.isSelected = on
+                item.minimumHeight = dp(context, 68)
+                interactive(item)
+                val tile = column(context).apply { gravity = Gravity.CENTER; if (on) background = NativeUi.background(BLUE_TINT, 99, context) }
+                tile.addView(icon(context, glyph, if (on) BLUE else MUTED, 23))
+                item.addView(tile, LayoutParams(dp(context, 56), dp(context, 32)))
+                item.addView(space(context, 3)); item.addView(text(context, label, 12, if (on) BLUE else MUTED, on).apply {
+                    gravity = Gravity.CENTER; maxLines = 1
+                    // "Perkembangan" must stay one line in a narrow capsule cell; shrink instead of wrapping.
+                    setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                }, LayoutParams(-1, -2))
+                item.setOnClickListener { onSelect(label) }
+                addView(item, LayoutParams(0, -2, 1f))
+            }
+        }
+        private fun index(x: Float) = navIndex(x - paddingLeft, width - paddingLeft - paddingRight, TABS.size)
+        private fun highlight(target: Int) {
+            if (target == hovered) return
+            hovered = target
+            for (i in 0 until childCount) {
+                val tile = (getChildAt(i) as ViewGroup).getChildAt(0)
+                tile.background = if (i == target) NativeUi.background(BLUE_TINT, 99, context) else null
+                if (motion) tile.animate().scaleX(if (i == target) 1.08f else 1f).scaleY(if (i == target) 1.08f else 1f).setDuration(120).start()
+            }
+            if (dragging) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        }
+        // Only a horizontal slide past touch slop is taken over; taps and TalkBack still reach each tab.
+        override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; dragging = false }
+                android.view.MotionEvent.ACTION_MOVE -> if (!dragging && kotlin.math.abs(e.x - downX) > slop) {
+                    dragging = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    highlight(index(e.x))
+                }
+            }
+            return dragging
+        }
+        override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+            if (!dragging) return super.onTouchEvent(e)
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_MOVE -> highlight(index(e.x))
+                android.view.MotionEvent.ACTION_UP -> {
+                    val target = index(e.x)
+                    dragging = false
+                    if (target != current) onSelect(TABS[target].first) else highlight(current)
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> { dragging = false; highlight(current) }
+            }
+            return true
+        }
+    }
     fun space(context: Context, height: Int): View = View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(context, height)) }
     fun background(color: Int, radius: Int = 12, context: Context, border: Int? = null): GradientDrawable = GradientDrawable().apply {
         setColor(color); cornerRadius = dp(context, radius).toFloat()
@@ -251,3 +318,7 @@ object NativeUi {
         }
     }
 }
+
+/** Finger x inside the capsule to a tab index; positions past either edge clamp to the edge tab. */
+internal fun navIndex(x: Float, width: Int, count: Int): Int =
+    if (width <= 0 || count <= 0) 0 else (x * count / width).toInt().coerceIn(0, count - 1)

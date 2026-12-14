@@ -78,7 +78,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         }
         state = AppState(this)
         accountGeneration = state.sessionVersion
-        page = savedInstanceState?.getString("page") ?: "Beranda"
+        page = savedInstanceState?.getString("page") ?: tab(intent) ?: "Beranda"
         val root = NativeUi.column(this).apply {
             background = NativeUi.pageBackground()
             setOnApplyWindowInsetsListener { v, insets ->
@@ -105,15 +105,23 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         }
         clockContainer.addView(serverPill)
         root.addView(clockContainer)
-        // Floating glass capsule; stays in the layout flow so it never covers content.
-        navigation = LinearLayout(this).apply {
-            background = NativeUi.glass(this@MainActivity, 28); minimumHeight = dp(68); elevation = dp(8).toFloat()
-            setPadding(dp(6), 0, dp(6), 0)
-        }
+        // Holds the floating glass capsule; stays in the layout flow so it never covers content.
+        navigation = LinearLayout(this)
         root.addView(navigation, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(4), dp(16), dp(12)) })
         setContentView(root)
         render()
     }
+
+    /** Riwayat's capsule returns here with the chosen tab. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        tab(intent)?.let { if (::state.isInitialized) select(it) }
+    }
+    private fun tab(intent: Intent?) = intent?.getStringExtra("page")?.takeIf { it in setOf("Beranda", "Perkembangan", "Akun") }
+    /** History keeps the same capsule, so open it without a screen transition to read as a tab. */
+    @Suppress("DEPRECATION")
+    private fun openHistory() { startActivity(Intent(this, HistoryActivity::class.java)); overridePendingTransition(0, 0) }
 
     override fun onResume() {
         super.onResume()
@@ -324,7 +332,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
                 }
                 if (home.pendingCount > 0) {
                     addMenu(content, "Menunggu peninjauan Mentor", "${home.pendingCount} kehadiran dan laporan telah dikirim. Tidak ada tindakan yang perlu Anda lakukan.", "history") {
-                        startActivity(Intent(this, HistoryActivity::class.java))
+                        openHistory()
                     }
                     content.addView(NativeUi.space(this, 12))
                 }
@@ -334,7 +342,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             startActivity(Intent(this, ParticipantAnnouncementsActivity::class.java))
         }
         content.addView(NativeUi.space(this, 12))
-        addMenu(content, "Riwayat kehadiran", "Lihat catatan kehadiran dan laporan harian Anda.", "history") { startActivity(Intent(this, HistoryActivity::class.java)) }
+        addMenu(content, "Riwayat kehadiran", "Lihat catatan kehadiran dan laporan harian Anda.", "history") { openHistory() }
         content.addView(NativeUi.space(this, 12))
         val reminders = NativeUi.card(this)
         val toggle = Switch(this).apply {
@@ -690,23 +698,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
 
     private fun buildNavigation() {
         navigation.removeAllViews()
-        for ((label, glyph) in listOf("Beranda" to "home", "Riwayat" to "history", "Perkembangan" to "progress", "Akun" to "account")) {
-            val selected = page == label
-            val item = NativeUi.column(this).apply { gravity = Gravity.CENTER; isClickable = true; isFocusable = true; contentDescription = label; setPadding(dp(3), dp(5), dp(3), dp(5)) }
-            item.isSelected = selected
-            item.minimumHeight = dp(68)
-            NativeUi.interactive(item)
-            val tile = NativeUi.column(this).apply { gravity = Gravity.CENTER; if (selected) background = NativeUi.background(NativeUi.BLUE_TINT, 99, this@MainActivity) }
-            tile.addView(NativeUi.icon(this, glyph, if (selected) NativeUi.BLUE else NativeUi.MUTED, 23))
-            item.addView(tile, LinearLayout.LayoutParams(dp(56), dp(32)))
-            item.addView(NativeUi.space(this, 3)); item.addView(NativeUi.text(this, label, 12, if (selected) NativeUi.BLUE else NativeUi.MUTED, selected).apply {
-                gravity = Gravity.CENTER; maxLines = 1
-                // "Perkembangan" must stay one line in a narrow capsule cell; shrink instead of wrapping.
-                setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-            }, LinearLayout.LayoutParams(-1, -2))
-            item.setOnClickListener { if (label == "Riwayat") startActivity(Intent(this, HistoryActivity::class.java)) else select(label) }
-            navigation.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
-        }
+        navigation.addView(NativeUi.navigation(this, page) { if (it == "Riwayat") openHistory() else select(it) }, LinearLayout.LayoutParams(-1, -2))
     }
     private fun select(value: String) {
         page = value
