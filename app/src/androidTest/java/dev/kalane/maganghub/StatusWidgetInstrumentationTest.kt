@@ -27,4 +27,9 @@ class StatusWidgetInstrumentationTest {
         }
         StatusWidget.refresh(context) // No widget placed in the emulator: must be a safe no-op.
     }
+
+    @Test fun systemRegistersTheWidgetProvider() {
+        val providers = android.appwidget.AppWidgetManager.getInstance(context).getInstalledProvidersForPackage(context.packageName, null)
+        assertEquals(listOf(StatusWidget::class.java.name), providers.map { it.provider.className })
+    }
 }

@@ -359,6 +359,11 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
     private fun renderReminders() {
         title("Pengingat", "Pengingat dan laporan terjadwal yang Anda setujui per tanggal.")
         content.addView(NativeUi.button(this, "Kegiatan & Kirim Otomatis", false) { startActivity(Intent(this, AutoSubmitActivity::class.java)) })
+        // Some launcher pickers (HyperOS) may not list the widget; pinning asks the launcher directly, with its own confirmation.
+        val widgets = android.appwidget.AppWidgetManager.getInstance(this)
+        if (widgets?.isRequestPinAppWidgetSupported == true) content.addView(NativeUi.button(this, "Tambahkan widget ke layar utama", false) {
+            widgets.requestPinAppWidget(android.content.ComponentName(this, StatusWidget::class.java), null, null)
+        })
         content.addView(NativeUi.space(this, 14))
         val card = NativeUi.card(this)
         card.addView(Switch(this).apply {
