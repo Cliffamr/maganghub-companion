@@ -1,5 +1,5 @@
 {
-  "tag": "v0.10.2-test",
-  "summary": "Alasan kirim otomatis gagal tampil di notifikasi, petunjuk izin widget Xiaomi",
-  "built_sha": "95a4227d14548d74bea09f2d6f8457a69eefd9e7"
+  "tag": "v0.11.0-test",
+  "summary": "Widget menampilkan tanggal, status kirim otomatis dan pengingat",
+  "built_sha": "6bc2f945c8cdea8be176359437a787db122621a3"
 }
