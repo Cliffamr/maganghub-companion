@@ -38,11 +38,18 @@ class StatusWidget : AppWidgetProvider() {
             val clear = state.widgetClear
             return RemoteViews(context.packageName, if (clear) R.layout.widget_status_clear else R.layout.widget_status).apply {
                 setTextViewText(R.id.widget_title, line.title)
-                // Transparent style keeps the title white for the wallpaper; the accent bar carries the status colour.
-                if (!clear) setTextColor(R.id.widget_title, WidgetPresentation.color(line.tone))
-                setInt(R.id.widget_accent, "setBackgroundColor", WidgetPresentation.color(line.tone, clear))
+                // The round badge carries the status colour; the title stays white in both styles.
+                val badge = WidgetPresentation.badge(line.tone)
+                setTextViewText(R.id.widget_badge, badge.glyph)
+                setTextColor(R.id.widget_badge, badge.color)
+                setInt(R.id.widget_badge, "setBackgroundResource", when (line.tone) {
+                    "success" -> R.drawable.widget_badge_success
+                    "info" -> R.drawable.widget_badge_info
+                    "warning" -> R.drawable.widget_badge_warning
+                    else -> R.drawable.widget_badge_neutral
+                })
                 setTextViewText(R.id.widget_detail, line.detail)
-                setTextViewText(R.id.widget_date, if (date.isEmpty()) "Laporan hari ini" else "Laporan hari ini · $date")
+                setTextViewText(R.id.widget_date, date.ifEmpty { "Laporan hari ini" }.uppercase(java.util.Locale.forLanguageTag("id-ID")))
                 setTextViewText(R.id.widget_auto, auto.orEmpty())
                 setViewVisibility(R.id.widget_auto, if (auto == null) android.view.View.GONE else android.view.View.VISIBLE)
                 setTextViewText(R.id.widget_reminder, WidgetPresentation.reminderLine(state.enabled, state.startMinute, state.endMinute, state.reminderSlots))
@@ -53,12 +60,13 @@ class StatusWidget : AppWidgetProvider() {
     }
 }
 
-/** Widget copy; Android-free so it is unit tested. Card colours keep >= 4.5:1 on white; clear colours are light accents for a dark scrim. */
+/** Widget copy; Android-free so it is unit tested. Badge glyph colours keep >= 4.5:1 on their dark tints. */
 object WidgetPresentation {
     data class Line(val title: String, val detail: String, val tone: String)
+    data class Badge(val glyph: String, val color: Int)
 
     fun of(status: String, checkedAt: String?, zone: String): Line {
-        val checked = checkedAt?.let { "diperiksa $it" }
+        val checked = checkedAt
         fun join(vararg parts: String?) = parts.filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
         return when (status) {
             "complete" -> Line("Sudah diisi", join("Kehadiran tercatat", checked), "success")
@@ -85,21 +93,21 @@ object WidgetPresentation {
             "CANCELLED" -> "dibatalkan"
             else -> return null
         }
-        return "Kirim otomatis ${AutoSubmitPolicy.timeLabel(sendMinute)} · $outcome"
+        return "Kirim ${AutoSubmitPolicy.timeLabel(sendMinute)} · $outcome"
     }
 
     fun reminderLine(enabled: Boolean, start: Int, end: Int, slots: List<Int> = emptyList()): String = when {
         !enabled -> "Pengingat mati"
-        slots.isNotEmpty() -> "Pengingat ${slots.joinToString(", ") { AutoSubmitPolicy.timeLabel(it) }}"
+        slots.isNotEmpty() -> "Pengingat ${slots.joinToString(" · ") { AutoSubmitPolicy.timeLabel(it) }}"
         else -> "Pengingat aktif ${AutoSubmitPolicy.timeLabel(start)}–${AutoSubmitPolicy.timeLabel(end)}"
     }
 
     fun zoneLabel(value: String) = when (value) { "Asia/Jakarta" -> "WIB"; "Asia/Makassar" -> "WITA"; "Asia/Jayapura" -> "WIT"; else -> value }
 
-    fun color(tone: String, clear: Boolean = false): Int = when (tone) {
-        "success" -> if (clear) 0xFF72D9A1.toInt() else 0xFF15803D.toInt()
-        "info" -> if (clear) 0xFF8AB8FF.toInt() else 0xFF0759D8.toInt()
-        "warning" -> if (clear) 0xFFFFD18A.toInt() else 0xFFB44B0B.toInt()
-        else -> if (clear) 0xFFFFFFFF.toInt() else 0xFF101828.toInt()
+    fun badge(tone: String): Badge = when (tone) {
+        "success" -> Badge("✓", 0xFF72D9A1.toInt())
+        "info" -> Badge("•", 0xFF8AB8FF.toInt())
+        "warning" -> Badge("!", 0xFFFFD18A.toInt())
+        else -> Badge("–", 0xFFFFFFFF.toInt())
     }
 }

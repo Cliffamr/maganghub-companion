@@ -25,6 +25,8 @@ class StatusWidgetInstrumentationTest {
             assertEquals("Belum login", view.findViewById<TextView>(R.id.widget_title).text.toString())
             assertEquals("Buka aplikasi untuk login resmi", view.findViewById<TextView>(R.id.widget_detail).text.toString())
             assertEquals("Signed out: no scheduled-send line", android.view.View.GONE, view.findViewById<TextView>(R.id.widget_auto).visibility)
+            assertEquals("Signed out shows the attention badge", "!", view.findViewById<TextView>(R.id.widget_badge).text.toString())
+            assertEquals(android.graphics.Color.WHITE, view.findViewById<TextView>(R.id.widget_title).currentTextColor)
             val reminder = view.findViewById<TextView>(R.id.widget_reminder).text.toString()
             assertEquals(true, reminder.startsWith("Pengingat "))
         }
