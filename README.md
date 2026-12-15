@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis terbaru: [0.11.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.11.0-test)** (pre-release `-test`, untuk sideload).
+**Rilis terbaru: [0.12.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.12.0-test)** (pre-release `-test`, untuk sideload).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -59,6 +59,14 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.12.0 — notifikasi evaluasi & uang saku, pengingat jam tertentu, draf AI
+
+[Unduh 0.12.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.12.0-test). Source `68ebb33`, versi 0.12.0/code26: 261 JVM + 234 native, 57 tes APK release, upgrade 0.11.0 ke 0.12.0 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.11.0; signer sama.
+
+- **Notifikasi** laporan & pengumuman kini juga memberi tahu saat Mentor mengubah evaluasi bulanan atau status uang saku berubah (pemeriksaan tiap 30 menit).
+- **Pengingat** bisa "Tiap 30 menit" atau "Jam tertentu" (maksimal 5 jam). Tunda 10 menit tetap ada.
+- **Draf AI (Gemini)** di form laporan harian: tulis poin kegiatan, AI mengisi tiga kolom. Memakai kunci API Gemini milik Anda yang disimpan terenkripsi di HP. Poin dikirim langsung dari HP ke Google. Draf tidak pernah dikirim otomatis.
 
 ### 0.11.0 — widget lebih informatif
 
