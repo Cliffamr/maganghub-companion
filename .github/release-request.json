@@ -1,5 +1,5 @@
 {
-  "tag": "v0.10.0-test",
-  "summary": "Widget layar utama untuk status laporan hari ini",
-  "built_sha": "f97220c68cdabf881813929921833ad301699fc6"
+  "tag": "v0.10.1-test",
+  "summary": "Widget terlihat di pemilih widget HyperOS, dan tombol tambah widget",
+  "built_sha": "d789afcc77e1916ff1e8baa944be5038865fe5f4"
 }
