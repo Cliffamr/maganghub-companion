@@ -266,7 +266,7 @@ class AutoSubmitStore(context: Context) {
 
     private data class Root(val templates: List<ReportTemplate>, val scheduled: ScheduledReport?)
 
-    private companion object {
+    internal companion object {
         const val PREFS = "maganghub_auto_submit"
         const val KEY_ALIAS = "maganghub_auto_submit_aes"
         const val KEY_CIPHERTEXT = "ciphertext"

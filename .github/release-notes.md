@@ -1,8 +1,9 @@
-Tombol "Tambahkan widget" kini memberi tahu bila ditolak, dan petunjuk izin khusus Xiaomi/POCO/Redmi. Biru first-party, label, ID, rute dan kebijakan kirim tidak berubah. Satu APK final.
+Tampilan lebih berwarna tanpa berlebihan, dan mode malam dirapikan. Biru first-party #0759D8, label, ID, rute dan kebijakan kirim tidak berubah. Satu APK final.
 
 ## Perubahan
 
-- Di Xiaomi, POCO dan Redmi (HyperOS/MIUI), aplikasi yang dipasang dari APK perlu izin "Pintasan layar utama" (Izin lainnya) agar widget bisa ditambahkan. Halaman Pengingat kini menjelaskan ini dan punya tombol "Buka izin aplikasi".
-- Bila launcher menolak permintaan widget, aplikasi kini menampilkan pesan, bukan diam.
-- Notifikasi "Periksa laporan terjadwal" kini menyebut alasan kirim otomatis dibatalkan (misalnya GPS belum tersedia), sama dengan pesan di halaman Kirim Otomatis.
-- Widget dan datanya tidak berubah.
+- Mode malam: latar navy lebih dalam, kartu tidak lagi bergaris tepi putih tebal, dan aksen biru lebih terang. Kartu dan latar kini jelas berbeda.
+- Latar halaman bergradien lembut biru, teal, dan ungu di mode terang dan malam.
+- Ikon menu punya warna sendiri per fitur: Riwayat teal; Pengumuman dan Pengingat oranye; Evaluasi dan Tema ungu; Uang Saku dan Survei hijau; Pengunduran Diri dan Privasi merah muda; lainnya biru.
+- Kartu "Hari Ini" bergradien biru ke indigo. Tombol tetap biru.
+- Semua teks tetap memenuhi kontras minimal 4.5:1 di mode terang dan malam.

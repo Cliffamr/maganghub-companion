@@ -42,6 +42,7 @@ class MagangApplication : Application() {
         super.onCreate(); AppTheme.initialize(this)
         // Any status, clock or session write in this process refreshes the home-screen widget.
         getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(widgetSync)
+        getSharedPreferences(AutoSubmitStore.PREFS, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(widgetSync)
     }
 }
 

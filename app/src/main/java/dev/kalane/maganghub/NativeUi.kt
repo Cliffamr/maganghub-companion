@@ -21,28 +21,42 @@ import android.widget.TextView
 /** First-party palette, with accessible secondary/control tokens from the approved UI audit. */
 object NativeUi {
     fun color(light: String, dark: String): Int = Color.parseColor(if (AppTheme.dark) dark else light)
-    val PAGE get() = color("#E9EEF5", "#111827")
+    val PAGE get() = color("#E9EEF5", "#0B1220")
     /** Bottom of the page gradient; MUTED text keeps >= 4.5:1 on it. */
-    val PAGE_END get() = color("#DCE6F6", "#0D1B33")
+    val PAGE_END get() = color("#ECE8F8", "#18163A")
+    /** Middle of the page gradient (teal tint); MUTED text keeps >= 4.5:1 on it too. */
+    val PAGE_MID get() = color("#E2F1F2", "#0C2030")
     /** Short motion only when the system allows animations ("Hapus animasi" turns it off). */
     val motion: Boolean get() = android.animation.ValueAnimator.areAnimatorsEnabled()
-    val SURFACE get() = color("#FFFFFF", "#1B2535")
+    val SURFACE get() = color("#FFFFFF", "#16213A")
     val INK get() = color("#101828", "#F1F5FB")
     val MUTED get() = color("#596579", "#B4C0D2")
-    val BLUE get() = color("#0759D8", "#80B4FF")
+    val BLUE get() = color("#0759D8", "#8AB8FF")
     val BRAND = Color.parseColor("#0759D8")
     /** Deeper end of the primary gradient; white text keeps >= 4.5:1 on both ends. */
     val BRAND_DEEP = Color.parseColor("#0546B0")
     val ON_BLUE = Color.WHITE
-    val BORDER get() = color("#DCE5F3", "#3C4B61")
+    val BORDER get() = color("#DCE5F3", "#2A3A57")
     val CONTROL_BORDER get() = color("#7B8799", "#8292A8")
-    val BLUE_TINT get() = color("#EDF4FF", "#203550")
+    val BLUE_TINT get() = color("#EDF4FF", "#1C2F55")
     val GREEN get() = color("#15803D", "#72D9A1")
     val GREEN_TINT get() = color("#E9F8EE", "#17392D")
     val DANGER get() = color("#B42318", "#FF9A91")
     val DANGER_TINT get() = color("#FEECEA", "#3E1B19")
     val WARNING_TINT get() = color("#FFF3E6", "#3A2A12")
     val WARNING get() = color("#B44B0B", "#FFD18A")
+    /** Hero end colour: indigo; white text keeps >= 4.5:1 across the hero gradient. */
+    val HERO_END = Color.parseColor("#4F46E5")
+    /** Menu accents (blue, teal, violet, orange, green, rose) as foreground/tint pairs with >= 4.5:1. */
+    val ACCENTS get() = listOf(
+        BLUE to BLUE_TINT,
+        color("#0F766E", "#5EE0CF") to color("#E3F6F3", "#123A3F"),
+        color("#6D28D9", "#C4B5FD") to color("#F1EAFE", "#2B2552"),
+        color("#B45309", "#FCC27A") to color("#FFF3E6", "#3A2A12"),
+        color("#15803D", "#72D9A1") to color("#E9F8EE", "#17392D"),
+        color("#BE123C", "#FDA4BB") to color("#FDEBF0", "#3F1C2A")
+    )
+    fun accent(index: Int): Pair<Int, Int> = ACCENTS.let { it[Math.floorMod(index, it.size)] }
     /** Keep policy colors Android-free; only native rendering adapts their presentation. */
     fun statusColor(status: ReportStatus): Int = if (!AppTheme.dark) status.color else when (status.key) {
         "approved", "approvedLeave" -> GREEN
@@ -72,10 +86,10 @@ object NativeUi {
         addView(text(context, title, 24, INK, true), LinearLayout.LayoutParams(0, -2, 1f))
     }
     /** Soft blue page backdrop the glass surfaces sit on. */
-    fun pageBackground(): GradientDrawable = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(PAGE, PAGE_END))
+    fun pageBackground(): GradientDrawable = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(PAGE, PAGE_MID, PAGE_END))
     /** Light glass: mostly opaque fill (text contrast unchanged) with a bright rim instead of a grey border. */
     fun glass(context: Context, radius: Int = 20): GradientDrawable =
-        background(color("#E6FFFFFF", "#D91B2535"), radius, context, color("#CCFFFFFF", "#33FFFFFF"))
+        background(color("#E6FFFFFF", "#E616213A"), radius, context, color("#CCFFFFFF", "#14FFFFFF"))
     fun card(context: Context): LinearLayout = column(context).apply {
         val p = dp(context, 18); setPadding(p, p, p, p)
         background = glass(context)
@@ -88,6 +102,9 @@ object NativeUi {
         GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(BRAND, BRAND_DEEP)).apply {
             cornerRadius = dp(context, radius).toFloat()
         }
+    /** "Hari Ini" hero: brand blue to indigo; buttons keep the plain blue primary gradient. */
+    fun heroBackground(context: Context, radius: Int = 14): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(BRAND, HERO_END)).apply { cornerRadius = dp(context, radius).toFloat() }
     /** Status pill; tone is info, success, warning, danger or neutral. Text and tint keep >= 4.5:1. */
     private fun tone(tone: String): Pair<Int, Int> = when (tone) {
         "success" -> GREEN to GREEN_TINT
@@ -167,7 +184,7 @@ object NativeUi {
             addState(intArrayOf(android.R.attr.state_hovered), background(color("#14000000", "#22FFFFFF"), radius, context))
             addState(intArrayOf(), background(Color.TRANSPARENT, radius, context))
         }
-        view.foreground = RippleDrawable(ColorStateList.valueOf(color("#260759D8", "#3380B4FF")), states, background(Color.WHITE, radius, context))
+        view.foreground = RippleDrawable(ColorStateList.valueOf(color("#260759D8", "#338AB8FF")), states, background(Color.WHITE, radius, context))
         view.isFocusable = true
         // Pressed buttons sink slightly; skipped for text fields and when system animations are off.
         if (motion && role != android.widget.EditText::class.java.name) view.stateListAnimator = android.animation.StateListAnimator().apply {

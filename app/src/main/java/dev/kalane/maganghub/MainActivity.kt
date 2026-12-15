@@ -279,7 +279,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             (layoutParams as LinearLayout.LayoutParams).topMargin = dp(16)
         }
         val header = NativeUi.column(this).apply {
-            background = NativeUi.primaryBackground(this@MainActivity, 0)
+            background = NativeUi.heroBackground(this@MainActivity, 0)
             setPadding(dp(18), dp(16), dp(18), dp(16))
         }
         header.addView(NativeUi.text(this, "Hari Ini", 20, NativeUi.ON_BLUE, true))
@@ -324,7 +324,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
                 content.addView(NativeUi.text(this, "Informasi aktivitas belum dapat diverifikasi. Muat ulang untuk mencoba lagi.", 14, NativeUi.MUTED))
             } else {
                 if (home.revisionCount > 0 && home.oldestRevision != null) {
-                    addMenu(content, "Uraian aktivitas perlu diperbaiki", "${home.revisionCount} laporan perlu revisi. Tertua ${home.oldestRevision}. Kehadiran tidak perlu diubah.", "document") {
+                    addMenu(content, "Uraian aktivitas perlu diperbaiki", "${home.revisionCount} laporan perlu revisi. Tertua ${home.oldestRevision}. Kehadiran tidak perlu diubah.", "document", 3) {
                         if (home.sessionVersion == state.sessionVersion) startActivity(Intent(this, AttendanceActivity::class.java)
                             .putExtra(AttendanceActivity.EXTRA_DATE, home.oldestRevision).putExtra("review_session_version", home.sessionVersion))
                     }
@@ -338,11 +338,11 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
                 }
             }
         }
-        addMenu(content, "Pengumuman", "Informasi resmi untuk akun Anda.", "bell") {
+        addMenu(content, "Pengumuman", "Informasi resmi untuk akun Anda.", "bell", 3) {
             startActivity(Intent(this, ParticipantAnnouncementsActivity::class.java))
         }
         content.addView(NativeUi.space(this, 12))
-        addMenu(content, "Riwayat kehadiran", "Lihat catatan kehadiran dan laporan harian Anda.", "history") { openHistory() }
+        addMenu(content, "Riwayat kehadiran", "Lihat catatan kehadiran dan laporan harian Anda.", "history", 1) { openHistory() }
         content.addView(NativeUi.space(this, 12))
         val reminders = NativeUi.card(this)
         val toggle = Switch(this).apply {
@@ -375,12 +375,29 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         content.addView(NativeUi.space(this, 14))
         val card = NativeUi.card(this)
         card.addView(Switch(this).apply {
-            id = ENABLED_ID; text = "Ingatkan setiap 30 menit"; textSize = 16f; minHeight = dp(52); isChecked = state.enabled
+            id = ENABLED_ID; text = "Ingatkan jika belum presensi"; textSize = 16f; minHeight = dp(52); isChecked = state.enabled
             setOnCheckedChangeListener { _, value -> if (!rebuilding) setReminders(value) }
         })
-        card.addView(NativeUi.text(this, "Pemeriksaan mengikuti rentang jam berikut dalam waktu server, zona lokasi magang. Android dapat menunda pekerjaan latar.", 14, NativeUi.MUTED))
-        card.addView(NativeUi.button(this, "Mulai ${clock(state.startMinute)}", false) { chooseTime(true) })
-        card.addView(NativeUi.button(this, "Sampai ${clock(state.endMinute)}", false) { chooseTime(false) })
+        val slots = state.reminderSlots
+        card.addView(NativeUi.button(this, "Tiap 30 menit", slots.isEmpty()) {
+            if (slots.isNotEmpty()) { state.reminderSlots = emptyList(); ReminderScheduler(this).reschedule(); render() }
+        })
+        card.addView(NativeUi.button(this, "Jam tertentu", slots.isNotEmpty()) { if (slots.isEmpty()) addSlot() })
+        if (slots.isEmpty()) {
+            card.addView(NativeUi.text(this, "Pemeriksaan mengikuti rentang jam berikut dalam waktu server, zona lokasi magang. Android dapat menunda pekerjaan latar.", 14, NativeUi.MUTED))
+            card.addView(NativeUi.button(this, "Mulai ${clock(state.startMinute)}", false) { chooseTime(true) })
+            card.addView(NativeUi.button(this, "Sampai ${clock(state.endMinute)}", false) { chooseTime(false) })
+        } else {
+            card.addView(NativeUi.text(this, "Diingatkan pada jam ini (waktu server, zona lokasi magang) bila presensi belum diisi. Ketuk jam untuk menghapus. Notifikasi bisa ditunda 10 menit.", 14, NativeUi.MUTED))
+            for (minute in slots) card.addView(NativeUi.button(this, "${clock(minute)}  ·  hapus", false) {
+                AlertDialog.Builder(this).setTitle("Hapus jam ${clock(minute)}?")
+                    .setMessage(if (slots.size == 1) "Ini jam terakhir; pengingat kembali ke mode tiap 30 menit." else "Jam lain tetap berjalan.")
+                    .setNegativeButton("Batal", null).setPositiveButton("Hapus") { _, _ ->
+                        state.reminderSlots = slots - minute; ReminderScheduler(this).reschedule(); render()
+                    }.show()
+            })
+            if (slots.size < ReminderSlots.MAX) card.addView(NativeUi.button(this, "Tambah jam (${slots.size}/${ReminderSlots.MAX})", false) { addSlot() })
+        }
         content.addView(card); content.addView(NativeUi.space(this, 16))
         val updates = NativeUi.card(this)
         val monitorPrefs = getSharedPreferences("maganghub_review_monitor", MODE_PRIVATE)
@@ -530,16 +547,16 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             startActivity(Intent().setClassName(this, "$packageName.ParticipantGuideActivity"))
         }
         content.addView(NativeUi.space(this, 12))
-        addMenu(content, "Pengunduran Diri", "Status dan pengajuan pengunduran diri akun sendiri.", "warning") {
+        addMenu(content, "Pengunduran Diri", "Status dan pengajuan pengunduran diri akun sendiri.", "warning", 5) {
             startActivity(Intent().setClassName(this, "$packageName.ResignationActivity"))
         }
         content.addView(NativeUi.space(this, 12))
-        addMenu(content, "Pengingat perangkat", "Interval 30 menit, alarm dan izin Android.", "bell") { select("Pengingat") }
+        addMenu(content, "Pengingat perangkat", "Tiap 30 menit atau jam tertentu, alarm dan izin Android.", "bell", 3) { select("Pengingat") }
         content.addView(NativeUi.space(this, 12))
         val themeModes = listOf("system", "light", "dark")
         val themeLabels = arrayOf("Sistem", "Terang", "Gelap")
         val themeIndex = themeModes.indexOf(AppTheme.mode(this)).coerceAtLeast(0)
-        addMenu(content, "Tema aplikasi", themeLabels[themeIndex], "account") {
+        addMenu(content, "Tema aplikasi", themeLabels[themeIndex], "account", 2) {
             AlertDialog.Builder(this).setTitle("Tema aplikasi")
                 .setSingleChoiceItems(themeLabels, themeIndex) { dialog, choice ->
                     dialog.dismiss()
@@ -552,7 +569,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             startActivity(Intent().setClassName(this, "$packageName.DiagnosticsActivity"))
         }
         content.addView(NativeUi.space(this, 12))
-        addMenu(content, "Privasi & tentang aplikasi", "Pendamping tidak resmi; tidak berafiliasi dengan Kemnaker.", "warning") { privacy() }
+        addMenu(content, "Privasi & tentang aplikasi", "Pendamping tidak resmi; tidak berafiliasi dengan Kemnaker.", "warning", 5) { privacy() }
         content.addView(NativeUi.button(this, "Keluar akun resmi", false) {
             startActivity(Intent(this, OfficialLogoutActivity::class.java))
         })
@@ -590,15 +607,15 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             startActivity(Intent().setClassName(this, "$packageName.CurriculumActivity"))
         }
         content.addView(NativeUi.space(this, 14))
-        addMenu(content, "Evaluasi Bulanan", "Penilaian Mentor per periode", "progress") {
+        addMenu(content, "Evaluasi Bulanan", "Penilaian Mentor per periode", "progress", 2) {
             startActivity(Intent().setClassName(this, "$packageName.EvaluationActivity"))
         }
         content.addView(NativeUi.space(this, 14))
-        addMenu(content, "Uang Saku", "Rincian pembayaran per periode", "document") {
+        addMenu(content, "Uang Saku", "Rincian pembayaran per periode", "document", 4) {
             startActivity(Intent().setClassName(this, "$packageName.AllowanceActivity"))
         }
         content.addView(NativeUi.space(this, 14))
-        addMenu(content, "Survei", "Isi survei akhir program pada halaman survei", "check") {
+        addMenu(content, "Survei", "Isi survei akhir program pada halaman survei", "check", 4) {
             startActivity(Intent().setClassName(this, "$packageName.SurveyActivity"))
         }
     }
@@ -801,10 +818,11 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
     private fun title(value: String, subtitle: String) {
         content.addView(NativeUi.text(this, value, 30, NativeUi.INK, true)); content.addView(NativeUi.space(this, 6)); content.addView(NativeUi.text(this, subtitle, 16, NativeUi.MUTED)); content.addView(NativeUi.space(this, 22))
     }
-    private fun addMenu(parent: LinearLayout, title: String, subtitle: String, glyph: String, action: () -> Unit) {
+    private fun addMenu(parent: LinearLayout, title: String, subtitle: String, glyph: String, accent: Int = 0, action: () -> Unit) {
         val card = NativeUi.card(this)
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(44) }
-        row.addView(iconTile(glyph, NativeUi.BLUE, NativeUi.BLUE_TINT, 44))
+        val (fg, tint) = NativeUi.accent(accent)
+        row.addView(iconTile(glyph, fg, tint, 44))
         val copy = NativeUi.column(this).apply { setPadding(dp(13), 0, dp(8), 0) }
         copy.addView(NativeUi.text(this, title, 16, NativeUi.INK, true)); copy.addView(NativeUi.space(this, 4)); copy.addView(NativeUi.text(this, subtitle, 13, NativeUi.MUTED))
         row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(NativeUi.icon(this, "chevron", NativeUi.MUTED, 18)); card.addView(row)
@@ -815,6 +833,13 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         gravity = Gravity.CENTER; background = NativeUi.background(bg, 14, this@MainActivity); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)); addView(NativeUi.icon(this@MainActivity, kind, color, 24))
     }
     private fun setReminders(value: Boolean) { state.enabled = value; if (value) { notificationPermission(false); ReminderScheduler(this).reschedule(); ReminderScheduler(this).checkNow() } else ReminderScheduler(this).cancel() }
+    private fun addSlot() {
+        TimePickerDialog(this, { _, hour, minute ->
+            val chosen = hour * 60 + minute
+            if (chosen in state.reminderSlots) toast("Jam ${clock(chosen)} sudah ada.")
+            else { state.reminderSlots = state.reminderSlots + chosen; ReminderScheduler(this).reschedule(); render() }
+        }, 16, 0, true).show()
+    }
     private fun chooseTime(start: Boolean) {
         val value = if (start) state.startMinute else state.endMinute
         TimePickerDialog(this, { _, hour, minute ->

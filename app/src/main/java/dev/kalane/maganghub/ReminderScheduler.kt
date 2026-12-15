@@ -27,6 +27,7 @@ class ReminderScheduler(context: Context) {
             workManager.cancelUniqueWork(PERIODIC_WORK)
             cancelAlarm(ALARM_REQUEST)
             cancelAlarm(SNOOZE_REQUEST)
+            cancelAlarm(SLOT_REQUEST)
             return
         }
         val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -35,6 +36,32 @@ class ReminderScheduler(context: Context) {
             .build()
         workManager.enqueueUniquePeriodicWork(PERIODIC_WORK, ExistingPeriodicWorkPolicy.KEEP, request)
         scheduleDailyAlarm(state)
+        scheduleSlot()
+    }
+
+    /** Arms the next fixed reminder time; needs the synced server clock, re-armed by every periodic check. */
+    fun scheduleSlot() {
+        val state = AppState(appContext)
+        val now = state.serverNow()
+        val delay = if (state.enabled && now != null) ReminderSlots.delayToNext(now, state.zone(), state.reminderSlots) else null
+        if (delay == null) { cancelAlarm(SLOT_REQUEST); return }
+        val intent = Intent(appContext, ReminderReceiver::class.java).setAction(ReminderReceiver.ACTION_SLOT)
+        val pending = PendingIntent.getBroadcast(appContext, SLOT_REQUEST, intent, pendingFlags())
+        val trigger = SystemClock.elapsedRealtime() + delay
+        try {
+            if (exactAlarmAllowed()) alarmManager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
+            else alarmManager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
+        } catch (_: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
+        }
+    }
+
+    fun checkSlot() {
+        val request = OneTimeWorkRequestBuilder<ReminderWorker>()
+            .setInputData(androidx.work.workDataOf("slot" to true))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        workManager.enqueueUniqueWork(SLOT_WORK, ExistingWorkPolicy.REPLACE, request)
     }
 
     fun cancel() {
@@ -42,6 +69,7 @@ class ReminderScheduler(context: Context) {
         workManager.cancelUniqueWork(CHECK_WORK)
         cancelAlarm(ALARM_REQUEST)
         cancelAlarm(SNOOZE_REQUEST)
+        cancelAlarm(SLOT_REQUEST)
         Notifications(appContext).cancelAll()
         appContext.stopService(Intent(appContext, AlarmService::class.java))
     }
@@ -104,7 +132,11 @@ class ReminderScheduler(context: Context) {
     }
 
     private fun cancelAlarm(requestCode: Int) {
-        val action = if (requestCode == ALARM_REQUEST) ReminderReceiver.ACTION_ALARM else ReminderReceiver.ACTION_SNOOZE_FIRE
+        val action = when (requestCode) {
+            ALARM_REQUEST -> ReminderReceiver.ACTION_ALARM
+            SLOT_REQUEST -> ReminderReceiver.ACTION_SLOT
+            else -> ReminderReceiver.ACTION_SNOOZE_FIRE
+        }
         val intent = Intent(appContext, ReminderReceiver::class.java).setAction(action)
         val pending = PendingIntent.getBroadcast(appContext, requestCode, intent, pendingFlags())
         alarmManager.cancel(pending)
@@ -118,5 +150,7 @@ class ReminderScheduler(context: Context) {
         const val CHECK_WORK = "maganghub_attendance_check_now"
         const val ALARM_REQUEST = 2201
         const val SNOOZE_REQUEST = 2202
+        const val SLOT_REQUEST = 2203
+        const val SLOT_WORK = "maganghub_attendance_slot"
     }
 }

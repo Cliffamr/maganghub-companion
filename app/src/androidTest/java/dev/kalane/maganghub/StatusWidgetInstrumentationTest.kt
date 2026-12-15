@@ -24,6 +24,9 @@ class StatusWidgetInstrumentationTest {
             val view = StatusWidget.views(context).apply(context, FrameLayout(context))
             assertEquals("Belum login", view.findViewById<TextView>(R.id.widget_title).text.toString())
             assertEquals("Buka aplikasi untuk login resmi", view.findViewById<TextView>(R.id.widget_detail).text.toString())
+            assertEquals("Signed out: no scheduled-send line", android.view.View.GONE, view.findViewById<TextView>(R.id.widget_auto).visibility)
+            val reminder = view.findViewById<TextView>(R.id.widget_reminder).text.toString()
+            assertEquals(true, reminder.startsWith("Pengingat "))
         }
         StatusWidget.refresh(context) // No widget placed in the emulator: must be a safe no-op.
     }

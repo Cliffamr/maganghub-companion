@@ -29,7 +29,9 @@ class ReviewMonitorWorker(context: Context, params: WorkerParameters) : Worker(c
         return try {
             ReviewMonitorGate.run {
                 if (current()) {
-                    val snapshot = ReviewMonitorRepository(app).snapshot()
+                    val reviews = ReviewMonitorRepository(app).snapshot()
+                    val changes = ReviewChanges.read(app, reviews.sessionVersion)
+                    val snapshot = reviews.copy(states = reviews.states + changes.states, notices = reviews.notices + changes.notices)
                     synchronized(SessionVault.SESSION_LOCK) {
                         if (current() && snapshot.sessionVersion == session.first) {
                             val notifications = ReviewNotifications(app)

@@ -29,12 +29,20 @@ class StatusWidget : AppWidgetProvider() {
                 runCatching { Instant.ofEpochMilli(it).atZone(state.zone()).format(DateTimeFormatter.ofPattern("HH.mm")) }.getOrNull()
             }
             val line = WidgetPresentation.of(status, checked, WidgetPresentation.zoneLabel(state.zoneId))
+            val today = state.today()
+            val auto = if (!signedIn || today.isEmpty()) null else runCatching { AutoSubmitStore(context).scheduled() }.getOrNull()
+                ?.takeIf { it.date == today }?.let { WidgetPresentation.autoLine(it.state, it.sendMinute, it.message) }
+            val date = WidgetPresentation.dateLabel(today)
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             return RemoteViews(context.packageName, R.layout.widget_status).apply {
                 setTextViewText(R.id.widget_title, line.title)
                 setTextColor(R.id.widget_title, WidgetPresentation.color(line.tone))
                 setTextViewText(R.id.widget_detail, line.detail)
+                setTextViewText(R.id.widget_date, if (date.isEmpty()) "Laporan hari ini" else "Laporan hari ini · $date")
+                setTextViewText(R.id.widget_auto, auto.orEmpty())
+                setViewVisibility(R.id.widget_auto, if (auto == null) android.view.View.GONE else android.view.View.VISIBLE)
+                setTextViewText(R.id.widget_reminder, WidgetPresentation.reminderLine(state.enabled, state.startMinute, state.endMinute, state.reminderSlots))
                 setContentDescription(R.id.widget_root, "Laporan hari ini: ${line.title}. ${line.detail}. Buka aplikasi.")
                 setOnClickPendingIntent(R.id.widget_root, open)
             }
@@ -56,6 +64,31 @@ object WidgetPresentation {
             "signed_out" -> Line("Belum login", "Buka aplikasi untuk login resmi", "warning")
             else -> Line("Belum dapat diperiksa", "Buka aplikasi untuk memuat ulang", "warning")
         }
+    }
+
+    private val dayFormat = DateTimeFormatter.ofPattern("EEE, d MMM", java.util.Locale.forLanguageTag("id-ID"))
+
+    /** Server-clock date as "Sel, 15 Des"; empty when the clock is not synced. */
+    fun dateLabel(today: String): String = runCatching { java.time.LocalDate.parse(today).format(dayFormat) }.getOrDefault("")
+
+    /** Today's scheduled send; null when none. Failure text is app-authored, never report content. */
+    fun autoLine(state: String, sendMinute: Int, message: String): String? {
+        val outcome = when (state) {
+            "ARMED" -> "terjadwal"
+            "CLAIMED" -> "sedang dikirim"
+            "SENT" -> "terkirim"
+            "FAILED", "UNCERTAIN" -> message.trim().ifEmpty { "periksa aplikasi" }.let { "gagal: $it" }
+            "SKIPPED" -> "dilewati"
+            "CANCELLED" -> "dibatalkan"
+            else -> return null
+        }
+        return "Kirim otomatis ${AutoSubmitPolicy.timeLabel(sendMinute)} · $outcome"
+    }
+
+    fun reminderLine(enabled: Boolean, start: Int, end: Int, slots: List<Int> = emptyList()): String = when {
+        !enabled -> "Pengingat mati"
+        slots.isNotEmpty() -> "Pengingat ${slots.joinToString(", ") { AutoSubmitPolicy.timeLabel(it) }}"
+        else -> "Pengingat aktif ${AutoSubmitPolicy.timeLabel(start)}–${AutoSubmitPolicy.timeLabel(end)}"
     }
 
     fun zoneLabel(value: String) = when (value) { "Asia/Jakarta" -> "WIB"; "Asia/Makassar" -> "WITA"; "Asia/Jayapura" -> "WIT"; else -> value }

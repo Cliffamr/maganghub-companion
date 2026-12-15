@@ -77,6 +77,7 @@ class AttendanceActivity : ThemedActivity() {
     private lateinit var locationButton: Button
     private var snapshot: AttendanceSnapshot? = null
     private lateinit var copyButton: Button
+    private lateinit var aiButton: Button
     private var copyGeneration = 0
     private var locationFix: GpsFix? = null
     private var locationListener: LocationListener? = null
@@ -335,7 +336,10 @@ class AttendanceActivity : ThemedActivity() {
         copyButton = linkButton("Salin dari laporan sebelumnya") { copyPreviousReport() }
         gatedViews += copyButton
         card.addView(copyButton, LinearLayout.LayoutParams(-1, -2))
+        aiButton = linkButton("Buat draf dengan AI (Gemini)") { askAiDraft() }
+        card.addView(aiButton, LinearLayout.LayoutParams(-1, -2))
         activityText = multilineField(card, "Uraian aktivitas", ID_ACTIVITY)
+        fieldGroups[ID_ACTIVITY] = fieldGroups.getValue(ID_ACTIVITY) + aiButton
         lessonText = multilineField(card, "Pembelajaran yang diperoleh", ID_LESSON)
         obstaclesText = multilineField(card, "Kendala yang dialami", ID_OBSTACLES)
         leaveReasonText = multilineField(card, "Alasan izin", ID_LEAVE_REASON)
@@ -555,7 +559,7 @@ class AttendanceActivity : ThemedActivity() {
                 } catch (_: Exception) { errorView.text = "Template tidak dapat dibuka; isi laporan secara manual."; errorView.visibility = View.VISIBLE }
             }
         }
-        listOf(activityText, lessonText, obstaclesText, leaveReasonText, confirmation).forEach { it.isEnabled = result.editable && !result.surveyBlocked }
+        listOf(activityText, lessonText, obstaclesText, leaveReasonText, confirmation, aiButton).forEach { it.isEnabled = result.editable && !result.surveyBlocked }
         copyButton.visibility = if (result.editable && !result.surveyBlocked && result.log == null && !uncertainSubmission) View.VISIBLE else View.GONE
         if (!restored) leaveReasonText.setText(result.attendance?.optString("leave_reason", "") ?: "")
         locationButton.isEnabled = result.editable && !result.surveyBlocked && !statusLocked
@@ -648,6 +652,67 @@ class AttendanceActivity : ThemedActivity() {
                     failed -> showCopyMessage("Laporan sebelumnya belum dapat dimuat dari data resmi. Isi manual atau coba lagi.", true)
                     source == null -> showCopyMessage("Belum ada laporan sebelumnya yang dapat disalin pada periode ini.", false)
                     else -> applyCopiedReport(source.first, source.second.log)
+                }
+            }
+        }
+    }
+
+    /** Sends only the typed points and the current three fields to Gemini with the user's own key; never submits. */
+    private fun askAiDraft() {
+        val keys = GeminiKeyStore(this)
+        val hasKey = keys.hasKey()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(NativeUi.dp(this@AttendanceActivity, 20), NativeUi.dp(this@AttendanceActivity, 8), NativeUi.dp(this@AttendanceActivity, 20), 0) }
+        box.addView(NativeUi.text(this, "Tulis poin kegiatan hari ini. Poin dan isian saat ini dikirim ke Google Gemini memakai kunci API Anda sendiri. Jangan masukkan data pribadi. Hasil hanya mengisi formulir; tinjau sebelum mengirim.", 14, NativeUi.MUTED))
+        val points = EditText(this).apply { hint = "Contoh: rapat tim, merapikan data pelanggan di Excel, belajar rumus VLOOKUP"; minLines = 3; maxLines = 8; minHeight = NativeUi.dp(this@AttendanceActivity, 48) }
+        box.addView(points)
+        val keyField = EditText(this).apply {
+            hint = "Kunci API Gemini (Google AI Studio)"; minHeight = NativeUi.dp(this@AttendanceActivity, 48)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        if (!hasKey) {
+            box.addView(NativeUi.text(this, "Buat kunci gratis di aistudio.google.com, lalu tempel di sini. Kunci disimpan terenkripsi di perangkat ini saja.", 14, NativeUi.MUTED))
+            box.addView(keyField)
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Draf laporan dengan AI").setView(box)
+            .setNegativeButton("Batal", null).setPositiveButton("Buat draf", null)
+        if (hasKey) dialog.setNeutralButton("Hapus kunci") { _, _ ->
+            AlertDialog.Builder(this).setTitle("Hapus kunci API Gemini?").setMessage("Anda perlu menempel kunci lagi untuk memakai draf AI.")
+                .setNegativeButton("Batal", null).setPositiveButton("Hapus") { _, _ -> keys.clear(); android.widget.Toast.makeText(this, "Kunci API dihapus.", android.widget.Toast.LENGTH_SHORT).show() }.show()
+        }
+        val shown = dialog.show()
+        shown.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (points.text.toString().trim().length < 10) { points.error = "Tulis minimal satu poin kegiatan."; return@setOnClickListener }
+            if (!hasKey) {
+                if (!GeminiDraft.validKey(keyField.text.toString().trim())) { keyField.error = "Format kunci API tidak dikenali."; return@setOnClickListener }
+                try { keys.save(keyField.text.toString()) } catch (_: Exception) { keyField.error = "Kunci API tidak tersimpan."; return@setOnClickListener }
+            }
+            shown.dismiss()
+            generateAiDraft(points.text.toString())
+        }
+    }
+
+    private fun generateAiDraft(points: String) {
+        val live = snapshot ?: return
+        val key = GeminiKeyStore(this).key() ?: run { showCopyMessage("Kunci API Gemini tidak dapat dibaca. Tempel ulang kunci.", true); return }
+        val generation = ++copyGeneration
+        val current = ReportDraft(activityText.text.toString(), lessonText.text.toString(), obstaclesText.text.toString())
+        aiButton.isEnabled = false
+        showCopyMessage("Gemini sedang menyusun draf…", false)
+        executor.execute {
+            val result = try { Result.success(GeminiDraft.generate(key, live.date, points, current)) } catch (error: Exception) { Result.failure(error) }
+            if (!alive) return@execute
+            runOnUiThread {
+                if (!alive || generation != copyGeneration) return@runOnUiThread
+                aiButton.isEnabled = true
+                val now = snapshot
+                if (now == null || now.date != live.date || now.sessionVersion != live.sessionVersion) return@runOnUiThread
+                result.onFailure { showCopyMessage((it as? AttendanceRepositoryException)?.message ?: "Gemini tidak dapat dihubungi. Periksa koneksi lalu coba lagi.", true) }
+                result.onSuccess { draft ->
+                    activityText.setText(draft.activity); lessonText.setText(draft.lesson); obstaclesText.setText(draft.obstacles)
+                    confirmation.isChecked = false
+                    val short = listOf(draft.activity, draft.lesson, draft.obstacles).any { it.length < GeminiDraft.MIN_TEXT }
+                    showCopyMessage("Draf AI diisi. Tinjau, sesuaikan dengan kegiatan sebenarnya, lalu centang pernyataan sebelum mengirim." +
+                        if (short) " Ada bagian di bawah 100 karakter; lengkapi dulu." else "", short)
                 }
             }
         }
@@ -746,7 +811,7 @@ class AttendanceActivity : ThemedActivity() {
         if (::leaveReasonText.isInitialized) {
             val editable = current?.editable == true && !current.surveyBlocked && !submitting
             status.isEnabled = editable && !statusLocked
-            listOf(activityText, lessonText, obstaclesText, leaveReasonText, confirmation).forEach { it.isEnabled = editable }
+            listOf(activityText, lessonText, obstaclesText, leaveReasonText, confirmation, aiButton).forEach { it.isEnabled = editable }
             for (field in listOf(activityText, lessonText, obstaclesText, leaveReasonText)) {
                 val length = field.text.toString().trim().length
                 val invalid = FieldValidationPolicy.isInvalid(length, MIN_TEXT, current?.editable == true, validationAttempted, field.id in interactedFields)

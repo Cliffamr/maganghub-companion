@@ -23,6 +23,10 @@ class ReminderReceiver : BroadcastReceiver() {
                 Notifications(app).cancelReminderAndAlarm()
                 ReminderScheduler(app).scheduleSnooze()
             }
+            ACTION_SLOT -> if (AppState(app).enabled) {
+                ReminderScheduler(app).checkSlot()
+                ReminderScheduler(app).scheduleSlot()
+            }
             ACTION_STOP_ALARM -> {
                 AppState(app).dismissedDate = AppState(app).today()
                 AppState(app).cancelSnooze()
@@ -56,7 +60,8 @@ class ReminderReceiver : BroadcastReceiver() {
         val triggerDate = intent.getStringExtra(EXTRA_DATE) ?: return
         val criticalSnooze = snooze && intent.getBooleanExtra(EXTRA_CRITICAL, false)
         if (snooze && !criticalSnooze) {
-            if (triggerDate == today && evaluation.optBoolean("remind")) Notifications(context).showReminder()
+            val slotPending = state.reminderSlots.isNotEmpty() && evaluation.optString("status") == "pending"
+            if (triggerDate == today && (evaluation.optBoolean("remind") || slotPending)) Notifications(context).showReminder()
             return
         }
         if (!state.alarmEnabled || !AlarmDispatchPolicy.allows(today, triggerDate, minute,
@@ -87,6 +92,7 @@ class ReminderReceiver : BroadcastReceiver() {
         const val ACTION_SNOOZE = "dev.kalane.maganghub.SNOOZE"
         const val ACTION_STOP_ALARM = "dev.kalane.maganghub.STOP_ALARM"
         const val ACTION_SNOOZE_FIRE = "dev.kalane.maganghub.SNOOZE_FIRE"
+        const val ACTION_SLOT = "dev.kalane.maganghub.REMINDER_SLOT"
         const val EXTRA_DATE = "date"
         const val EXTRA_CRITICAL = "critical"
         private const val ACTION_BOOT = "android.intent.action.BOOT_COMPLETED"

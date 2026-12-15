@@ -96,7 +96,7 @@ class ReviewNotificationStore(context: Context) {
                 for (key in values.keys()) {
                     val status = values.opt(key) as? String
                     if (!HASH.matches(key) || status == null ||
-                        (status !in STATUSES && !ANNOUNCEMENT_HASH.matches(status))) {
+                        (status !in STATUSES && !ANNOUNCEMENT_HASH.matches(status) && !CHANGE_HASH.matches(status))) {
                         valid = false
                         break
                     }
@@ -113,6 +113,7 @@ class ReviewNotificationStore(context: Context) {
         status in STATUSES -> status
         status.startsWith("announcement:") && status.length in 14..MAX_FINGERPRINT ->
             "announcement:${hash(status)}"
+        status.startsWith("change:") && status.length in 8..MAX_FINGERPRINT -> "change:${hash(status)}"
         else -> null
     }
 
@@ -130,6 +131,7 @@ class ReviewNotificationStore(context: Context) {
         const val MAX_FINGERPRINT = 128
         val HASH = Regex("[0-9a-f]{64}")
         val ANNOUNCEMENT_HASH = Regex("announcement:[0-9a-f]{64}")
+        val CHANGE_HASH = Regex("change:[0-9a-f]{64}")
         val STATUSES = setOf("approved", "approvedLeave", "revision", "rejected", "pending",
             "revisionSubmitted", "empty", "holiday", "absent")
     }
