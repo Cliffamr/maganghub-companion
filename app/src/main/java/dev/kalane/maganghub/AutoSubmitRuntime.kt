@@ -137,7 +137,7 @@ class AutoSubmitWorker(context: Context, params: WorkerParameters) : Worker(cont
             if (AppState(applicationContext).sessionVersion != report.sessionVersion ||
                 current?.id != report.id || current.state != "CLAIMED") return
             store.finish(report.id, status, message)
-            Notifications(applicationContext).showScheduledResult(status == "SENT")
+            Notifications(applicationContext).showScheduledResult(status == "SENT", message)
         }
     }
 

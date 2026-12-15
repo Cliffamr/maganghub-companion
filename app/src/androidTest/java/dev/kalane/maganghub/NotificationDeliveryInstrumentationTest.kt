@@ -53,6 +53,12 @@ class NotificationDeliveryInstrumentationTest {
         assertDelivered(2004, NotificationManager.IMPORTANCE_HIGH)
     }
 
+    @Test fun scheduledFailureShowsTheStoredReason() {
+        notifications.showScheduledResult(false, "GPS asli belum tersedia; kirim otomatis dibatalkan. Buka presensi manual.")
+        assertEquals("GPS asli belum tersedia; kirim otomatis dibatalkan. Buka presensi manual.",
+            awaitNotification(2004).extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    }
+
     @Test fun reminderPostsPrivateNotificationOnEnabledChannel() {
         notifications.showReminder()
         assertDelivered(2001, NotificationManager.IMPORTANCE_MIN)

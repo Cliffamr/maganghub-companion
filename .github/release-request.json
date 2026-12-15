@@ -1,5 +1,5 @@
 {
-  "tag": "v0.10.1-test",
-  "summary": "Widget terlihat di pemilih widget HyperOS, dan tombol tambah widget",
-  "built_sha": "d789afcc77e1916ff1e8baa944be5038865fe5f4"
+  "tag": "v0.10.2-test",
+  "summary": "Alasan kirim otomatis gagal tampil di notifikasi, petunjuk izin widget Xiaomi",
+  "built_sha": "95a4227d14548d74bea09f2d6f8457a69eefd9e7"
 }

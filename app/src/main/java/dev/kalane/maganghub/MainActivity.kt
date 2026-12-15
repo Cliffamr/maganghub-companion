@@ -362,8 +362,16 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         // Some launcher pickers (HyperOS) may not list the widget; pinning asks the launcher directly, with its own confirmation.
         val widgets = android.appwidget.AppWidgetManager.getInstance(this)
         if (widgets?.isRequestPinAppWidgetSupported == true) content.addView(NativeUi.button(this, "Tambahkan widget ke layar utama", false) {
-            widgets.requestPinAppWidget(android.content.ComponentName(this, StatusWidget::class.java), null, null)
+            if (!widgets.requestPinAppWidget(android.content.ComponentName(this, StatusWidget::class.java), null, null)) toast("Launcher menolak permintaan widget.")
         })
+        // MIUI/HyperOS silently drops pin requests until "Home screen shortcuts" is allowed for sideloaded apps.
+        if (Build.MANUFACTURER.equals("Xiaomi", true)) {
+            content.addView(NativeUi.text(this, "Di Xiaomi/POCO/Redmi, izinkan 'Pintasan layar utama' di Izin lainnya agar widget bisa ditambahkan.", 14, NativeUi.MUTED).apply { setPadding(0, dp(8), 0, 0) })
+            content.addView(NativeUi.button(this, "Buka izin aplikasi", false) {
+                try { startActivity(Intent("miui.intent.action.APP_PERM_EDITOR").putExtra("extra_pkgname", packageName)) }
+                catch (_: RuntimeException) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) }
+            })
+        }
         content.addView(NativeUi.space(this, 14))
         val card = NativeUi.card(this)
         card.addView(Switch(this).apply {

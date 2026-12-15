@@ -55,12 +55,15 @@ class Notifications(context: Context) {
         notifySafely(ID_STATUS, notification)
     }
 
-    fun showScheduledResult(success: Boolean) {
+    /** [reason] is the stored outcome message, so a cancelled send says why without opening the app. */
+    fun showScheduledResult(success: Boolean, reason: String = "") {
+        val text = if (success) "Laporan terkonfirmasi di server. Buka aplikasi untuk detail." else
+            reason.trim().take(300).ifEmpty { "Buka aplikasi dan periksa riwayat; jangan mengirim ulang tanpa pemeriksaan." }
         val notification = NotificationCompat.Builder(appContext, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_notification).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentTitle(if (success) "Laporan terjadwal terverifikasi" else "Periksa laporan terjadwal")
-            .setContentText(if (success) "Laporan terkonfirmasi di server. Buka aplikasi untuk detail." else "Buka aplikasi dan periksa riwayat; jangan mengirim ulang tanpa pemeriksaan.")
+            .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openMainIntent()).setAutoCancel(true).build()
         notifySafely(2004, notification)
     }
