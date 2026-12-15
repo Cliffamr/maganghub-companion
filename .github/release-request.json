@@ -1,5 +1,5 @@
 {
-  "tag": "v0.12.0-test",
-  "summary": "Notifikasi evaluasi mentor & uang saku, pengingat jam tertentu, draf laporan AI (Gemini).",
-  "built_sha": "68ebb33c13f5cf1aa52a5c757b118a1adf29eb81"
+  "tag": "v0.13.0-test",
+  "summary": "UI lebih berwarna dan mode malam dirapikan",
+  "built_sha": "365d335ae0229adea37f52ee3a282e37071f54f9"
 }
