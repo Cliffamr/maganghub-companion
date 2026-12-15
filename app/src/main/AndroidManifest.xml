@@ -44,7 +44,8 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
-        <receiver android:name=".StatusWidget" android:exported="false" android:label="@string/widget_name">
+        <!-- OEM widget pickers (HyperOS) list only exported providers; BIND_APPWIDGET limits senders to the system. -->
+        <receiver android:name=".StatusWidget" android:exported="true" android:permission="android.permission.BIND_APPWIDGET" android:label="@string/widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

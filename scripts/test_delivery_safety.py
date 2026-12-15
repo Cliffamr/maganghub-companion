@@ -14,10 +14,15 @@ class DeliverySafetyTest(unittest.TestCase):
         self.assertEqual('false', app.get(ANDROID+'fullBackupContent'))
         self.assertEqual('@xml/data_extraction_rules', app.get(ANDROID+'dataExtractionRules'))
 
-    def test_only_launcher_activity_is_exported(self):
+    def test_only_launcher_activity_and_system_bound_widget_are_exported(self):
         app = ET.parse(ROOT/'app/src/main/AndroidManifest.xml').getroot().find('application')
-        exported = [element.get(ANDROID+'name') for element in app if element.get(ANDROID+'exported') == 'true']
-        self.assertEqual(['.MainActivity'], exported)
+        exported = {element.get(ANDROID+'name'): element for element in app if element.get(ANDROID+'exported') == 'true'}
+        self.assertEqual({'.MainActivity', '.StatusWidget'}, set(exported))
+        widget = exported['.StatusWidget']
+        self.assertEqual('android.permission.BIND_APPWIDGET', widget.get(ANDROID+'permission'))
+        self.assertEqual(['android.appwidget.action.APPWIDGET_UPDATE'], [a.get(ANDROID+'name') for a in widget.iter('action')])
+        info = ET.parse(ROOT/'app/src/main/res/xml/status_widget_info.xml').getroot()
+        self.assertEqual('@mipmap/ic_launcher', info.get(ANDROID+'previewImage'))
 
     def test_every_backup_domain_excluded_on_both_paths(self):
         root = ET.parse(ROOT/'app/src/main/res/xml/data_extraction_rules.xml').getroot()
