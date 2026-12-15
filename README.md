@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis terbaru: [0.14.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.14.0-test)** (pre-release `-test`, untuk sideload).
+**Rilis terbaru: [0.14.1](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.14.1-test)** (pre-release `-test`, untuk sideload).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -59,6 +59,12 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.14.1 — semua dialog dirapikan
+
+[Unduh 0.14.1 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.14.1-test). Source `3ce5ad6`, versi 0.14.1/code30: 262 JVM + 235 native, 57 tes APK release, upgrade 0.14.0 ke 0.14.1 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.14.0; signer sama.
+
+- **Dialog**: semua modal memakai permukaan aplikasi (putih/navy, sudut 28dp) dengan tombol huruf biasa yang tebal. Kolom di dialog draf AI berbentuk kotak seperti kolom laporan; petunjuk kunci API tidak lagi terpotong.
 
 ### 0.14.0 — widget gelap ala HyperOS
 
