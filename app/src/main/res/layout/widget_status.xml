@@ -11,6 +11,7 @@
     android:paddingEnd="16dp"
     android:paddingBottom="10dp">
     <TextView
+        android:id="@+id/widget_date"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:maxLines="1"
@@ -33,6 +34,24 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="2"
+        android:textColor="#596579"
+        android:textSize="12sp" />
+    <TextView
+        android:id="@+id/widget_auto"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="#101828"
+        android:textSize="12sp"
+        android:visibility="gone" />
+    <TextView
+        android:id="@+id/widget_reminder"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
         android:textColor="#596579"
         android:textSize="12sp" />
 </LinearLayout>

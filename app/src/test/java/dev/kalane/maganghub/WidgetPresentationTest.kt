@@ -17,6 +17,20 @@ class WidgetPresentationTest {
         assertEquals("No zone yet: no dangling separator", "Batas 23.59", WidgetPresentation.of("pending", null, "").detail)
     }
 
+    @Test fun dateAutoSendAndReminderLines() {
+        assertEquals("Sel, 15 Des", WidgetPresentation.dateLabel("2026-12-15"))
+        assertEquals("Unsynced clock shows no date", "", WidgetPresentation.dateLabel(""))
+        assertEquals("", WidgetPresentation.dateLabel("bukan-tanggal"))
+        assertEquals("Kirim otomatis 23.00 · terjadwal", WidgetPresentation.autoLine("ARMED", 1380, ""))
+        assertEquals("Kirim otomatis 10.21 · terkirim", WidgetPresentation.autoLine("SENT", 621, "ok"))
+        assertEquals("Kirim otomatis 10.21 · gagal: GPS asli belum tersedia", WidgetPresentation.autoLine("FAILED", 621, "GPS asli belum tersedia"))
+        assertEquals("Kirim otomatis 10.21 · gagal: periksa aplikasi", WidgetPresentation.autoLine("UNCERTAIN", 621, " "))
+        assertEquals("Kirim otomatis 10.21 · dibatalkan", WidgetPresentation.autoLine("CANCELLED", 621, ""))
+        assertEquals("Unknown state hides the line", null, WidgetPresentation.autoLine("", 621, ""))
+        assertEquals("Pengingat aktif 08.00–23.59", WidgetPresentation.reminderLine(true, 480, 1439))
+        assertEquals("Pengingat mati", WidgetPresentation.reminderLine(false, 480, 1439))
+    }
+
     @Test fun zoneLabelsMatchHome() {
         assertEquals("WIB", WidgetPresentation.zoneLabel("Asia/Jakarta"))
         assertEquals("WITA", WidgetPresentation.zoneLabel("Asia/Makassar"))
