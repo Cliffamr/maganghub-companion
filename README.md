@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis terbaru: [0.10.2](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.10.2-test)** (pre-release `-test`, untuk sideload).
+**Rilis terbaru: [0.11.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.11.0-test)** (pre-release `-test`, untuk sideload).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -59,6 +59,12 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.11.0 — widget lebih informatif
+
+[Unduh 0.11.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.11.0-test). Source `6bc2f94`, versi 0.11.0/code25: 253 JVM + 233 native, 57 tes APK release, upgrade 0.10.2 ke 0.11.0 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.10.2; signer sama.
+
+- **Widget** kini menampilkan tanggal hari ini (waktu server), status kirim otomatis hari ini (terjadwal, terkirim, gagal beserta alasan, dll.) dan status pengingat. Ukuran baru dua baris; widget lama perlu diperbesar.
 
 ### 0.10.2 — alasan kirim otomatis gagal, izin widget Xiaomi
 
