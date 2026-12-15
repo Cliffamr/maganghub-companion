@@ -364,6 +364,10 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         if (widgets?.isRequestPinAppWidgetSupported == true) content.addView(NativeUi.button(this, "Tambahkan widget ke layar utama", false) {
             if (!widgets.requestPinAppWidget(android.content.ComponentName(this, StatusWidget::class.java), null, null)) toast("Launcher menolak permintaan widget.")
         })
+        content.addView(Switch(this).apply {
+            text = "Widget transparan"; textSize = 16f; minHeight = dp(52); isChecked = state.widgetClear
+            setOnCheckedChangeListener { _, value -> if (!rebuilding) state.widgetClear = value } // Prefs listener refreshes the widget.
+        })
         // MIUI/HyperOS silently drops pin requests until "Home screen shortcuts" is allowed for sideloaded apps.
         if (Build.MANUFACTURER.equals("Xiaomi", true)) {
             content.addView(NativeUi.text(this, "Di Xiaomi/POCO/Redmi, izinkan 'Pintasan layar utama' di Izin lainnya agar widget bisa ditambahkan.", 14, NativeUi.MUTED).apply { setPadding(0, dp(8), 0, 0) })

@@ -35,9 +35,12 @@ class StatusWidget : AppWidgetProvider() {
             val date = WidgetPresentation.dateLabel(today)
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            return RemoteViews(context.packageName, R.layout.widget_status).apply {
+            val clear = state.widgetClear
+            return RemoteViews(context.packageName, if (clear) R.layout.widget_status_clear else R.layout.widget_status).apply {
                 setTextViewText(R.id.widget_title, line.title)
-                setTextColor(R.id.widget_title, WidgetPresentation.color(line.tone))
+                // Transparent style keeps the title white for the wallpaper; the accent bar carries the status colour.
+                if (!clear) setTextColor(R.id.widget_title, WidgetPresentation.color(line.tone))
+                setInt(R.id.widget_accent, "setBackgroundColor", WidgetPresentation.color(line.tone, clear))
                 setTextViewText(R.id.widget_detail, line.detail)
                 setTextViewText(R.id.widget_date, if (date.isEmpty()) "Laporan hari ini" else "Laporan hari ini · $date")
                 setTextViewText(R.id.widget_auto, auto.orEmpty())
@@ -50,7 +53,7 @@ class StatusWidget : AppWidgetProvider() {
     }
 }
 
-/** Widget copy; Android-free so it is unit tested. Light card colours keep >= 4.5:1 on white. */
+/** Widget copy; Android-free so it is unit tested. Card colours keep >= 4.5:1 on white; clear colours are light accents for a dark scrim. */
 object WidgetPresentation {
     data class Line(val title: String, val detail: String, val tone: String)
 
@@ -93,10 +96,10 @@ object WidgetPresentation {
 
     fun zoneLabel(value: String) = when (value) { "Asia/Jakarta" -> "WIB"; "Asia/Makassar" -> "WITA"; "Asia/Jayapura" -> "WIT"; else -> value }
 
-    fun color(tone: String): Int = when (tone) {
-        "success" -> 0xFF15803D.toInt()
-        "info" -> 0xFF0759D8.toInt()
-        "warning" -> 0xFFB44B0B.toInt()
-        else -> 0xFF101828.toInt()
+    fun color(tone: String, clear: Boolean = false): Int = when (tone) {
+        "success" -> if (clear) 0xFF72D9A1.toInt() else 0xFF15803D.toInt()
+        "info" -> if (clear) 0xFF8AB8FF.toInt() else 0xFF0759D8.toInt()
+        "warning" -> if (clear) 0xFFFFD18A.toInt() else 0xFFB44B0B.toInt()
+        else -> if (clear) 0xFFFFFFFF.toInt() else 0xFF101828.toInt()
     }
 }

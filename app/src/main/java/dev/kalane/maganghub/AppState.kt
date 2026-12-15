@@ -74,6 +74,11 @@ class AppState(context: Context) {
         get() = prefs.getInt(KEY_END_MINUTE, 1439).coerceIn(0, 1439)
         set(value) { prefs.edit().putInt(KEY_END_MINUTE, value.coerceIn(0, 1439)).apply() }
 
+    /** Home-screen widget style: false = white card, true = transparent over the wallpaper. */
+    var widgetClear: Boolean
+        get() = prefs.getBoolean(KEY_WIDGET_CLEAR, false)
+        set(value) { prefs.edit().putBoolean(KEY_WIDGET_CLEAR, value).apply() }
+
     var reminderSlots: List<Int>
         get() = ReminderSlots.parse(prefs.getString(KEY_REMINDER_SLOTS, "") ?: "")
         set(value) { prefs.edit().putString(KEY_REMINDER_SLOTS, ReminderSlots.format(value)).apply() }
@@ -197,6 +202,7 @@ class AppState(context: Context) {
         const val KEY_END_MINUTE = "end_minute"
         const val KEY_SNOOZE_UNTIL = "snooze_until"
         const val KEY_REMINDER_SLOTS = "reminder_slots"
+        const val KEY_WIDGET_CLEAR = "widget_clear"
         const val KEY_HOME_JSON = "home_json"
         const val KEY_HTTP_STATUS = "http_status"
         const val KEY_CHECKED_AT = "checked_at"

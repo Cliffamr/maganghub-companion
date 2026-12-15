@@ -31,6 +31,19 @@ class StatusWidgetInstrumentationTest {
         StatusWidget.refresh(context) // No widget placed in the emulator: must be a safe no-op.
     }
 
+    @Test fun transparentStyleInflatesWithWhiteTitle() {
+        val state = AppState(context)
+        state.widgetClear = true
+        try {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                val view = StatusWidget.views(context).apply(context, FrameLayout(context))
+                val title = view.findViewById<TextView>(R.id.widget_title)
+                assertEquals("Belum login", title.text.toString())
+                assertEquals(android.graphics.Color.WHITE, title.currentTextColor)
+            }
+        } finally { state.widgetClear = false }
+    }
+
     @Test fun systemRegistersTheWidgetProvider() {
         val providers = android.appwidget.AppWidgetManager.getInstance(context).getInstalledProvidersForPackage(context.packageName, null)
         assertEquals(listOf(StatusWidget::class.java.name), providers.map { it.provider.className })

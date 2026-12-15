@@ -37,4 +37,10 @@ class WidgetPresentationTest {
         assertEquals("WITA", WidgetPresentation.zoneLabel("Asia/Makassar"))
         assertEquals("WIT", WidgetPresentation.zoneLabel("Asia/Jayapura"))
     }
+
+    @Test fun transparentStyleUsesLightAccentsAndKeepsCardColours() {
+        assertEquals(0xFF0759D8.toInt(), WidgetPresentation.color("info"))
+        assertEquals(0xFF8AB8FF.toInt(), WidgetPresentation.color("info", clear = true))
+        assertEquals(0xFFFFFFFF.toInt(), WidgetPresentation.color("neutral", clear = true))
+    }
 }
