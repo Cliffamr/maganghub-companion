@@ -70,6 +70,9 @@ class NightModeInstrumentationTest {
                     assertTrue("Positive status contrast", contrast(NativeUi.GREEN, NativeUi.GREEN_TINT) >= 4.5)
                     assertTrue("Error contrast", contrast(NativeUi.DANGER, NativeUi.SURFACE) >= 4.5)
                     assertTrue("Filled action text contrast", contrast(NativeUi.ON_BLUE, NativeUi.BRAND) >= 4.5)
+                    assertTrue("Hero end text contrast", contrast(NativeUi.ON_BLUE, NativeUi.HERO_END) >= 4.5)
+                    assertTrue("Middle page text contrast", contrast(NativeUi.MUTED, NativeUi.PAGE_MID) >= 4.5)
+                    NativeUi.ACCENTS.forEachIndexed { i, (fg, tint) -> assertTrue("Accent $i contrast in $value", contrast(fg, tint) >= 4.5) }
                     val editor = EditText(activity).apply { hint = "Fixture editor" }
                     val dialog = AlertDialog.Builder(activity).setTitle("Fixture appearance").setView(editor).setPositiveButton("Tutup", null).create()
                     dialog.show()

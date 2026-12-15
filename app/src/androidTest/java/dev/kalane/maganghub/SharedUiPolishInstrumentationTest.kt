@@ -17,6 +17,7 @@ class SharedUiPolishInstrumentationTest {
     @Test fun secondaryTextOnPageMeetsNormalTextContrast() {
         assertTrue("Secondary page text must meet 4.5:1", contrast(NativeUi.MUTED, NativeUi.PAGE) >= 4.5)
         assertTrue("Also at the bottom of the page gradient", contrast(NativeUi.MUTED, NativeUi.PAGE_END) >= 4.5)
+        assertTrue("And in the middle of the page gradient", contrast(NativeUi.MUTED, NativeUi.PAGE_MID) >= 4.5)
     }
 
     @Test fun controlBoundaryIsDistinctFromDecorativeDivider() {
