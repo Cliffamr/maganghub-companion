@@ -42,7 +42,7 @@ class StatusWidget : AppWidgetProvider() {
                 setTextViewText(R.id.widget_date, if (date.isEmpty()) "Laporan hari ini" else "Laporan hari ini · $date")
                 setTextViewText(R.id.widget_auto, auto.orEmpty())
                 setViewVisibility(R.id.widget_auto, if (auto == null) android.view.View.GONE else android.view.View.VISIBLE)
-                setTextViewText(R.id.widget_reminder, WidgetPresentation.reminderLine(state.enabled, state.startMinute, state.endMinute))
+                setTextViewText(R.id.widget_reminder, WidgetPresentation.reminderLine(state.enabled, state.startMinute, state.endMinute, state.reminderSlots))
                 setContentDescription(R.id.widget_root, "Laporan hari ini: ${line.title}. ${line.detail}. Buka aplikasi.")
                 setOnClickPendingIntent(R.id.widget_root, open)
             }
@@ -85,8 +85,11 @@ object WidgetPresentation {
         return "Kirim otomatis ${AutoSubmitPolicy.timeLabel(sendMinute)} · $outcome"
     }
 
-    fun reminderLine(enabled: Boolean, start: Int, end: Int): String =
-        if (enabled) "Pengingat aktif ${AutoSubmitPolicy.timeLabel(start)}–${AutoSubmitPolicy.timeLabel(end)}" else "Pengingat mati"
+    fun reminderLine(enabled: Boolean, start: Int, end: Int, slots: List<Int> = emptyList()): String = when {
+        !enabled -> "Pengingat mati"
+        slots.isNotEmpty() -> "Pengingat ${slots.joinToString(", ") { AutoSubmitPolicy.timeLabel(it) }}"
+        else -> "Pengingat aktif ${AutoSubmitPolicy.timeLabel(start)}–${AutoSubmitPolicy.timeLabel(end)}"
+    }
 
     fun zoneLabel(value: String) = when (value) { "Asia/Jakarta" -> "WIB"; "Asia/Makassar" -> "WITA"; "Asia/Jayapura" -> "WIT"; else -> value }
 

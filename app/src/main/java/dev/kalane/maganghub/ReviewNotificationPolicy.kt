@@ -8,7 +8,9 @@ object ReviewNotificationPolicy {
         if (previous == null) return emptyList()
         return current.filter { (id, status) ->
             previous[id] != status && (status in finalStatuses ||
-                (status.startsWith("announcement:") && status.removePrefix("announcement:").isNotBlank()))
+                (status.startsWith("announcement:") && status.removePrefix("announcement:").isNotBlank()) ||
+                // A tracked status (evaluation, allowance) alerts on change, never on its first appearance.
+                (status.startsWith("change:") && previous.containsKey(id)))
         }.keys.toList()
     }
 }

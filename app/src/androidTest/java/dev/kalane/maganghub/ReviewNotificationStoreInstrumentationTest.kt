@@ -86,6 +86,15 @@ class ReviewNotificationStoreInstrumentationTest {
         assertEquals("Callback harus sekali per ID", expected.size, callbacks.size)
     }
 
+    @Test fun trackedChangeSurvivesFailedReadsAndAlertsOnlyWhenItsFingerprintChanges() {
+        val before = ReviewChanges.of(listOf("2026-11 Draf"), "Belum siap").states
+        assertEquals(emptyList<String>(), apply(before) { true })
+        assertEquals(emptyList<String>(), apply(ReviewChanges.of(null, null).states) { true })
+        val after = ReviewChanges.of(listOf("2026-11 Selesai"), "Belum siap").states
+        assertEquals(listOf(ReviewChanges.EVALUATION), apply(after) { true })
+        assertFalse(prefs.getString("state", "").orEmpty().contains("Selesai"))
+    }
+
     @Test
     fun firstExistingHistoryIsSilentAndBaselineSurvivesRecreation() {
         val existing = linkedMapOf(

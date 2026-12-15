@@ -375,12 +375,29 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         content.addView(NativeUi.space(this, 14))
         val card = NativeUi.card(this)
         card.addView(Switch(this).apply {
-            id = ENABLED_ID; text = "Ingatkan setiap 30 menit"; textSize = 16f; minHeight = dp(52); isChecked = state.enabled
+            id = ENABLED_ID; text = "Ingatkan jika belum presensi"; textSize = 16f; minHeight = dp(52); isChecked = state.enabled
             setOnCheckedChangeListener { _, value -> if (!rebuilding) setReminders(value) }
         })
-        card.addView(NativeUi.text(this, "Pemeriksaan mengikuti rentang jam berikut dalam waktu server, zona lokasi magang. Android dapat menunda pekerjaan latar.", 14, NativeUi.MUTED))
-        card.addView(NativeUi.button(this, "Mulai ${clock(state.startMinute)}", false) { chooseTime(true) })
-        card.addView(NativeUi.button(this, "Sampai ${clock(state.endMinute)}", false) { chooseTime(false) })
+        val slots = state.reminderSlots
+        card.addView(NativeUi.button(this, "Tiap 30 menit", slots.isEmpty()) {
+            if (slots.isNotEmpty()) { state.reminderSlots = emptyList(); ReminderScheduler(this).reschedule(); render() }
+        })
+        card.addView(NativeUi.button(this, "Jam tertentu", slots.isNotEmpty()) { if (slots.isEmpty()) addSlot() })
+        if (slots.isEmpty()) {
+            card.addView(NativeUi.text(this, "Pemeriksaan mengikuti rentang jam berikut dalam waktu server, zona lokasi magang. Android dapat menunda pekerjaan latar.", 14, NativeUi.MUTED))
+            card.addView(NativeUi.button(this, "Mulai ${clock(state.startMinute)}", false) { chooseTime(true) })
+            card.addView(NativeUi.button(this, "Sampai ${clock(state.endMinute)}", false) { chooseTime(false) })
+        } else {
+            card.addView(NativeUi.text(this, "Diingatkan pada jam ini (waktu server, zona lokasi magang) bila presensi belum diisi. Ketuk jam untuk menghapus. Notifikasi bisa ditunda 10 menit.", 14, NativeUi.MUTED))
+            for (minute in slots) card.addView(NativeUi.button(this, "${clock(minute)}  ·  hapus", false) {
+                AlertDialog.Builder(this).setTitle("Hapus jam ${clock(minute)}?")
+                    .setMessage(if (slots.size == 1) "Ini jam terakhir; pengingat kembali ke mode tiap 30 menit." else "Jam lain tetap berjalan.")
+                    .setNegativeButton("Batal", null).setPositiveButton("Hapus") { _, _ ->
+                        state.reminderSlots = slots - minute; ReminderScheduler(this).reschedule(); render()
+                    }.show()
+            })
+            if (slots.size < ReminderSlots.MAX) card.addView(NativeUi.button(this, "Tambah jam (${slots.size}/${ReminderSlots.MAX})", false) { addSlot() })
+        }
         content.addView(card); content.addView(NativeUi.space(this, 16))
         val updates = NativeUi.card(this)
         val monitorPrefs = getSharedPreferences("maganghub_review_monitor", MODE_PRIVATE)
@@ -815,6 +832,13 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         gravity = Gravity.CENTER; background = NativeUi.background(bg, 14, this@MainActivity); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)); addView(NativeUi.icon(this@MainActivity, kind, color, 24))
     }
     private fun setReminders(value: Boolean) { state.enabled = value; if (value) { notificationPermission(false); ReminderScheduler(this).reschedule(); ReminderScheduler(this).checkNow() } else ReminderScheduler(this).cancel() }
+    private fun addSlot() {
+        TimePickerDialog(this, { _, hour, minute ->
+            val chosen = hour * 60 + minute
+            if (chosen in state.reminderSlots) toast("Jam ${clock(chosen)} sudah ada.")
+            else { state.reminderSlots = state.reminderSlots + chosen; ReminderScheduler(this).reschedule(); render() }
+        }, 16, 0, true).show()
+    }
     private fun chooseTime(start: Boolean) {
         val value = if (start) state.startMinute else state.endMinute
         TimePickerDialog(this, { _, hour, minute ->

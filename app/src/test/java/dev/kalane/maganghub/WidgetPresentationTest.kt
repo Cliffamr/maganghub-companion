@@ -29,6 +29,7 @@ class WidgetPresentationTest {
         assertEquals("Unknown state hides the line", null, WidgetPresentation.autoLine("", 621, ""))
         assertEquals("Pengingat aktif 08.00–23.59", WidgetPresentation.reminderLine(true, 480, 1439))
         assertEquals("Pengingat mati", WidgetPresentation.reminderLine(false, 480, 1439))
+        assertEquals("Pengingat 16.00, 21.30", WidgetPresentation.reminderLine(true, 480, 1439, listOf(960, 1290)))
     }
 
     @Test fun zoneLabelsMatchHome() {
