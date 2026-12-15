@@ -184,7 +184,7 @@ object NativeUi {
             addState(intArrayOf(android.R.attr.state_hovered), background(color("#14000000", "#22FFFFFF"), radius, context))
             addState(intArrayOf(), background(Color.TRANSPARENT, radius, context))
         }
-        view.foreground = RippleDrawable(ColorStateList.valueOf(color("#260759D8", "#3380B4FF")), states, background(Color.WHITE, radius, context))
+        view.foreground = RippleDrawable(ColorStateList.valueOf(color("#260759D8", "#338AB8FF")), states, background(Color.WHITE, radius, context))
         view.isFocusable = true
         // Pressed buttons sink slightly; skipped for text fields and when system animations are off.
         if (motion && role != android.widget.EditText::class.java.name) view.stateListAnimator = android.animation.StateListAnimator().apply {
