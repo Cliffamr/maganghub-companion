@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis terbaru: [0.13.1](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.13.1-test)** (pre-release `-test`, untuk sideload).
+**Rilis terbaru: [0.14.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.14.0-test)** (pre-release `-test`, untuk sideload).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -59,6 +59,12 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.14.0 — widget gelap ala HyperOS
+
+[Unduh 0.14.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.14.0-test). Source `9b61f1e`, versi 0.14.0/code29: 262 JVM + 235 native, 57 tes APK release, upgrade 0.13.1 ke 0.14.0 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.13.1; signer sama.
+
+- **Widget** kini kotak hitam seperti widget jam/baterai HyperOS: status besar, lencana bulat berwarna (✓ ! • –), teks lebih ringkas. Mode transparan memakai tata letak yang sama.
 
 ### 0.13.1 — widget lebih rapi, mode transparan
 
