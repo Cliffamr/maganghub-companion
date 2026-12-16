@@ -4,7 +4,7 @@
 
 **Pendamping tidak resmi untuk presensi dan laporan MagangHub — Android native, inti Rust.**
 
-[![Rilis terbaru](https://img.shields.io/github/v/release/Cliffamr/maganghub-companion?include_prereleases&label=rilis&color=0759D8)](https://github.com/Cliffamr/maganghub-companion/releases)
+[![Rilis terbaru](https://img.shields.io/github/v/release/Cliffamr/maganghub-companion?label=rilis&color=0759D8)](https://github.com/Cliffamr/maganghub-companion/releases)
 [![Build Android](https://github.com/Cliffamr/maganghub-companion/actions/workflows/android.yml/badge.svg)](https://github.com/Cliffamr/maganghub-companion/actions/workflows/android.yml)
 [![Matriks layout](https://github.com/Cliffamr/maganghub-companion/actions/workflows/ui-layout.yml/badge.svg)](https://github.com/Cliffamr/maganghub-companion/actions/workflows/ui-layout.yml)
 ![Android native](https://img.shields.io/badge/Android-native-3DDC84?logo=android&logoColor=white)
@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (pre-release `-test`, untuk sideload).
+**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
