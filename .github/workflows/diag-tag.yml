@@ -1,5 +1,5 @@
 name: Diagnose tag 403
-# Temporary: prints the API response for creating a non -test tag. Removes any tag it manages to create.
+# Temporary (run 2): tag at the built commit vs at this run's commit. Removes any tag it manages to create.
 on:
   push:
     branches: ['claude/**']
@@ -21,13 +21,11 @@ jobs:
             curl -sS -i -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
               "https://api.github.com/repos/$REPO/$2" -d "$3" | grep -iE '^HTTP|x-accepted-github-permissions|x-github-request-id|"message"|"documentation_url"|"errors"|"status"' || true
           }
-          try "tag v0.16.0 via git/refs" git/refs "{\"ref\":\"refs/tags/v0.16.0\",\"sha\":\"$SHA\"}"
-          try "tag v0.16.0-diag-test via git/refs" git/refs "{\"ref\":\"refs/tags/v0.16.0-diag-test\",\"sha\":\"$SHA\"}"
-          try "tag diag-0.16.0 via git/refs" git/refs "{\"ref\":\"refs/tags/diag-0.16.0\",\"sha\":\"$SHA\"}"
-          for t in v0.16.0 v0.16.0-diag-test diag-0.16.0; do
-            if gh api "repos/$REPO/git/refs/tags/$t" >/dev/null 2>&1; then
-              [ "$t" = v0.16.0 ] && echo "NOTE: v0.16.0 was created" || { gh api -X DELETE "repos/$REPO/git/refs/tags/$t" && echo "deleted $t"; }
-            fi
+          try "diag-built-test at b147558 (workflow files differ from this run's commit)" git/refs "{\"ref\":\"refs/tags/diag-built-test\",\"sha\":\"$SHA\"}"
+          try "diag-head-test at $GITHUB_SHA (this run's own commit)" git/refs "{\"ref\":\"refs/tags/diag-head-test\",\"sha\":\"$GITHUB_SHA\"}"
+          for t in diag-built-test diag-head-test; do
+            ref=$(gh api "repos/$REPO/git/refs/tags/$t" --jq 'if type=="array" then empty else .ref end' 2>/dev/null || true)
+            [ "$ref" = "refs/tags/$t" ] && gh api -X DELETE "repos/$REPO/git/refs/tags/$t" && echo "created then deleted $t"
           done
           echo "=== token permissions header on a read"
           curl -sS -I -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$REPO" | grep -iE '^HTTP|x-oauth|x-accepted|github-authentication-token-expiration' || true
