@@ -1,5 +1,5 @@
 {
-  "tag": "v0.14.1-test",
-  "summary": "Semua dialog dirapikan",
-  "built_sha": "3ce5ad6d5d58c258ac1974239e32ad8c3ab2f9c4"
+  "tag": "v0.15.0-test",
+  "summary": "Pintasan cepat: tekan lama ikon untuk Isi laporan, Riwayat, Draf AI; tombol Isi sekarang di notifikasi pengingat.",
+  "built_sha": "272462a8242cfb97a539429fcff708e332b110b3"
 }
