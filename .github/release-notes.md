@@ -1,9 +1,10 @@
-Kirim otomatis lebih andal saat mencari GPS. Biru first-party, label, ID dan kebijakan kirim tidak berubah. Satu APK final.
+Tampilan Uang Saku dirapikan agar mudah dibaca, mengikuti susunan halaman resmi. Biru first-party, label, ID dan kebijakan kirim tidak berubah. Satu APK final.
 
 ## Perubahan
 
-- Kirim otomatis kini menunggu sinyal GPS hingga 2 menit (sebelumnya 12 detik), selama masih ada waktu di jendela kirim 10 menit. Satu menit terakhir disisakan untuk mengirim.
-- GPS dicari terus setiap detik sampai lokasi asli didapat, bukan hanya sekali. Lokasi GPS asli yang baru (di bawah 60 detik) langsung dipakai.
-- Saat mencari GPS, muncul notifikasi senyap "Mengirim laporan terjadwal" agar Android tidak membatasi lokasi di latar. Jika Android menolak, proses tetap berjalan seperti sebelumnya.
-- Jika gagal, notifikasi menyebut sebabnya: Lokasi HP mati, lokasi palsu (mock) terdeteksi, atau GPS belum dapat sinyal dalam sekian detik.
-- Tetap hanya GPS asli, tetap satu kali kirim, dan tidak ada pengiriman ulang otomatis.
+- Saat uang saku sudah diajukan Mentor, halaman kini tersusun per bagian: banner hijau "Pembayaran uang saku telah diajukan" dengan waktu pengajuan, lalu "Rincian perhitungan".
+- Rincian perhitungan menampilkan "X dari Y hari dibayar", persentase, dan bilah kemajuan. Di bawahnya kotak hijau "Dibayar" (kehadiran disetujui, izin dibayar) dan kotak merah "Tidak dibayar" (hanya bila ada).
+- Jumlah tanggal libur ditampilkan sebagai catatan; libur tidak memengaruhi pembayaran.
+- "Rincian status per tanggal": daftar kategori dengan jumlah hari. Ketuk kategori untuk membuka daftar tanggalnya, tidak lagi daftar panjang sekaligus.
+- "Rekening penerima" dalam baris rapi: Bank, Nomor rekening (tetap disamarkan), Nama pemilik.
+- Angka tetap dari data resmi yang sama; nominal uang tetap tidak ditampilkan. Halaman sebelum pengajuan tidak berubah.

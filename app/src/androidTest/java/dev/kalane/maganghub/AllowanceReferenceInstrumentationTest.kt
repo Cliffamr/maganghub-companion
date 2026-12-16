@@ -105,12 +105,20 @@ class AllowanceReferenceInstrumentationTest {
         val snapshot = AllowanceRepository(transport).load("2030-01-31", "2030-02-27")
         assertTrue("Fixture harus benar-benar memuat detail rekening", snapshot.rows.any { it.detail.contains("•••• 5678") })
         assertTrue(snapshot.rows.any { it.title == "Tanggal hadir" })
-        render(snapshot) { _, all ->
+        render(snapshot) { activity, all ->
             label(all, "Pembayaran uang saku telah diajukan")
-            snapshot.rows.forEach { row ->
-                assertTrue("Judul baris hilang: ${row.title}", all.filterIsInstance<TextView>().any { it.text.toString().contains(row.title) })
-                assertTrue("Isi baris hilang: ${row.title}", all.filterIsInstance<TextView>().any { it.text.toString().contains(row.detail) })
-            }
+            label(all, "Diajukan oleh Mentor pada 27 Februari 2030 pukul 09.00 WIB")
+            label(all, "1 dari 2 hari dibayar")
+            label(all, "50%")
+            label(all, "Rekening penerima")
+            assertFalse("Tanggal tertutup sampai kategori diketuk", all.filterIsInstance<TextView>().any { it.text.toString() == "2 Februari 2030" })
+            val missing = all.single { it.contentDescription?.toString() == "Tanpa catatan kehadiran: 1 hari, ketuk untuk melihat tanggal" }
+            assertTrue(missing.isClickable && missing.height >= NativeUi.dp(activity, 48))
+            missing.performClick()
+            val decor = activity.window.decorView
+            decor.measure(View.MeasureSpec.makeMeasureSpec(decor.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(decor.height, View.MeasureSpec.EXACTLY))
+            decor.layout(0, 0, decor.width, decor.height)
+            label(views(decor), "2 Februari 2030")
             val exposed = all.joinToString("\n") { view ->
                 listOfNotNull((view as? TextView)?.text, view.contentDescription).joinToString("\n")
             }

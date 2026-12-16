@@ -336,6 +336,27 @@ class UiLayoutEvidenceInstrumentationTest {
             revealAndCapture(scenario, rows[3].detail, "ui-allowance-status-$suffix")
             revealAndCapture(scenario, "Muat ulang", "ui-allowance-end-$suffix")
         }
+        val claimRows = listOf(
+            AllowanceRow("Diajukan Mentor", "2028-02-27 13:55 WIB"), AllowanceRow("Total hari kerja", "4"), AllowanceRow("Hari dibayar", "3"),
+            AllowanceRow("Hadir", "2"), AllowanceRow("Izin dibayar", "1"), AllowanceRow("Kehadiran belum tercatat", "1"),
+            AllowanceRow("Hari tidak dibayar", "1"), AllowanceRow("Persentase hari dibayar", "75%"),
+            AllowanceRow("Rekening snapshot saat diajukan", "BANK SINTETIS\n•••• 0000\nPENERIMA SINTETIS"),
+            AllowanceRow("Tanggal hadir", "2028-02-01\n2028-02-02"), AllowanceRow("Tanggal izin dibayar", "2028-02-03"),
+            AllowanceRow("Tanggal tidak hadir", "Tidak ada"), AllowanceRow("Tanggal belum tercatat", "2028-02-04"),
+            AllowanceRow("Jadwal libur posisi", "2028-02-05\n2028-02-06"))
+        ActivityScenario.launch(AllowanceActivity::class.java).use { scenario ->
+            settle()
+            scenario.onActivity { it.renderAllowance(AllowanceSnapshot("ui-layout-fixture", AppState(context).sessionVersion,
+                periods.map { period -> AllowancePeriod(period.start, period.end) }, 0, "Pembayaran uang saku telah diajukan", claimRows, false)) }
+            settle()
+            scenario.onActivity { a ->
+                assertActivityTheme(a, theme); assertCompactHeader(a); assertReadOnly(a.window.decorView)
+                assertFullText(a.window.decorView, "Pembayaran uang saku telah diajukan", "3 dari 4 hari dibayar", "75%", "Rekening penerima", "•••• 0000")
+            }
+            capture("ui-allowance-claim-$suffix")
+            revealAndCapture(scenario, "Rincian status per tanggal", "ui-allowance-claim-dates-$suffix")
+            revealAndCapture(scenario, "Rekening penerima", "ui-allowance-claim-bank-$suffix")
+        }
     }
 
     private fun settle() { instrumentation.waitForIdleSync(); Thread.sleep(150); instrumentation.waitForIdleSync() }

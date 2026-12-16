@@ -329,6 +329,7 @@ object NativeUi {
                 "send" -> { path(3f,11f,21f,3f,13f,21f,11f,13f,3f,11f); line(11f,13f,21f,3f) }
                 "calendar-check" -> { c.drawRoundRect(4f,5f,20f,21f,2f,2f,p); line(4f,10f,20f,10f); line(8f,3f,8f,7f); line(16f,3f,16f,7f); path(8.5f,15.5f,11f,18f,15.5f,13f) }
                 "progress" -> { line(5f,20f,5f,12f); line(12f,20f,12f,5f); line(19f,20f,19f,9f) }
+                "bank" -> { path(3f,9f,12f,4f,21f,9f,3f,9f); line(6f,12f,6f,18f); line(12f,12f,12f,18f); line(18f,12f,18f,18f); line(3f,21f,21f,21f) }
                 else -> c.drawCircle(12f,12f,8f,p)
             }
             c.restore()
