@@ -41,6 +41,14 @@ class DeliverySafetyTest(unittest.TestCase):
         self.assertEqual('location', service.get(ANDROID+'foregroundServiceType'))
         self.assertEqual('false', service.get(ANDROID+'exported'))
 
+    def test_stable_release_only_promotes_an_accepted_test_apk(self):
+        flow = (ROOT/'.github/workflows/release.yml').read_text()
+        self.assertIn('needs device_accepted (YYYY-MM-DD)', flow)
+        self.assertIn('Stable needs the published ${TAG}-test release', flow)
+        self.assertIn('APK differs from ${TAG}-test', flow)
+        self.assertIn('KIND=--prerelease', flow)
+        self.assertNotIn('gh release create "$TAG" --repo "$REPO" --target "$BUILT_SHA" --latest', flow)
+
     def test_every_backup_domain_excluded_on_both_paths(self):
         root = ET.parse(ROOT/'app/src/main/res/xml/data_extraction_rules.xml').getroot()
         expected = {'root', 'file', 'database', 'sharedpref', 'external', 'device_root', 'device_file', 'device_database', 'device_sharedpref'}

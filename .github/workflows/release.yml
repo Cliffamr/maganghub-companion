@@ -1,12 +1,14 @@
 name: Publish test release
 # Manual only (dispatch, or a push that edits .github/release-request.json on a branch where dispatch is not yet
 # available). Publishes the APK that a passing "Android native build" run already produced and signed with
-# the persistent key; it never rebuilds, re-signs or touches signing secrets. Result is always a pre-release.
+# the persistent key; it never rebuilds, re-signs or touches signing secrets.
+# Tag vX.Y.Z-test publishes a pre-release. Tag vX.Y.Z (stable, latest) only promotes the exact APK of an existing
+# vX.Y.Z-test release from the same commit, and needs the date the user accepted it on their phone.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag, for example v0.7.2-test
+        description: Release tag, for example v0.7.2-test (pre-release) or v0.7.2 (stable promotion)
         required: true
         type: string
       build_run_id:
@@ -20,6 +22,10 @@ on:
       summary:
         description: One-line release title suffix
         required: true
+        type: string
+      device_accepted:
+        description: Stable only. Date (YYYY-MM-DD) the user accepted the -test APK on their phone
+        required: false
         type: string
   push:
     branches: ['claude/**']
@@ -43,6 +49,7 @@ jobs:
       INPUT_BUILD_RUN: ${{ inputs.build_run_id }}
       INPUT_LAYOUT_RUN: ${{ inputs.layout_run_id }}
       INPUT_SUMMARY: ${{ inputs.summary }}
+      INPUT_ACCEPTED: ${{ inputs.device_accepted }}
       EXPECTED_SIGNER: fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c
     steps:
       - uses: actions/checkout@v4
@@ -52,13 +59,14 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            { echo "TAG=$INPUT_TAG"; echo "BUILD_RUN=$INPUT_BUILD_RUN"; echo "LAYOUT_RUN=$INPUT_LAYOUT_RUN"; echo "SUMMARY=$INPUT_SUMMARY"; } >> "$GITHUB_ENV"
+            { echo "TAG=$INPUT_TAG"; echo "BUILD_RUN=$INPUT_BUILD_RUN"; echo "LAYOUT_RUN=$INPUT_LAYOUT_RUN"; echo "SUMMARY=$INPUT_SUMMARY"; echo "ACCEPTED=$INPUT_ACCEPTED"; } >> "$GITHUB_ENV"
           else
             # Push mode: the request file names the tag, title suffix and the exact commit CI built.
             TAG=$(python3 -c 'import json; print(json.load(open(".github/release-request.json"))["tag"])')
             SUMMARY=$(python3 -c 'import json; print(json.load(open(".github/release-request.json"))["summary"])')
             NOTES_ONLY=$(python3 -c 'import json; print("true" if json.load(open(".github/release-request.json")).get("notes_only") is True else "false")')
             BUILT=$(python3 -c 'import json; print(json.load(open(".github/release-request.json"))["built_sha"])')
+            ACCEPTED=$(python3 -c 'import json; print(json.load(open(".github/release-request.json")).get("device_accepted") or "")')
             [[ "$BUILT" =~ ^[0-9a-f]{40}$ ]] || { echo "built_sha must be a full commit SHA"; exit 1; }
             latest() {
               gh api "repos/$REPO/actions/runs?head_sha=$BUILT&status=success&per_page=100" \
@@ -67,12 +75,17 @@ jobs:
             BUILD_RUN=$(latest .github/workflows/android.yml)
             LAYOUT_RUN=$(latest .github/workflows/ui-layout.yml)
             [ -n "$BUILD_RUN" ] && [ -n "$LAYOUT_RUN" ] || { echo "No passing build and layout runs for $BUILT"; exit 1; }
-            { echo "TAG=$TAG"; echo "BUILD_RUN=$BUILD_RUN"; echo "LAYOUT_RUN=$LAYOUT_RUN"; echo "SUMMARY=$SUMMARY"; echo "NOTES_ONLY=${NOTES_ONLY:-false}"; } >> "$GITHUB_ENV"
+            { echo "TAG=$TAG"; echo "BUILD_RUN=$BUILD_RUN"; echo "LAYOUT_RUN=$LAYOUT_RUN"; echo "SUMMARY=$SUMMARY"; echo "NOTES_ONLY=${NOTES_ONLY:-false}"; echo "ACCEPTED=$ACCEPTED"; } >> "$GITHUB_ENV"
           fi
       - name: Validate inputs and the runs being released
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-test$ ]] || { echo "Tag must look like v0.7.2-test"; exit 1; }
+          if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-test$ ]]; then SUFFIX=-test
+          elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then SUFFIX=
+            # Stable = promotion of a pre-release the user already accepted on a real phone.
+            [[ "${ACCEPTED:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "Stable $TAG needs device_accepted (YYYY-MM-DD)"; exit 1; }
+          else echo "Tag must look like v0.7.2-test or v0.7.2"; exit 1; fi
+          echo "SUFFIX=$SUFFIX" >> "$GITHUB_ENV"
           [[ "$BUILD_RUN" =~ ^[0-9]+$ && "$LAYOUT_RUN" =~ ^[0-9]+$ ]] || { echo "Run ids must be numeric"; exit 1; }
           if gh api "repos/$REPO/releases/tags/$TAG" >/dev/null 2>&1; then
             # notes_only corrects the text of an existing release; assets and tag are never touched.
@@ -85,9 +98,9 @@ jobs:
             rpath="${rpath%%@*}"
             [ "$rpath" = "$path" ] || { echo "Run $id is $rpath, expected $path"; exit 1; }
             [ "$rstatus" = completed ] && [ "$rconclusion" = success ] || { echo "Run $id is $rstatus/$rconclusion"; exit 1; }
-            # The ref may only add this workflow and its request file on top of the commit that CI actually built.
+            # The ref may only add this workflow, its request file and README on top of the commit that CI actually built.
             git merge-base --is-ancestor "$rsha" HEAD || { echo "Run $id built $rsha, not an ancestor of this ref"; exit 1; }
-            CHANGED=$(git diff --name-only "$rsha" HEAD | grep -Ev '^\.github/(workflows/release\.yml|release-request\.json|release-notes\.md)$' || true)
+            CHANGED=$(git diff --name-only "$rsha" HEAD | grep -Ev '^(\.github/(workflows/release\.yml|release-request\.json|release-notes\.md)|README\.md)$' || true)
             [ -z "$CHANGED" ] || { echo "Files changed since the built commit $rsha: $CHANGED"; exit 1; }
             echo "$rsha" >> built-shas.txt
           }
@@ -97,7 +110,11 @@ jobs:
           echo "BUILT_SHA=$(head -n 1 built-shas.txt)" >> "$GITHUB_ENV"
           VERSION_NAME=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
           VERSION_CODE=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
-          [ "v${VERSION_NAME}-test" = "$TAG" ] || { echo "Tag $TAG does not match versionName $VERSION_NAME"; exit 1; }
+          [ "v${VERSION_NAME}${SUFFIX}" = "$TAG" ] || { echo "Tag $TAG does not match versionName $VERSION_NAME"; exit 1; }
+          if [ -z "$SUFFIX" ]; then
+            TEST_TARGET=$(gh api "repos/$REPO/releases/tags/${TAG}-test" --jq '.target_commitish') || { echo "Stable needs the published ${TAG}-test release"; exit 1; }
+            [ "$TEST_TARGET" = "$(head -n 1 built-shas.txt)" ] || { echo "${TAG}-test was built from $TEST_TARGET, not this commit"; exit 1; }
+          fi
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
       - name: Download artifacts from the verified runs
@@ -128,9 +145,14 @@ jobs:
           "$BUILD_TOOLS/aapt2" dump badging "$APK" > badging.txt
           grep -q "versionName='$VERSION_NAME'" badging.txt && grep -q "versionCode='$VERSION_CODE'" badging.txt || { echo "Manifest version mismatch"; exit 1; }
           if grep -q "application-debuggable" badging.txt; then echo "APK is debuggable"; exit 1; fi
+          if [ -z "$SUFFIX" ]; then
+            # The promoted file must be byte-identical to the pre-release the user accepted.
+            curl --fail --location --silent "https://github.com/$REPO/releases/download/${TAG}-test/SHA256SUMS" > test-sums.txt
+            grep -q "^$ACTUAL  magang-pengingat-${VERSION_NAME}-test.apk$" test-sums.txt || { echo "APK differs from ${TAG}-test"; exit 1; }
+          fi
           mkdir -p release
-          cp "$APK" "release/magang-pengingat-${VERSION_NAME}-test.apk"
-          (cd release && sha256sum "magang-pengingat-${VERSION_NAME}-test.apk" > SHA256SUMS)
+          cp "$APK" "release/magang-pengingat-${VERSION_NAME}${SUFFIX}.apk"
+          (cd release && sha256sum "magang-pengingat-${VERSION_NAME}${SUFFIX}.apk" > SHA256SUMS)
           echo "APK_SHA256=$ACTUAL" >> "$GITHUB_ENV"
           echo "APK_BYTES=$(stat -c %s "$APK")" >> "$GITHUB_ENV"
       - name: Summarize measured test results
@@ -170,9 +192,10 @@ jobs:
           LAYOUT_URL="https://github.com/$REPO/actions/runs/$LAYOUT_RUN"
           PREV=0.15.1
           cat > release/RELEASE-NOTES.md <<EOF
-          # Magang Pengingat ${VERSION_NAME}-test
+          # Magang Pengingat ${VERSION_NAME}${SUFFIX}
 
           $(cat .github/release-notes.md)
+          $( [ -z "$SUFFIX" ] && printf '\n## Rilis stabil\n\nAPK yang sama persis dengan %s-test (SHA256 sama). Diterima di HP pengguna pada %s.\n' "v${VERSION_NAME}" "$ACCEPTED" || true )
 
           ## Setelah memasang
 
@@ -209,19 +232,21 @@ jobs:
           ## Batas penerimaan
 
           Tidak ada review independen atau perbandingan piksel pada rilis ini. Screenshot berasal dari fixture, bukan akun nyata. SSO/cookie, GPS fisik, submit nyata dan perilaku latar OEM belum diverifikasi di HP pengguna. Rilis ini dipublikasikan otomatis dari artifact CI yang sudah lulus; tidak ada build ulang.
+          $( [ -z "$SUFFIX" ] && printf '\nStabil: APK identik dengan v%s-test; pengguna menyatakan menerima di HP pada %s. Itu pernyataan pengguna, bukan uji otomatis.\n' "$VERSION_NAME" "$ACCEPTED" || true )
           EOF
           (cd layout && zip -qr "../release/native-ui-layout-evidence-${VERSION_NAME}.zip" .)
-      - name: Create pre-release
+      - name: Create release
         run: |
           set -euo pipefail
           if [ "${NOTES_ONLY:-false}" = "true" ]; then
-            gh release edit "$TAG" --repo "$REPO" --title "Magang Pengingat ${VERSION_NAME}-test: ${SUMMARY}" --notes-file release/RELEASE-NOTES.md
+            gh release edit "$TAG" --repo "$REPO" --title "Magang Pengingat ${VERSION_NAME}${SUFFIX}: ${SUMMARY}" --notes-file release/RELEASE-NOTES.md
             gh release upload "$TAG" release/RELEASE-NOTES.md --repo "$REPO" --clobber
             exit 0
           fi
-          gh release create "$TAG" --repo "$REPO" --target "$BUILT_SHA" --prerelease \
-            --title "Magang Pengingat ${VERSION_NAME}-test: ${SUMMARY}" \
+          if [ -z "$SUFFIX" ]; then KIND=--latest; else KIND=--prerelease; fi
+          gh release create "$TAG" --repo "$REPO" --target "$BUILT_SHA" "$KIND" \
+            --title "Magang Pengingat ${VERSION_NAME}${SUFFIX}: ${SUMMARY}" \
             --notes-file release/RELEASE-NOTES.md \
-            "release/magang-pengingat-${VERSION_NAME}-test.apk" \
+            "release/magang-pengingat-${VERSION_NAME}${SUFFIX}.apk" \
             release/SHA256SUMS release/RELEASE-NOTES.md release/DELIVERY-GATE.md \
             "release/native-ui-layout-evidence-${VERSION_NAME}.zip"
