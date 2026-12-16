@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis terbaru: [0.14.1](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.14.1-test)** (pre-release `-test`, untuk sideload).
+**Rilis terbaru: [0.15.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.15.0-test)** (pre-release `-test`, untuk sideload).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -59,6 +59,12 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.15.0 — pintasan cepat
+
+Tekan lama ikon aplikasi untuk "Isi laporan hari ini", "Riwayat", atau "Draf AI". Notifikasi pengingat punya tombol "Isi sekarang" yang membuka formulir hari ini.
+
+[Unduh 0.15.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.15.0-test). Source `272462a`, versi 0.15.0/code31: 262 JVM + 238 native, 57 tes APK release, upgrade 0.14.1 ke 0.15.0 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.14.1; signer sama.
 
 ### 0.14.1 — semua dialog dirapikan
 
