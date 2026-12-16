@@ -120,8 +120,8 @@ class AutoSubmitWorker(context: Context, params: WorkerParameters) : Worker(cont
             }
             // Foreground lifts background location throttling; if Android refuses, continue as before.
             try {
-                val info = if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(Notifications.ID_SCHEDULED_PROGRESS, Notifications(app).scheduledProgress(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-                    else ForegroundInfo(Notifications.ID_SCHEDULED_PROGRESS, Notifications(app).scheduledProgress())
+                val info = if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(PROGRESS_ID, Notifications(app).scheduledProgress(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                    else ForegroundInfo(PROGRESS_ID, Notifications(app).scheduledProgress())
                 setForegroundAsync(info).get(5, TimeUnit.SECONDS)
             } catch (_: Exception) { }
             val gps = freshGps(app, budget)
@@ -190,6 +190,7 @@ class AutoSubmitWorker(context: Context, params: WorkerParameters) : Worker(cont
     }
     private fun isMock(location: Location): Boolean =
         if (Build.VERSION.SDK_INT >= 31) location.isMock else @Suppress("DEPRECATION") location.isFromMockProvider
+    private companion object { const val PROGRESS_ID = 2006 } // next free notification ID after ReviewNotifications 2005
     private fun validLocation(location: Location): Boolean {
         val mock = isMock(location)
         val age = SystemClock.elapsedRealtime() - TimeUnit.NANOSECONDS.toMillis(location.elapsedRealtimeNanos)

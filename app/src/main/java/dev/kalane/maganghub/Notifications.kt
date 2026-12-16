@@ -173,7 +173,6 @@ class Notifications(context: Context) {
         const val ID_REMINDER = 2001
         const val ID_ALARM = 2002
         const val ID_STATUS = 2003
-        const val ID_SCHEDULED_PROGRESS = 2006
         const val REQUEST_MAIN = 2100
         const val REQUEST_FILL = 2101
     }
