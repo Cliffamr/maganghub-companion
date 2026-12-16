@@ -243,11 +243,16 @@ jobs:
             gh release upload "$TAG" release/RELEASE-NOTES.md --repo "$REPO" --clobber
             exit 0
           fi
-          # A full release becomes "Latest" by GitHub's default; -test tags stay pre-releases.
-          KIND=(); [ -n "$SUFFIX" ] && KIND=(--prerelease)
-          gh release create "$TAG" --repo "$REPO" --target "$BUILT_SHA" "${KIND[@]}" \
+          # Always created as a pre-release (the token is refused creating a full release directly); stable is flipped below.
+          gh release create "$TAG" --repo "$REPO" --target "$BUILT_SHA" --prerelease \
             --title "Magang Pengingat ${VERSION_NAME}${SUFFIX}: ${SUMMARY}" \
             --notes-file release/RELEASE-NOTES.md \
             "release/magang-pengingat-${VERSION_NAME}${SUFFIX}.apk" \
             release/SHA256SUMS release/RELEASE-NOTES.md release/DELIVERY-GATE.md \
             "release/native-ui-layout-evidence-${VERSION_NAME}.zip"
+          if [ -z "$SUFFIX" ]; then
+            gh release edit "$TAG" --repo "$REPO" --prerelease=false --latest || {
+              echo "::warning::Created $TAG as pre-release; GitHub refused switching it to a full release. Untick 'Set as a pre-release' on the release page."
+              exit 1
+            }
+          fi
