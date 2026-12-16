@@ -2,8 +2,8 @@ name: Publish test release
 # Manual only (dispatch, or a push that edits .github/release-request.json on a branch where dispatch is not yet
 # available). Publishes the APK that a passing "Android native build" run already produced and signed with
 # the persistent key; it never rebuilds, re-signs or touches signing secrets.
-# Tag vX.Y.Z-test publishes a pre-release. Tag vX.Y.Z (stable, latest) only promotes the exact APK of an existing
-# vX.Y.Z-test release from the same commit, and needs the date the user accepted it on their phone.
+# Tag vX.Y.Z-test publishes a pre-release. Request tag vX.Y.Z (stable) marks that existing vX.Y.Z-test release as a full,
+# latest release in place, only when its APK is byte-identical and the user gave the date they accepted it on their phone.
 on:
   workflow_dispatch:
     inputs:
@@ -243,16 +243,17 @@ jobs:
             gh release upload "$TAG" release/RELEASE-NOTES.md --repo "$REPO" --clobber
             exit 0
           fi
-          # Always created as a pre-release (the token is refused creating a full release directly); stable is flipped below.
+          if [ -z "$SUFFIX" ]; then
+            # Stable promotes the existing -test release in place: creating a new non -test tag is refused (HTTP 403).
+            gh release view "${TAG}-test" --repo "$REPO" --json body -q .body > promoted.md
+            printf '\n## Rilis stabil\n\nDinaikkan dari pre-release tanpa build ulang: APK sama persis (SHA256 %s). Diterima di HP pengguna pada %s.\n' "$APK_SHA256" "$ACCEPTED" >> promoted.md
+            gh release edit "${TAG}-test" --repo "$REPO" --prerelease=false --latest \
+              --title "Magang Pengingat ${VERSION_NAME}: ${SUMMARY}" --notes-file promoted.md
+            exit 0
+          fi
           gh release create "$TAG" --repo "$REPO" --target "$BUILT_SHA" --prerelease \
             --title "Magang Pengingat ${VERSION_NAME}${SUFFIX}: ${SUMMARY}" \
             --notes-file release/RELEASE-NOTES.md \
             "release/magang-pengingat-${VERSION_NAME}${SUFFIX}.apk" \
             release/SHA256SUMS release/RELEASE-NOTES.md release/DELIVERY-GATE.md \
             "release/native-ui-layout-evidence-${VERSION_NAME}.zip"
-          if [ -z "$SUFFIX" ]; then
-            gh release edit "$TAG" --repo "$REPO" --prerelease=false --latest || {
-              echo "::warning::Created $TAG as pre-release; GitHub refused switching it to a full release. Untick 'Set as a pre-release' on the release page."
-              exit 1
-            }
-          fi
