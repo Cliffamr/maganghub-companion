@@ -98,9 +98,9 @@ jobs:
             rpath="${rpath%%@*}"
             [ "$rpath" = "$path" ] || { echo "Run $id is $rpath, expected $path"; exit 1; }
             [ "$rstatus" = completed ] && [ "$rconclusion" = success ] || { echo "Run $id is $rstatus/$rconclusion"; exit 1; }
-            # The ref may only add this workflow, its request file and README on top of the commit that CI actually built.
+            # The ref may only add this workflow, its request file, README and static test scripts (none ship in the APK) on top of the commit that CI actually built.
             git merge-base --is-ancestor "$rsha" HEAD || { echo "Run $id built $rsha, not an ancestor of this ref"; exit 1; }
-            CHANGED=$(git diff --name-only "$rsha" HEAD | grep -Ev '^(\.github/(workflows/release\.yml|release-request\.json|release-notes\.md)|README\.md)$' || true)
+            CHANGED=$(git diff --name-only "$rsha" HEAD | grep -Ev '^(\.github/(workflows/release\.yml|release-request\.json|release-notes\.md)|README\.md|scripts/test_[a-z_]+\.py)$' || true)
             [ -z "$CHANGED" ] || { echo "Files changed since the built commit $rsha: $CHANGED"; exit 1; }
             echo "$rsha" >> built-shas.txt
           }
