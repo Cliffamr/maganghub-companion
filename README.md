@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis terbaru: [0.15.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.15.0-test)** (pre-release `-test`, untuk sideload).
+**Rilis terbaru: [0.15.1](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.15.1-test)** (pre-release `-test`, untuk sideload).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -59,6 +59,12 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.15.1 — kirim otomatis lebih andal
+
+Kirim otomatis menunggu GPS asli hingga 2 menit di dalam jendela kirim, mencari terus sampai dapat, dan memberi tahu sebab gagal (Lokasi mati, lokasi palsu, atau tanpa sinyal). Tetap satu kali kirim, tanpa kirim ulang otomatis.
+
+[Unduh 0.15.1 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.15.1-test). Source `5faaa01`, versi 0.15.1/code32: 265 JVM + 238 native, 57 tes APK release, upgrade 0.15.0 ke 0.15.1 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.15.0; signer sama.
 
 ### 0.15.0 — pintasan cepat
 
