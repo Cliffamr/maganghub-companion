@@ -244,7 +244,9 @@ jobs:
             exit 0
           fi
           if [ -z "$SUFFIX" ]; then
-            # Stable promotes the existing -test release in place: creating a new non -test tag is refused (HTTP 403).
+            # Stable promotes the existing -test release in place. A new tag at the built commit is refused (HTTP 403) whenever
+            # .github/workflows differ between that commit and this run's commit: GitHub then requires workflows=write,
+            # which GITHUB_TOKEN never has. The same applies to -test tags, so change no workflow between build and release.
             gh release view "${TAG}-test" --repo "$REPO" --json body -q .body > promoted.md
             printf '\n## Rilis stabil\n\nDinaikkan dari pre-release tanpa build ulang: APK sama persis (SHA256 %s). Diterima di HP pengguna pada %s.\n' "$APK_SHA256" "$ACCEPTED" >> promoted.md
             gh release edit "${TAG}-test" --repo "$REPO" --prerelease=false --latest \
