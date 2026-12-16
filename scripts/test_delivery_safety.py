@@ -35,6 +35,12 @@ class DeliverySafetyTest(unittest.TestCase):
             self.assertEqual('dev.kalane.maganghub.MainActivity', intent.get(ANDROID+'targetClass'))
             self.assertEqual([shortcut.get(ANDROID+'shortcutId')], [e.get(ANDROID+'value') for e in intent.findall('extra') if e.get(ANDROID+'name') == 'shortcut'])
 
+    def test_work_foreground_service_typed_location_and_private(self):
+        app = ET.parse(ROOT/'app/src/main/AndroidManifest.xml').getroot().find('application')
+        service = next(s for s in app.findall('service') if s.get(ANDROID+'name') == 'androidx.work.impl.foreground.SystemForegroundService')
+        self.assertEqual('location', service.get(ANDROID+'foregroundServiceType'))
+        self.assertEqual('false', service.get(ANDROID+'exported'))
+
     def test_every_backup_domain_excluded_on_both_paths(self):
         root = ET.parse(ROOT/'app/src/main/res/xml/data_extraction_rules.xml').getroot()
         expected = {'root', 'file', 'database', 'sharedpref', 'external', 'device_root', 'device_file', 'device_database', 'device_sharedpref'}

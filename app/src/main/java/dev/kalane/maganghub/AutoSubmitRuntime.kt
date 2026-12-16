@@ -7,23 +7,23 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
-import android.os.CancellationSignal
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 
 /** One dated report, never a recurring declaration of attendance. Android delivery is best-effort. */
@@ -112,8 +112,21 @@ class AutoSubmitWorker(context: Context, params: WorkerParameters) : Worker(cont
                 finish(store, report, "FAILED", "Kirim otomatis dibatalkan: izin lokasi latar tidak tersedia. Buka presensi manual.")
                 return Result.success()
             }
-            val location = freshGps(app) ?: run {
-                finish(store, report, "FAILED", "GPS asli belum tersedia; kirim otomatis dibatalkan. Buka presensi manual.")
+            val now = java.time.Instant.ofEpochMilli(state.serverNow() ?: clock.getLong("epoch_ms")).atZone(java.time.ZoneId.of(clock.getString("timezone")))
+            val budget = AutoSubmitPolicy.gpsBudgetMs(now.toLocalTime().toSecondOfDay(), report.sendMinute)
+            if (budget == 0L) {
+                finish(store, report, "FAILED", "Jendela ${AutoSubmitPolicy.timeLabel(report.sendMinute)}–${AutoSubmitPolicy.timeLabel(report.sendMinute + 9)} hampir habis sebelum GPS dicari; kirim manual.")
+                return Result.success()
+            }
+            // Foreground lifts background location throttling; if Android refuses, continue as before.
+            try {
+                val info = if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(Notifications.ID_SCHEDULED_PROGRESS, Notifications(app).scheduledProgress(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                    else ForegroundInfo(Notifications.ID_SCHEDULED_PROGRESS, Notifications(app).scheduledProgress())
+                setForegroundAsync(info).get(5, TimeUnit.SECONDS)
+            } catch (_: Exception) { }
+            val gps = freshGps(app, budget)
+            val location = gps.location ?: run {
+                finish(store, report, "FAILED", gps.reason)
                 return Result.success()
             }
             val input = AttendanceInput("PRESENT", report.activity, report.lesson, report.obstacles, "", true,
@@ -141,29 +154,44 @@ class AutoSubmitWorker(context: Context, params: WorkerParameters) : Worker(cont
         }
     }
 
-    private fun freshGps(context: Context): Location? {
-        if (isStopped || !AutoSubmitScheduler.backgroundLocationAllowed(context)) return null
+    private class GpsResult(val location: Location?, val reason: String)
+
+    /** Real GPS only: a last fix under 60 s old, else updates until a valid fix or [budgetMs] runs out. */
+    private fun freshGps(context: Context, budgetMs: Long): GpsResult {
+        val denied = GpsResult(null, "Kirim otomatis dibatalkan: izin lokasi latar tidak tersedia. Buka presensi manual.")
+        if (isStopped || !AutoSubmitScheduler.backgroundLocationAllowed(context)) return denied
         val manager = context.getSystemService(LocationManager::class.java)
-        if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) return null
+        if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER))
+            return GpsResult(null, "Lokasi (GPS) HP mati saat jadwal berjalan; kirim otomatis dibatalkan. Nyalakan Lokasi lalu kirim manual.")
         val future = CompletableFuture<Location?>()
-        val cancellation = CancellationSignal()
+        val sawMock = java.util.concurrent.atomic.AtomicBoolean(false)
         val listener = object : LocationListener {
-            override fun onLocationChanged(location: Location) { if (validLocation(location)) future.complete(location) }
+            override fun onLocationChanged(location: Location) {
+                if (validLocation(location)) future.complete(location) else if (isMock(location)) sawMock.set(true)
+            }
             override fun onProviderEnabled(provider: String) = Unit
             override fun onProviderDisabled(provider: String) { future.complete(null) }
             @Deprecated("Legacy API callback") override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
         }
         return try {
-            if (Build.VERSION.SDK_INT >= 30) manager.getCurrentLocation(LocationManager.GPS_PROVIDER, cancellation,
-                Executor { it.run() }) { location -> future.complete(location?.takeIf { validLocation(it) }) }
-            else manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, listener, Looper.getMainLooper())
-            future.get(12, TimeUnit.SECONDS)?.takeUnless { isStopped }
-        } catch (_: SecurityException) { null }
-        catch (_: Exception) { null }
-        finally { cancellation.cancel(); try { manager.removeUpdates(listener) } catch (_: SecurityException) { } }
+            manager.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.takeIf { validLocation(it) }?.let { return GpsResult(it, "") }
+            manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, listener, Looper.getMainLooper())
+            val found = try { future.get(budgetMs, TimeUnit.MILLISECONDS) } catch (_: java.util.concurrent.TimeoutException) { null }
+            when {
+                isStopped -> GpsResult(null, "Kirim otomatis dihentikan Android sebelum GPS didapat; kirim manual.")
+                found != null -> GpsResult(found, "")
+                sawMock.get() -> GpsResult(null, "Lokasi palsu (mock) terdeteksi; kirim otomatis dibatalkan.")
+                !manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> GpsResult(null, "Lokasi (GPS) HP dimatikan saat mencari sinyal; kirim otomatis dibatalkan. Kirim manual.")
+                else -> GpsResult(null, "GPS belum mendapat sinyal dalam ${budgetMs / 1000} detik; kirim otomatis dibatalkan. Buka presensi manual.")
+            }
+        } catch (_: SecurityException) { denied }
+        catch (_: Exception) { GpsResult(null, "GPS asli belum tersedia; kirim otomatis dibatalkan. Buka presensi manual.") }
+        finally { try { manager.removeUpdates(listener) } catch (_: SecurityException) { } }
     }
+    private fun isMock(location: Location): Boolean =
+        if (Build.VERSION.SDK_INT >= 31) location.isMock else @Suppress("DEPRECATION") location.isFromMockProvider
     private fun validLocation(location: Location): Boolean {
-        val mock = if (Build.VERSION.SDK_INT >= 31) location.isMock else @Suppress("DEPRECATION") location.isFromMockProvider
+        val mock = isMock(location)
         val age = SystemClock.elapsedRealtime() - TimeUnit.NANOSECONDS.toMillis(location.elapsedRealtimeNanos)
         return !mock && location.hasAccuracy() && location.latitude.isFinite() && location.longitude.isFinite() &&
             location.latitude in -90.0..90.0 && location.longitude in -180.0..180.0 && age in 0L..60_000L

@@ -1,8 +1,9 @@
-Pintasan cepat untuk membuka laporan lebih cepat. Biru first-party, label, ID dan kebijakan kirim tidak berubah. Satu APK final.
+Kirim otomatis lebih andal saat mencari GPS. Biru first-party, label, ID dan kebijakan kirim tidak berubah. Satu APK final.
 
 ## Perubahan
 
-- Tekan lama ikon aplikasi untuk tiga pintasan: "Isi laporan hari ini", "Riwayat", dan "Draf AI".
-- "Draf AI" membuka formulir hari ini lalu langsung menampilkan dialog draf AI, jika laporan masih bisa diisi dan Kehadiran = Hadir. Draf hanya mengisi formulir; tidak ada yang dikirim.
-- Notifikasi pengingat kini punya tombol "Isi sekarang" yang langsung membuka formulir hari ini, di samping "Tunda 10 menit".
-- Semua pintasan lewat layar utama aplikasi; tidak ada layar baru yang dibuka untuk aplikasi lain.
+- Kirim otomatis kini menunggu sinyal GPS hingga 2 menit (sebelumnya 12 detik), selama masih ada waktu di jendela kirim 10 menit. Satu menit terakhir disisakan untuk mengirim.
+- GPS dicari terus setiap detik sampai lokasi asli didapat, bukan hanya sekali. Lokasi GPS asli yang baru (di bawah 60 detik) langsung dipakai.
+- Saat mencari GPS, muncul notifikasi senyap "Mengirim laporan terjadwal" agar Android tidak membatasi lokasi di latar. Jika Android menolak, proses tetap berjalan seperti sebelumnya.
+- Jika gagal, notifikasi menyebut sebabnya: Lokasi HP mati, lokasi palsu (mock) terdeteksi, atau GPS belum dapat sinyal dalam sekian detik.
+- Tetap hanya GPS asli, tetap satu kali kirim, dan tidak ada pengiriman ulang otomatis.

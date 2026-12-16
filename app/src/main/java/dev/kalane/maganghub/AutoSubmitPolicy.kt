@@ -58,6 +58,14 @@ object AutoSubmitPolicy {
     fun validSendMinute(minute: Int): Boolean = minute in 0..MAX_SEND_MINUTE
 
     /** "23.00" style label shared by every screen and notification. */
+    /** GPS wait that still leaves [SEND_MARGIN_S] for the send before the window closes; 0 = too late to try. */
+    fun gpsBudgetMs(localSecondOfDay: Int, sendMinute: Int): Long {
+        val left = (sendMinute + WINDOW_MINUTES + 1) * 60 - localSecondOfDay - SEND_MARGIN_S
+        return if (left < 10) 0L else minOf(left, MAX_GPS_WAIT_S) * 1000L
+    }
+    private const val SEND_MARGIN_S = 60
+    private const val MAX_GPS_WAIT_S = 120
+
     fun timeLabel(minute: Int): String = String.format(java.util.Locale.ROOT, "%02d.%02d", minute / 60, minute % 60)
     private val uuid = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89a-bA-B][0-9a-fA-F]{3}-[0-9a-fA-F]{12}")
     private val datePattern = Regex("\\d{4}-\\d{2}-\\d{2}")
