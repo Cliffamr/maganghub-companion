@@ -243,8 +243,9 @@ jobs:
             gh release upload "$TAG" release/RELEASE-NOTES.md --repo "$REPO" --clobber
             exit 0
           fi
-          if [ -z "$SUFFIX" ]; then KIND=--latest; else KIND=--prerelease; fi
-          gh release create "$TAG" --repo "$REPO" --target "$BUILT_SHA" "$KIND" \
+          # A full release becomes "Latest" by GitHub's default; -test tags stay pre-releases.
+          KIND=(); [ -n "$SUFFIX" ] && KIND=(--prerelease)
+          gh release create "$TAG" --repo "$REPO" --target "$BUILT_SHA" "${KIND[@]}" \
             --title "Magang Pengingat ${VERSION_NAME}${SUFFIX}: ${SUMMARY}" \
             --notes-file release/RELEASE-NOTES.md \
             "release/magang-pengingat-${VERSION_NAME}${SUFFIX}.apk" \

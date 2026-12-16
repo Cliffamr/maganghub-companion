@@ -46,7 +46,7 @@ class DeliverySafetyTest(unittest.TestCase):
         self.assertIn('needs device_accepted (YYYY-MM-DD)', flow)
         self.assertIn('Stable needs the published ${TAG}-test release', flow)
         self.assertIn('APK differs from ${TAG}-test', flow)
-        self.assertIn('KIND=--prerelease', flow)
+        self.assertIn('KIND=(--prerelease)', flow)
         self.assertNotIn('gh release create "$TAG" --repo "$REPO" --target "$BUILT_SHA" --latest', flow)
 
     def test_every_backup_domain_excluded_on_both_paths(self):
