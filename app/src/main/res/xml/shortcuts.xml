@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static launcher shortcuts. All route through the exported MainActivity, which opens the target screen. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="attendance" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_attendance_short" android:shortcutLongLabel="@string/shortcut_attendance_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.kalane.maganghub" android:targetClass="dev.kalane.maganghub.MainActivity">
+            <extra android:name="shortcut" android:value="attendance" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="history" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_history_short" android:shortcutLongLabel="@string/shortcut_history_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.kalane.maganghub" android:targetClass="dev.kalane.maganghub.MainActivity">
+            <extra android:name="shortcut" android:value="history" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="ai" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_ai_short" android:shortcutLongLabel="@string/shortcut_ai_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.kalane.maganghub" android:targetClass="dev.kalane.maganghub.MainActivity">
+            <extra android:name="shortcut" android:value="ai" />
+        </intent>
+    </shortcut>
+</shortcuts>

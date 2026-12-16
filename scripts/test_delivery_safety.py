@@ -24,6 +24,17 @@ class DeliverySafetyTest(unittest.TestCase):
         info = ET.parse(ROOT/'app/src/main/res/xml/status_widget_info.xml').getroot()
         self.assertEqual('@mipmap/ic_launcher', info.get(ANDROID+'previewImage'))
 
+    def test_launcher_shortcuts_route_through_exported_main_activity(self):
+        main = next(a for a in ET.parse(ROOT/'app/src/main/AndroidManifest.xml').getroot().find('application') if a.get(ANDROID+'name') == '.MainActivity')
+        self.assertEqual(['@xml/shortcuts'], [m.get(ANDROID+'resource') for m in main.findall('meta-data') if m.get(ANDROID+'name') == 'android.app.shortcuts'])
+        shortcuts = ET.parse(ROOT/'app/src/main/res/xml/shortcuts.xml').getroot().findall('shortcut')
+        self.assertEqual(['attendance', 'history', 'ai'], [s.get(ANDROID+'shortcutId') for s in shortcuts])
+        for shortcut in shortcuts:
+            intent = shortcut.find('intent')
+            self.assertEqual('dev.kalane.maganghub', intent.get(ANDROID+'targetPackage'))
+            self.assertEqual('dev.kalane.maganghub.MainActivity', intent.get(ANDROID+'targetClass'))
+            self.assertEqual([shortcut.get(ANDROID+'shortcutId')], [e.get(ANDROID+'value') for e in intent.findall('extra') if e.get(ANDROID+'name') == 'shortcut'])
+
     def test_every_backup_domain_excluded_on_both_paths(self):
         root = ET.parse(ROOT/'app/src/main/res/xml/data_extraction_rules.xml').getroot()
         expected = {'root', 'file', 'database', 'sharedpref', 'external', 'device_root', 'device_file', 'device_database', 'device_sharedpref'}

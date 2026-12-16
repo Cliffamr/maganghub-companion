@@ -1,8 +1,8 @@
-Semua dialog (modal) dirapikan agar menyatu dengan tampilan aplikasi. Biru first-party, label, ID, rute dan kebijakan kirim tidak berubah. Satu APK final.
+Pintasan cepat untuk membuka laporan lebih cepat. Biru first-party, label, ID dan kebijakan kirim tidak berubah. Satu APK final.
 
 ## Perubahan
 
-- Semua dialog konfirmasi, pilihan, dan pemilih jam kini memakai permukaan aplikasi: putih di mode terang, navy di mode malam, sudut bulat 28dp. Tidak lagi kotak abu-abu bawaan Android.
-- Tombol dialog ditulis biasa ("Batal", "Buat draf"), tebal, dan lebih mudah ditekan. Sebelumnya huruf kapital semua.
-- Dialog "Draf laporan dengan AI": kolom poin dan kunci API kini berbentuk kotak seperti kolom laporan. Petunjuk kunci API tidak lagi terpotong atau berhuruf mesin ketik.
-- Isi dan teks dialog tidak berubah.
+- Tekan lama ikon aplikasi untuk tiga pintasan: "Isi laporan hari ini", "Riwayat", dan "Draf AI".
+- "Draf AI" membuka formulir hari ini lalu langsung menampilkan dialog draf AI, jika laporan masih bisa diisi dan Kehadiran = Hadir. Draf hanya mengisi formulir; tidak ada yang dikirim.
+- Notifikasi pengingat kini punya tombol "Isi sekarang" yang langsung membuka formulir hari ini, di samping "Tunda 10 menit".
+- Semua pintasan lewat layar utama aplikasi; tidak ada layar baru yang dibuka untuk aplikasi lain.

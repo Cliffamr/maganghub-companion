@@ -30,6 +30,7 @@ class Notifications(context: Context) {
             .setAutoCancel(true)
             .setContentIntent(openMainIntent())
             .addAction(android.R.drawable.ic_lock_idle_alarm, "Tunda 10 menit", broadcastIntent(ReminderReceiver.ACTION_SNOOZE))
+            .addAction(android.R.drawable.ic_menu_edit, "Isi sekarang", openMainIntent("attendance"))
             .build()
         notifySafely(ID_REMINDER, notification)
     }
@@ -116,9 +117,10 @@ class Notifications(context: Context) {
         try { manager.notify(id, notification) } catch (_: SecurityException) { }
     }
 
-    private fun openMainIntent(): PendingIntent {
+    private fun openMainIntent(shortcut: String? = null): PendingIntent {
         val intent = Intent(appContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        return PendingIntent.getActivity(appContext, REQUEST_MAIN, intent, pendingFlags())
+        shortcut?.let { intent.putExtra("shortcut", it) }
+        return PendingIntent.getActivity(appContext, if (shortcut == null) REQUEST_MAIN else REQUEST_FILL, intent, pendingFlags())
     }
 
     private fun broadcastIntent(action: String): PendingIntent {
@@ -166,5 +168,6 @@ class Notifications(context: Context) {
         const val ID_ALARM = 2002
         const val ID_STATUS = 2003
         const val REQUEST_MAIN = 2100
+        const val REQUEST_FILL = 2101
     }
 }

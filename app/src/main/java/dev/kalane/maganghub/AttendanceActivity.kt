@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit
 class AttendanceActivity : ThemedActivity() {
     companion object {
         const val EXTRA_DATE = "date"
+        const val EXTRA_AI = "open_ai"
         const val ID_TITLE = 0x2301
         const val ID_STATE = 0x2302
         const val ID_STATUS = 0x2303
@@ -567,6 +568,11 @@ class AttendanceActivity : ThemedActivity() {
         updateFieldVisibility()
         refreshLocationState()
         suppressDraft = false
+        // "Draf AI" shortcut: open the dialog once, only where the button itself is usable (editable, Hadir).
+        if (intent.getBooleanExtra(EXTRA_AI, false)) {
+            intent.removeExtra(EXTRA_AI)
+            if (aiButton.isEnabled && aiButton.visibility == View.VISIBLE) askAiDraft()
+        }
         val owner = result.profile.optString("id").trim()
         lastDraftStatus = statusCode()
         if (verifiedDraft && owner.isNotEmpty() && eligibleDraft()) {

@@ -110,6 +110,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         root.addView(navigation, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(4), dp(16), dp(12)) })
         setContentView(root)
         render()
+        if (savedInstanceState == null) shortcut(intent)
     }
 
     /** Riwayat's capsule returns here with the chosen tab. */
@@ -117,6 +118,17 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         super.onNewIntent(intent)
         setIntent(intent)
         tab(intent)?.let { if (::state.isInitialized) select(it) }
+        if (::state.isInitialized) shortcut(intent)
+    }
+    /** Launcher shortcuts and the reminder's "Isi sekarang" land here; consumed so a recreate never reopens. */
+    private fun shortcut(intent: Intent) {
+        val target = intent.getStringExtra("shortcut") ?: return
+        intent.removeExtra("shortcut")
+        when (target) {
+            "attendance" -> startActivity(Intent(this, AttendanceActivity::class.java))
+            "ai" -> startActivity(Intent(this, AttendanceActivity::class.java).putExtra(AttendanceActivity.EXTRA_AI, true))
+            "history" -> openHistory()
+        }
     }
     private fun tab(intent: Intent?) = intent?.getStringExtra("page")?.takeIf { it in setOf("Beranda", "Perkembangan", "Akun") }
     /** History keeps the same capsule, so open it without a screen transition to read as a tab. */
