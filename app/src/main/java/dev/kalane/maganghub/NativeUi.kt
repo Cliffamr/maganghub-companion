@@ -182,7 +182,8 @@ object NativeUi {
         setOnClickListener { action() }
     }
     /** Foreground preserves the caller's status surface while exposing pressed/focused targets. */
-    fun interactive(view: View, radius: Int = 14, role: String = Button::class.java.name) {
+    /** [press] false keeps only the focus ring: for tabs whose moving pill is already the press feedback. */
+    fun interactive(view: View, radius: Int = 14, role: String = Button::class.java.name, press: Boolean = true) {
         val context = view.context
         val focus = if (AppTheme.dark) Color.WHITE else Color.BLACK
         val focused = background(Color.TRANSPARENT, radius, context, focus).apply { setStroke(dp(context, 2).coerceAtLeast(2), focus) }
@@ -193,10 +194,13 @@ object NativeUi {
             addState(intArrayOf(android.R.attr.state_hovered), background(color("#14000000", "#22FFFFFF"), radius, context))
             addState(intArrayOf(), background(Color.TRANSPARENT, radius, context))
         }
-        view.foreground = RippleDrawable(ColorStateList.valueOf(color("#260759D8", "#338AB8FF", "#1F000000", "#33FFFFFF")), states, background(Color.WHITE, radius, context))
+        view.foreground = if (!press) StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), focused)
+            addState(intArrayOf(), background(Color.TRANSPARENT, radius, context))
+        } else RippleDrawable(ColorStateList.valueOf(color("#260759D8", "#338AB8FF", "#1F000000", "#33FFFFFF")), states, background(Color.WHITE, radius, context))
         view.isFocusable = true
         // Pressed buttons sink slightly; skipped for text fields and when system animations are off.
-        if (motion && role != android.widget.EditText::class.java.name) view.stateListAnimator = android.animation.StateListAnimator().apply {
+        if (press && motion && role != android.widget.EditText::class.java.name) view.stateListAnimator = android.animation.StateListAnimator().apply {
             fun scale(to: Float) = android.animation.AnimatorSet().apply {
                 playTogether(android.animation.ObjectAnimator.ofFloat(view, View.SCALE_X, to), android.animation.ObjectAnimator.ofFloat(view, View.SCALE_Y, to))
                 duration = 120
@@ -269,7 +273,8 @@ object NativeUi {
                 val item = column(context).apply { gravity = Gravity.CENTER; isClickable = true; isFocusable = true; contentDescription = label; setPadding(dp(context, 3), dp(context, 5), dp(context, 3), dp(context, 5)) }
                 item.isSelected = on
                 item.minimumHeight = dp(context, 68)
-                interactive(item)
+                // The pill follows the finger, so a second pressed fill would read as a double highlight.
+                interactive(item, press = false)
                 val tile = column(context).apply { gravity = Gravity.CENTER; if (on) background = selectedTab(context) }
                 // Mono labels are INK on solid or dense glass, so they never depend on the content behind.
                 val ink = if (mono) INK else if (on) BLUE else MUTED
@@ -298,17 +303,24 @@ object NativeUi {
         // Only a horizontal slide past touch slop is taken over; taps and TalkBack still reach each tab.
         override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
             when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; dragging = false }
+                android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; dragging = false; highlight(index(e.x)) }
                 android.view.MotionEvent.ACTION_MOVE -> if (!dragging && kotlin.math.abs(e.x - downX) > slop) {
                     dragging = true
                     parent?.requestDisallowInterceptTouchEvent(true)
                     highlight(index(e.x))
                 }
+                // A tap lifted off the capsule makes no click, so the pill returns to the open tab.
+                android.view.MotionEvent.ACTION_UP -> if (!dragging && (e.y < -slop || e.y > height + slop)) highlight(current)
+                android.view.MotionEvent.ACTION_CANCEL -> if (!dragging) highlight(current)
             }
             return dragging
         }
         override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
-            if (!dragging) return super.onTouchEvent(e)
+            if (!dragging) {
+                // A touch on the capsule's own padding reaches no tab: keep receiving it, then restore the pill.
+                if (e.actionMasked == android.view.MotionEvent.ACTION_UP || e.actionMasked == android.view.MotionEvent.ACTION_CANCEL) highlight(current)
+                return super.onTouchEvent(e) || e.actionMasked == android.view.MotionEvent.ACTION_DOWN
+            }
             when (e.actionMasked) {
                 android.view.MotionEvent.ACTION_MOVE -> highlight(index(e.x))
                 android.view.MotionEvent.ACTION_UP -> {

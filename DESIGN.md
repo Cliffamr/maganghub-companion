@@ -106,6 +106,7 @@ User-approved: "glass ringan", floating capsule bottom navigation, short motion 
 - 0.16.0: Uang Saku submitted-claim layout. AllowanceClaimView (pure) maps the existing repository rows into banner, calculation (payable/total, percent, weighted-view progress bar, green paid and red unpaid boxes, off-day note), per-date categories that expand in place (min 52dp, accessible description) and a masked account card. Repository, masking and the no-amount rule unchanged; readiness layout unchanged. NativeUi.LineIcon gains a drawn "bank" kind.
 - 0.17.0: First-launch permission guide. PermissionOnboarding.missing (pure) lists notifications (33+), precise location, background location (29+) and exact alarms (31+); MainActivity shows one themed, non-cancelable dialog, then the background-location and exact-alarm steps in Android's required order. Every step can be skipped, with no retry loop; a one-time flag in its own prefs keeps it from returning. Instrumentation uses AppTestRunner, which sets the flag so existing screens are never covered.
 - 0.18.0: "Kaca monokrom" style; see the 0.18.0 section below.
+- 0.18.1: nav capsule press feedback. The pill moves to the touched tab on ACTION_DOWN and returns on cancel or a lift off the capsule; tabs keep only the focus ring (interactive(press = false)), so a pressed fill never shows next to the pill.
 
 ## Approved follow-up: 0.18.0 ("Kaca monokrom" style)
 
