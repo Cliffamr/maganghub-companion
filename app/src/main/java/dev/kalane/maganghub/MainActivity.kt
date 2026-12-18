@@ -38,6 +38,8 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         const val STATUS_ID = 0x1001
         const val PRESENCE_ID = 0x1002
         const val ENABLED_ID = 0x1003
+        private const val REQUEST_ONBOARDING = 31
+        private const val REQUEST_ONBOARDING_BACKGROUND = 32
     }
     private lateinit var state: AppState
     private lateinit var content: LinearLayout
@@ -111,6 +113,64 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         setContentView(root)
         render()
         if (savedInstanceState == null) shortcut(intent)
+        if (savedInstanceState == null) maybeOnboardPermissions()
+    }
+
+    /** The open first-launch guide dialog, read by instrumentation tests. */
+    internal var onboardingDialog: AlertDialog? = null
+
+    private fun granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    private fun onboardingMissing() = PermissionOnboarding.missing(Build.VERSION.SDK_INT, ::granted, ReminderScheduler(this).exactAlarmAllowed())
+
+    /** First launch: one guided pass over every permission, in the order Android allows. Shown once; each screen still asks later. */
+    private fun maybeOnboardPermissions() {
+        if (PermissionOnboarding.done(this)) return
+        val missing = onboardingMissing()
+        if (missing.isEmpty()) { PermissionOnboarding.markDone(this); return }
+        onboardingDialog = AlertDialog.Builder(this)
+            .setTitle("Izin aplikasi")
+            .setMessage("Agar pengingat, presensi dan kirim otomatis berjalan, izinkan:\n\n" + missing.joinToString("\n") { "• $it" } +
+                "\n\nSemua bisa diubah nanti di Pengaturan Android. Lokasi hanya dibaca saat presensi atau kirim otomatis.")
+            .setCancelable(false)
+            .setNegativeButton("Nanti") { _, _ -> PermissionOnboarding.markDone(this) }
+            .setPositiveButton("Izinkan") { _, _ ->
+                PermissionOnboarding.markDone(this)
+                val request = buildList {
+                    if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) add(Manifest.permission.POST_NOTIFICATIONS)
+                    if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) { add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION) }
+                }
+                if (request.isEmpty()) onboardBackground() else requestPermissions(request.toTypedArray(), REQUEST_ONBOARDING)
+            }.show()
+    }
+
+    private fun onboardBackground() {
+        if (Build.VERSION.SDK_INT < 29 || !granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) { onboardExactAlarm(); return }
+        AlertDialog.Builder(this)
+            .setTitle("Izinkan lokasi sepanjang waktu")
+            .setMessage("Untuk kirim otomatis, pilih \"Izinkan sepanjang waktu\" di layar berikut. Tanpa izin ini, presensi manual tetap bisa dipakai.")
+            .setCancelable(false)
+            .setNegativeButton("Lewati") { _, _ -> onboardExactAlarm() }
+            .setPositiveButton("Lanjut") { _, _ -> requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), REQUEST_ONBOARDING_BACKGROUND) }
+            .show()
+    }
+
+    private fun onboardExactAlarm() {
+        if (Build.VERSION.SDK_INT < 31 || ReminderScheduler(this).exactAlarmAllowed()) return
+        AlertDialog.Builder(this)
+            .setTitle("Izinkan alarm tepat waktu")
+            .setMessage("Agar pengingat jam tertentu dan kirim otomatis tidak tertunda, aktifkan \"Alarm & pengingat\" untuk aplikasi ini.")
+            .setNegativeButton("Lewati", null)
+            .setPositiveButton("Buka pengaturan") { _, _ -> openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))) }
+            .show()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (isFinishing || isDestroyed) return
+        when (requestCode) {
+            REQUEST_ONBOARDING -> onboardBackground()
+            REQUEST_ONBOARDING_BACKGROUND -> onboardExactAlarm()
+        }
     }
 
     /** Riwayat's capsule returns here with the chosen tab. */

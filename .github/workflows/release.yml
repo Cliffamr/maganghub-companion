@@ -190,7 +190,7 @@ jobs:
           SHORT=${BUILT_SHA:0:7}
           BUILD_URL="https://github.com/$REPO/actions/runs/$BUILD_RUN"
           LAYOUT_URL="https://github.com/$REPO/actions/runs/$LAYOUT_RUN"
-          PREV=0.15.1
+          PREV=0.16.0
           cat > release/RELEASE-NOTES.md <<EOF
           # Magang Pengingat ${VERSION_NAME}${SUFFIX}
 
