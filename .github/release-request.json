@@ -1,6 +1,5 @@
 {
-  "tag": "v0.16.0",
-  "summary": "Uang Saku rapi, pintasan cepat, kirim otomatis andal",
-  "built_sha": "b147558fb9a4c2f336857a4bea2aa1e0b9b06dce",
-  "device_accepted": "2026-12-16"
+  "tag": "v0.17.0",
+  "summary": "Panduan izin saat pertama dibuka",
+  "built_sha": "07d2e578cb49ab1834b2aa11934978ffd3eac8ac"
 }
