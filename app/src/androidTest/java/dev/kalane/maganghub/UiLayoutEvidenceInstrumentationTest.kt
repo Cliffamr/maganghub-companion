@@ -42,8 +42,12 @@ class UiLayoutEvidenceInstrumentationTest {
         assertEquals("Must exercise actual system font scale", scale, config.fontScale, 0.01f)
         val theme = args.getString("layout_theme") ?: "light"
         require(theme in listOf("light", "dark")) { "layout_theme must be light or dark" }
-        val suffix = "${requested}-${scale.toString().replace('.', '-')}-$theme"
+        val style = args.getString("layout_style") ?: "classic"
+        require(style in listOf("classic", "mono")) { "layout_style must be classic or mono" }
+        // Classic keeps its existing evidence names; mono captures get their own suffix.
+        val suffix = "${requested}-${scale.toString().replace('.', '-')}-$theme" + if (style == "mono") "-mono" else ""
         try {
+            assertTrue("Persist style before any Activity launches", AppTheme.setStyle(context, style))
             assertTrue("Persist appearance before any Activity launches", AppTheme.setMode(context, theme))
             assertEquals(theme, AppTheme.mode(context))
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -193,7 +197,7 @@ class UiLayoutEvidenceInstrumentationTest {
             }
             assertFalse("Layout fixtures must never install a session", SessionVault(context).hasSession())
         } finally {
-            val resetAppearance = AppTheme.setMode(context, "system")
+            val resetAppearance = AppTheme.setMode(context, "system") && AppTheme.setStyle(context, "classic")
             SessionVault(context).clear()
             AutoSubmitStore(context).clear()
             AttendanceDraftStore(context).clear()

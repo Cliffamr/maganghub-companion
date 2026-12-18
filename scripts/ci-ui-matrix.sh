@@ -31,3 +31,11 @@ for item in 320:1.0 360:1.0 411:1.0 320:2.0 600:1.0; do
     python3 -c 'from pathlib import Path; import sys; text=Path(sys.argv[1]).read_text(); assert "OK (1 test)" in text and "FAILURES!!!" not in text, text' "artifacts/ui-matrix/${width}-${scale}-${theme}.txt"
 done
 done
+# "Kaca monokrom" style: one common width in both themes, captured with a -mono suffix.
+for theme in light dark; do
+    timeout 10s adb shell wm size 720x1440
+    timeout 10s adb shell settings put system font_scale 1.0
+    timeout 10s adb shell am force-stop dev.kalane.maganghub
+    timeout 180s adb shell am instrument -w -e class dev.kalane.maganghub.UiLayoutEvidenceInstrumentationTest -e ui_matrix true -e layout_width 360 -e layout_font 1.0 -e layout_theme "$theme" -e layout_style mono dev.kalane.maganghub.test/dev.kalane.maganghub.AppTestRunner > "artifacts/ui-matrix/360-1.0-${theme}-mono.txt"
+    python3 -c 'from pathlib import Path; import sys; text=Path(sys.argv[1]).read_text(); assert "OK (1 test)" in text and "FAILURES!!!" not in text, text' "artifacts/ui-matrix/360-1.0-${theme}-mono.txt"
+done

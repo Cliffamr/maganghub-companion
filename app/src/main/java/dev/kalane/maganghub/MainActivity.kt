@@ -14,6 +14,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -83,7 +84,8 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         state = AppState(this)
         accountGeneration = state.sessionVersion
         page = savedInstanceState?.getString("page") ?: tab(intent) ?: "Beranda"
-        val root = NativeUi.column(this).apply {
+        // Mono: the page scrolls full height under a floating liquid glass dock; classic keeps the stacked layout.
+        val root: ViewGroup = (if (NativeUi.mono) android.widget.FrameLayout(this) else NativeUi.column(this)).apply {
             background = NativeUi.pageBackground()
             setOnApplyWindowInsetsListener { v, insets ->
                 if (Build.VERSION.SDK_INT >= 30) {
@@ -99,19 +101,26 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         content = NativeUi.column(this).apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }
         scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val clockContainer = LinearLayout(this).apply {
             gravity = Gravity.CENTER; setPadding(dp(8), dp(3), dp(8), dp(3))
         }
-        serverPill = NativeUi.text(this, "Waktu lokasi magang belum tersinkron", 12, NativeUi.MUTED, true).apply {
+        // On glass, MUTED could fall under 4.5:1 over dark content; INK cannot.
+        serverPill = NativeUi.text(this, "Waktu lokasi magang belum tersinkron", 12, if (NativeUi.mono) NativeUi.INK else NativeUi.MUTED, true).apply {
             setPadding(dp(4), dp(3), dp(4), dp(3))
             gravity = Gravity.CENTER
         }
         clockContainer.addView(serverPill)
-        root.addView(clockContainer)
-        // Holds the floating glass capsule; stays in the layout flow so it never covers content.
         navigation = LinearLayout(this)
-        root.addView(navigation, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(4), dp(16), dp(12)) })
+        if (NativeUi.mono) {
+            root.addView(scroll, android.widget.FrameLayout.LayoutParams(-1, -1))
+            clockContainer.setPadding(dp(8), dp(8), dp(8), 0)
+            root.addView(NativeUi.glassDock(this, scroll, clockContainer, navigation))
+        } else {
+            root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            root.addView(clockContainer)
+            // Holds the floating glass capsule; stays in the layout flow so it never covers content.
+            root.addView(navigation, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(4), dp(16), dp(12)) })
+        }
         setContentView(root)
         render()
         if (savedInstanceState == null) shortcut(intent)
@@ -643,6 +652,18 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
                 }.setNegativeButton("Batal", null).show()
         }
         content.addView(NativeUi.space(this, 12))
+        val styles = listOf("classic", "mono")
+        val styleLabels = arrayOf("Klasik", "Kaca monokrom")
+        val styleIndex = styles.indexOf(AppTheme.style(this)).coerceAtLeast(0)
+        addMenu(content, "Gaya tampilan", styleLabels[styleIndex], "progress", 2) {
+            AlertDialog.Builder(this).setTitle("Gaya tampilan")
+                .setSingleChoiceItems(styleLabels, styleIndex) { dialog, choice ->
+                    dialog.dismiss()
+                    if (AppTheme.setStyle(this, styles[choice])) { if (!refreshTheme()) render() }
+                    else toast("Gaya belum tersimpan. Coba lagi.")
+                }.setNegativeButton("Batal", null).show()
+        }
+        content.addView(NativeUi.space(this, 12))
         addMenu(content, "Diagnosis aplikasi", "Periksa sesi, API, waktu server, GPS dan notifikasi tanpa data pribadi.", "document") {
             startActivity(Intent().setClassName(this, "$packageName.DiagnosticsActivity"))
         }
@@ -787,7 +808,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
                 else -> loadAccount()
             }
         }
-        primaryButton?.background = if (status == "complete") NativeUi.background(NativeUi.GREEN_TINT, 14, this) else NativeUi.primaryBackground(this)
+        primaryButton?.background = if (status == "complete") NativeUi.background(NativeUi.GREEN_TINT, if (NativeUi.mono) 99 else 14, this) else NativeUi.primaryBackground(this)
         primaryButton?.setTextColor(if (status == "complete") NativeUi.GREEN else NativeUi.ON_BLUE)
         illustration?.let {
             val tone = if (status == "complete") NativeUi.GREEN else if (status == "off_day") NativeUi.MUTED else if (status == "unknown") NativeUi.WARNING else NativeUi.BLUE
@@ -905,7 +926,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         copy.addView(NativeUi.text(this, title, 16, NativeUi.INK, true)); copy.addView(NativeUi.space(this, 4)); copy.addView(NativeUi.text(this, subtitle, 13, NativeUi.MUTED))
         row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(NativeUi.icon(this, "chevron", NativeUi.MUTED, 18)); card.addView(row)
         card.isClickable = true; card.isFocusable = true; card.contentDescription = "$title. $subtitle"; card.setOnClickListener { action() }; parent.addView(card)
-        NativeUi.interactive(card, 20)
+        NativeUi.interactive(card, if (NativeUi.mono) 24 else 20)
     }
     private fun iconTile(kind: String, color: Int, bg: Int, size: Int): LinearLayout = NativeUi.column(this).apply {
         gravity = Gravity.CENTER; background = NativeUi.background(bg, 14, this@MainActivity); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)); addView(NativeUi.icon(this@MainActivity, kind, color, 24))

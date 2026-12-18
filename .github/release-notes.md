@@ -1,10 +1,10 @@
-Saat aplikasi pertama dibuka, satu panduan meminta semua izin yang dibutuhkan sekaligus, agar pengingat dan kirim otomatis langsung siap. Biru first-party, label, ID dan kebijakan kirim tidak berubah. Satu APK final.
+Gaya tampilan baru "Kaca monokrom": hitam-putih yang bersih dengan navigasi kaca buram, terinspirasi pemutar musik modern. Bisa dipilih di Akun > Gaya tampilan; tampilan lama tetap ada sebagai "Klasik". Label, ID dan kebijakan kirim tidak berubah. Satu APK final.
 
 ## Perubahan
 
-- Pop up "Izin aplikasi" muncul sekali di awal dan menyebut izin yang belum diberikan beserta alasannya: notifikasi, lokasi presisi, lokasi sepanjang waktu, dan alarm tepat waktu.
-- "Izinkan" menjalankan urutan yang diizinkan Android: notifikasi dan lokasi presisi, lalu "Izinkan sepanjang waktu" untuk kirim otomatis, lalu pengaturan "Alarm & pengingat".
-- Setiap langkah bisa dilewati. Menolak satu izin tidak menghentikan aplikasi; presensi manual tetap bisa dipakai.
-- "Nanti" menutup panduan dan tidak menampilkannya lagi. Izin tetap bisa diberikan dari layar masing-masing atau dari Pengaturan Android.
-- Pengguna lama juga melihat panduan ini sekali setelah update, hanya bila masih ada izin yang belum diberikan.
-- Lokasi tetap hanya dibaca saat presensi atau kirim otomatis.
+- Menu baru Akun > "Gaya tampilan": pilih "Klasik" (bawaan) atau "Kaca monokrom". Mode Terang/Gelap/Sistem tetap berlaku untuk keduanya.
+- Kaca monokrom mengubah semua layar dan menu: latar polos (hitam pekat di mode gelap, abu muda di mode terang), kartu abu membulat tanpa garis, judul halaman besar, angka besar, tombol berbentuk pil, dan dialog yang serasi.
+- Navigasi bawah di Beranda dan Riwayat melayang di atas konten sebagai kaca buram: isi halaman terlihat samar di baliknya saat digulir (Android 12 ke atas). Android lama memakai kaca tanpa blur yang tetap terbaca.
+- Biru hanya dipakai tipis: tombol utama, tanggal terpilih, dan status. Warna status hijau/merah/oranye tidak berubah.
+- Semua teks tetap kontras minimal 4,5:1, dan isi terakhir halaman tetap bisa digulir ke atas navigasi.
+- Widget dan notifikasi tidak berubah.
