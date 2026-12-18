@@ -1,8 +1,6 @@
 package dev.kalane.maganghub
 
 import android.app.AlertDialog
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.SystemClock
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
@@ -12,7 +10,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -22,12 +19,15 @@ class PermissionOnboardingInstrumentationTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
-    @After fun restore() = PermissionOnboarding.markDone(context)
+    @After fun restore() {
+        MainActivity.onboardingMissingForTest = null
+        PermissionOnboarding.markDone(context)
+    }
 
     @Test fun guideShowsOnceThenStaysQuiet() {
-        val missing = PermissionOnboarding.missing(Build.VERSION.SDK_INT,
-            { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }, ReminderScheduler(context).exactAlarmAllowed())
-        assumeTrue("Emulator already grants every permission", missing.isNotEmpty())
+        // Fixed list: earlier suites grant the real permissions on this emulator.
+        val missing = listOf(PermissionOnboarding.LOCATION, PermissionOnboarding.BACKGROUND)
+        MainActivity.onboardingMissingForTest = missing
         PermissionOnboarding.markDone(context, false)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             var dialog: AlertDialog? = null

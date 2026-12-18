@@ -40,6 +40,8 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         const val ENABLED_ID = 0x1003
         private const val REQUEST_ONBOARDING = 31
         private const val REQUEST_ONBOARDING_BACKGROUND = 32
+        /** Tests set this: other suites grant the real permissions earlier, which would hide the guide. */
+        internal var onboardingMissingForTest: List<String>? = null
     }
     private lateinit var state: AppState
     private lateinit var content: LinearLayout
@@ -120,7 +122,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
     internal var onboardingDialog: AlertDialog? = null
 
     private fun granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
-    private fun onboardingMissing() = PermissionOnboarding.missing(Build.VERSION.SDK_INT, ::granted, ReminderScheduler(this).exactAlarmAllowed())
+    private fun onboardingMissing() = onboardingMissingForTest ?: PermissionOnboarding.missing(Build.VERSION.SDK_INT, ::granted, ReminderScheduler(this).exactAlarmAllowed())
 
     /** First launch: one guided pass over every permission, in the order Android allows. Shown once; each screen still asks later. */
     private fun maybeOnboardPermissions() {
