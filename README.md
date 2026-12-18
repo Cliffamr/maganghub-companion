@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.17.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.17.0-test).
+**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.18.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.18.0-test).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -59,6 +59,12 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.18.0 — gaya "Kaca monokrom"
+
+Gaya tampilan baru di Akun > Gaya tampilan: hitam-putih bersih dengan judul besar, kartu abu membulat, tombol pil, dan navigasi bawah berupa kaca buram yang melayang di atas isi halaman (blur di Android 12+). Biru hanya untuk tombol utama dan status; berlaku di semua menu, mode terang dan gelap. Gaya lama tetap ada sebagai "Klasik" (bawaan).
+
+[Unduh 0.18.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.18.0-test). Source `6d02cf2`, versi 0.18.0/code35: 275 JVM + 241 native, 57 tes APK release, upgrade 0.16.0 ke 0.18.0 tanpa uninstall, matriks layout terang/gelap plus tangkapan gaya mono lulus di CI. Pasang menimpa 0.16.0/0.17.0; signer sama. Pre-release: belum diuji di HP nyata.
 
 ### 0.17.0 — panduan izin saat pertama dibuka
 
