@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.18.1](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.18.1-test).
+**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.19.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.19.0-test).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -59,6 +59,12 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.19.0 — kartu status melayang, widget monokrom, disetujui beruntun
+
+Kartu di atas navigasi bawah menampilkan status laporan hari ini dan jadwal kirim otomatis (isi sama dengan widget); ketuk saat belum diisi untuk langsung membuka formulir. Widget ikut gaya Kaca monokrom bila tidak transparan. Ringkasan periode di Perkembangan menampilkan jumlah hari kerja disetujui beruntun dari riwayat resmi.
+
+[Unduh 0.19.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.19.0-test). Source `a69b368`, versi 0.19.0/code37: 276 JVM + 243 native, 57 tes APK release, upgrade 0.16.0 ke 0.19.0 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
 
 ### 0.18.1 — navigasi bawah tanpa sorotan ganda
 
