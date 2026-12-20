@@ -23,7 +23,7 @@ class MonoThemeInstrumentationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private fun reset() = context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().clear().commit()
-    @Before fun isolate() { reset() }
+    @Before fun isolate() { reset(); SessionVault(context).clear() }
     @After fun cleanup() { reset() }
 
     @Test fun monoReachesTabsAndDetailScreensInDarkAndLight() {
@@ -43,6 +43,14 @@ class MonoThemeInstrumentationTest {
                     tabs.forEach { assertTrue("Tab target >= 48dp", it.height >= NativeUi.dp(activity, 48)) }
                     val scroll = (dock.parent as ViewGroup).getChildAt(0) as ScrollView
                     assertTrue("Last row can scroll above the dock", scroll.paddingBottom >= dock.height && !scroll.clipToPadding)
+                    if (activity is MainActivity) {
+                        val card = views(dock).firstOrNull { it.contentDescription?.startsWith("Status hari ini") == true }
+                        assertNotNull("Floating status card sits in the dock", card)
+                        assertTrue("Card target >= 48dp", card!!.height >= NativeUi.dp(activity, 48) && card.isClickable)
+                        assertTrue("Signed out: the widget's copy", views(card).any { (it as? android.widget.TextView)?.text?.contains("Belum login") == true })
+                        assertTrue(card.performClick())
+                        assertFalse("Signed out tap stays in the app", activity.isFinishing)
+                    }
                 }
             }
             // A detail menu: theme window and tokens follow mono too.
@@ -55,6 +63,22 @@ class MonoThemeInstrumentationTest {
                 }
             }
         }
+    }
+
+    @Test fun widgetFollowsMonoUnlessTransparent() {
+        val state = AppState(context)
+        assertTrue(AppTheme.setStyle(context, "mono"))
+        try {
+            for (clear in listOf(false, true)) {
+                state.widgetClear = clear
+                instrumentation.runOnMainSync {
+                    val root = StatusWidget.views(context).apply(context, android.widget.FrameLayout(context))
+                    val fill = (root.background as? android.graphics.drawable.GradientDrawable)?.color?.defaultColor
+                    if (clear) assertNotEquals("Transparent widget keeps its own look", 0xFF1C1C1E.toInt(), fill)
+                    else assertEquals("Mono widget is graphite", 0xFF1C1C1E.toInt(), fill)
+                }
+            }
+        } finally { state.widgetClear = false }
     }
 
     @Test fun classicKeepsStackedNavigation() {

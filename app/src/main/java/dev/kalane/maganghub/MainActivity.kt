@@ -48,6 +48,9 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
     private lateinit var content: LinearLayout
     private lateinit var navigation: LinearLayout
     private lateinit var serverPill: TextView
+    private lateinit var miniStatus: TextView
+    private lateinit var miniCard: LinearLayout
+    private var miniPending = false
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     private val locale = Locale.forLanguageTag("id-ID")
@@ -101,9 +104,16 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         content = NativeUi.column(this).apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }
         scroll.addView(content)
-        val clockContainer = LinearLayout(this).apply {
-            gravity = Gravity.CENTER; setPadding(dp(8), dp(3), dp(8), dp(3))
+        // Floating status card above the tabs: the widget's status line plus the server clock; tap to act on it.
+        val clockContainer = NativeUi.column(this).apply {
+            gravity = Gravity.CENTER; setPadding(dp(8), dp(3), dp(8), dp(3)); minimumHeight = dp(48)
+            isClickable = true
+            setOnClickListener { if (miniPending) startActivity(Intent(this@MainActivity, AttendanceActivity::class.java)) else select("Beranda") }
         }
+        miniCard = clockContainer
+        NativeUi.interactive(clockContainer, 20)
+        miniStatus = NativeUi.text(this, "", 14, NativeUi.INK, true).apply { gravity = Gravity.CENTER; maxLines = 2 }
+        clockContainer.addView(miniStatus, LinearLayout.LayoutParams(-1, -2))
         // On glass, MUTED could fall under 4.5:1 over dark content; INK cannot.
         serverPill = NativeUi.text(this, "Waktu lokasi magang belum tersinkron", 12, if (NativeUi.mono) NativeUi.INK else NativeUi.MUTED, true).apply {
             setPadding(dp(4), dp(3), dp(4), dp(3))
@@ -210,6 +220,8 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         super.onResume()
         if (themeRecreationPending || !::state.isInitialized) return
         getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(this)
+        getSharedPreferences(AutoSubmitStore.PREFS, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(this)
+        refreshMini()
         handler.post(tick)
         synchronizeAccountSession()
         executor.execute { try { SessionHealthScheduler(this).schedule() } catch (_: Exception) { /* Best effort; foreground use still renews. */ } }
@@ -223,6 +235,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         if (!::state.isInitialized) { super.onPause(); return }
         handler.removeCallbacks(tick)
         getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(this)
+        getSharedPreferences(AutoSubmitStore.PREFS, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(this)
         super.onPause()
     }
     override fun onDestroy() { executor.shutdownNow(); super.onDestroy() }
@@ -232,8 +245,23 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             if (!isFinishing && !isDestroyed) {
                 if (synchronizeAccountSession() && SessionVault(this).hasSession()) loadAccount()
                 else refreshStatus()
+                refreshMini()
             }
         }
+    }
+
+    /** Same source and copy as the home-screen widget, so the card never shows a status the widget would not. */
+    private fun refreshMini() {
+        if (!::miniStatus.isInitialized) return
+        val signedIn = SessionVault(this).hasSession()
+        val status = if (signedIn) runCatching { state.evaluate().optString("status") }.getOrDefault("") else "signed_out"
+        val line = WidgetPresentation.of(status, null, WidgetPresentation.zoneLabel(state.zoneId))
+        val today = state.today()
+        val auto = if (!signedIn || today.isEmpty()) null else runCatching { AutoSubmitStore(this).scheduled() }.getOrNull()
+            ?.takeIf { it.date == today }?.let { WidgetPresentation.autoLine(it.state, it.sendMinute, it.message) }
+        miniPending = status == "pending"
+        miniStatus.text = listOfNotNull("${WidgetPresentation.badge(line.tone).glyph} ${line.title}", auto).joinToString(" · ")
+        miniCard.contentDescription = "Status hari ini: ${line.title}${auto?.let { ". $it" } ?: ""}. Ketuk untuk ${if (miniPending) "mengisi laporan" else "membuka Beranda"}."
     }
 
     internal fun renderProfile(value: JSONObject) { profile = value; profileVersion = state.sessionVersion; render() }
@@ -278,6 +306,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         rebuilding = true
         content.removeAllViews()
         statusView = null; supportView = null; dayView = null; deadlineView = null; primaryButton = null; illustration = null
+        refreshMini()
         when (page) {
             "Pengingat" -> renderReminders()
             "Akun" -> renderAccount()
@@ -870,6 +899,10 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         when {
             data != null -> {
                 card.addView(NativeUi.text(this, "${shortDate(data.start)}–${shortDate(data.end)} · dihitung dari data resmi sampai hari ini", 13, NativeUi.MUTED))
+                if (data.streak > 0) {
+                    card.addView(NativeUi.space(this, 8))
+                    card.addView(NativeUi.chip(this, "Disetujui beruntun: ${data.streak} hari kerja (periode ini)", "success", "check-circle"))
+                }
                 card.addView(NativeUi.space(this, 8))
                 card.addView(NativeUi.statGrid(this, listOf(
                     Triple("Hadir disetujui", data.approved, "success"), Triple("Izin disetujui", data.approvedLeave, "success"),

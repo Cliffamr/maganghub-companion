@@ -35,6 +35,22 @@ class AttendanceSummaryPolicyTest {
         assertEquals("Only days 1..10 count; the approved log on the 20th is the future", 10, summary.counted)
     }
 
+    @Test fun streakCountsTrailingApprovedWorkDays() {
+        fun streak(today: String, vararg days: AttendanceDay) = AttendanceSummaryPolicy.summarize(
+            LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-31"), LocalDate.parse(today), days.toList(),
+            holidays = setOf("2026-12-08"), offDayNames = setOf("SATURDAY", "SUNDAY")
+        ).streak
+        val run = arrayOf(day("2026-12-01", "PRESENT", "REJECTED"), day("2026-12-02", "PRESENT", "APPROVED"),
+            day("2026-12-03", "ON_LEAVE", "APPROVED"), day("2026-12-04", "PRESENT", "APPROVED"),
+            day("2026-12-07", "PRESENT", "APPROVED"), day("2026-12-09", "PRESENT", "APPROVED"))
+        assertEquals("Rejection on the 1st resets; weekend and the 8th holiday do not break it", 5, streak("2026-12-09", *run))
+        assertEquals("An unfilled today is not over yet", 5, streak("2026-12-10", *run))
+        assertEquals("A missed past day breaks the run", 0, streak("2026-12-11", *run))
+        assertEquals("Today waiting for review neither adds nor breaks", 5, streak("2026-12-10", *run, day("2026-12-10", "PRESENT", "SUBMITTED", "COMPLETED")))
+        assertEquals("A past day still waiting is not approved yet, so only the 11th counts", 1,
+            streak("2026-12-11", *run, day("2026-12-10", "PRESENT", "SUBMITTED", "COMPLETED"), day("2026-12-11", "PRESENT", "APPROVED")))
+    }
+
     @Test fun missingRecordIsNotFilledNotAbsent() {
         val summary = AttendanceSummaryPolicy.summarize(
             LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-03"), LocalDate.parse("2026-12-03"), emptyList(), emptySet(), emptySet()

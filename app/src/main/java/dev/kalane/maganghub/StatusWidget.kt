@@ -38,6 +38,8 @@ class StatusWidget : AppWidgetProvider() {
             val clear = state.widgetClear
             return RemoteViews(context.packageName, if (clear) R.layout.widget_status_clear else R.layout.widget_status).apply {
                 setTextViewText(R.id.widget_title, line.title)
+                // Follows the "Kaca monokrom" style; the transparent widget keeps its own look.
+                if (!clear && AppTheme.style(context) == "mono") setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_background_mono)
                 // The round badge carries the status colour; the title stays white in both styles.
                 val badge = WidgetPresentation.badge(line.tone)
                 setTextViewText(R.id.widget_badge, badge.glyph)

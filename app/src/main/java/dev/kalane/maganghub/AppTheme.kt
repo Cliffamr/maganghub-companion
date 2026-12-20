@@ -25,7 +25,9 @@ object AppTheme {
     @JvmStatic fun style(context: Context): String = normalizedStyle(context.getSharedPreferences("appearance", Context.MODE_PRIVATE).all["style"] as? String)
     @JvmStatic fun setStyle(context: Context, value: String): Boolean {
         initialize(context)
-        return context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putString("style", normalizedStyle(value)).commit()
+        val saved = context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putString("style", normalizedStyle(value)).commit()
+        if (saved) StatusWidget.refresh(context)
+        return saved
     }
     internal val mono: Boolean get() = app?.let { style(it) == "mono" } ?: false
 

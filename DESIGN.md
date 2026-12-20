@@ -107,6 +107,7 @@ User-approved: "glass ringan", floating capsule bottom navigation, short motion 
 - 0.17.0: First-launch permission guide. PermissionOnboarding.missing (pure) lists notifications (33+), precise location, background location (29+) and exact alarms (31+); MainActivity shows one themed, non-cancelable dialog, then the background-location and exact-alarm steps in Android's required order. Every step can be skipped, with no retry loop; a one-time flag in its own prefs keeps it from returning. Instrumentation uses AppTestRunner, which sets the flag so existing screens are never covered.
 - 0.18.0: "Kaca monokrom" style; see the 0.18.0 section below.
 - 0.18.1: nav capsule press feedback. The pill moves to the touched tab on ACTION_DOWN and returns on cancel or a lift off the capsule; tabs keep only the focus ring (interactive(press = false)), so a pressed fill never shows next to the pill.
+- 0.19.0: floating status card in the MainActivity dock/clock row (WidgetPresentation copy + today's autoLine, INK text, 48dp target; tap opens the form when pending, else Beranda); widget_background_mono when the style is mono and the widget is not transparent (setStyle refreshes the widget); AttendanceSummary.streak counts trailing approved work days in the period, skipping holidays and an unfinished today.
 
 ## Approved follow-up: 0.18.0 ("Kaca monokrom" style)
 
