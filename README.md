@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.19.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.19.0-test).
+**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.20.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.20.0-test).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -59,6 +59,12 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.20.0 — cek dan pasang pembaruan dari dalam aplikasi
+
+Akun > Pembaruan aplikasi menampilkan versi terpasang, pilihan "Termasuk pre-release (versi uji)" (mati secara bawaan) dan tombol "Cek update". Pemeriksaan harian hanya memberi notifikasi. APK hanya diunduh dari rilis repo ini setelah Anda memilih "Unduh & pasang", lalu dicocokkan dengan SHA256SUMS, nama paket, tanda tangan dan versi yang lebih baru sebelum Android meminta konfirmasi pemasangan. Berlaku mulai 0.20.0; versi ini sendiri dipasang manual.
+
+[Unduh 0.20.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.20.0-test). Source `4ec8f57`, versi 0.20.0/code38: 282 JVM + 246 native, 57 tes APK release, upgrade 0.16.0 ke 0.20.0 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
 
 ### 0.19.0 — kartu status melayang, widget monokrom, disetujui beruntun
 
