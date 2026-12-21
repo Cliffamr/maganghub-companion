@@ -1,8 +1,10 @@
-Kartu status melayang, widget ikut gaya Kaca monokrom, dan hitungan hari disetujui beruntun. Label, ID dan kebijakan kirim tidak berubah. Satu APK final.
+Pembaruan dari dalam aplikasi: cek versi baru dan pasang tanpa membuka GitHub. Label, ID dan kebijakan kirim tidak berubah. Satu APK final.
 
 ## Perubahan
 
-- Kartu status di atas navigasi bawah (Beranda, Perkembangan, Akun): menampilkan status laporan hari ini dan jadwal kirim otomatis, misalnya "✓ Sudah diisi · Kirim 16.30 terjadwal", di atas jam server. Ketuk saat laporan belum diisi untuk langsung membuka formulir. Isinya sama dengan widget, jadi tidak ada status karangan.
-- Widget layar utama ikut gaya "Kaca monokrom" (kartu grafit) saat gaya itu dipilih. Widget transparan tetap seperti sebelumnya.
-- Perkembangan > Ringkasan periode ini: "Disetujui beruntun: N hari kerja", dihitung dari riwayat resmi periode ini. Hari libur tidak memutus hitungan; laporan hari ini yang belum diisi atau masih ditinjau juga tidak.
-- Perbaikan 0.18.1 (satu sorotan di navigasi) dan gaya Kaca monokrom 0.18.0 tetap ada.
+- Akun > Pembaruan aplikasi: menampilkan versi terpasang dan tombol "Cek update". Bila ada versi baru, catatan rilisnya tampil dan Anda memilih "Unduh & pasang" atau "Nanti".
+- Pilihan "Termasuk pre-release (versi uji)", mati secara bawaan, jadi hanya versi stabil yang ditawarkan.
+- Pemeriksaan otomatis sekali sehari. Bila ada versi baru, aplikasi hanya memberi notifikasi (satu kali per versi). Tidak ada unduhan di latar belakang.
+- Keamanan: aplikasi hanya mengunduh dari rilis GitHub resmi aplikasi ini. Checksum SHA-256 harus cocok dengan SHA256SUMS rilis yang sama. Nama paket dan tanda tangan juga harus sama dengan aplikasi terpasang, dan versinya harus lebih baru. Android tetap meminta konfirmasi sebelum memasang.
+- Pemasangan pertama kali perlu izin Android "Instal aplikasi tak dikenal" untuk Magang Pengingat. Aplikasi membuka halaman pengaturannya bila izin itu belum ada.
+- Catatan: pembaruan dari dalam aplikasi baru berlaku mulai 0.20.0. Versi ini sendiri tetap dipasang manual.

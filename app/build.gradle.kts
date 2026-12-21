@@ -18,8 +18,8 @@ android {
         applicationId = "dev.kalane.maganghub"
         minSdk = 26
         targetSdk = 35
-        versionCode = 37
-        versionName = "0.19.0"
+        versionCode = 38
+        versionName = "0.20.0"
         testInstrumentationRunner = "dev.kalane.maganghub.AppTestRunner"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }

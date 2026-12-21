@@ -75,6 +75,21 @@ class Notifications(context: Context) {
         notifySafely(2004, notification)
     }
 
+    fun updateAvailable(version: String, prerelease: Boolean) {
+        val text = "Versi $version${if (prerelease) " (uji)" else ""} siap diunduh. Ketuk untuk memeriksa dan memasang."
+        notifySafely(ID_UPDATE, NotificationCompat.Builder(appContext, CHANNEL_UPDATE)
+            .setSmallIcon(R.drawable.ic_notification).setContentTitle("Pembaruan aplikasi tersedia")
+            .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openMainIntent("update", REQUEST_UPDATE)).setAutoCancel(true).build())
+    }
+
+    fun updateResult(message: String) {
+        notifySafely(ID_UPDATE, NotificationCompat.Builder(appContext, CHANNEL_UPDATE)
+            .setSmallIcon(R.drawable.ic_notification).setContentTitle("Pembaruan belum terpasang")
+            .setContentText(message).setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setContentIntent(openMainIntent()).setAutoCancel(true).build())
+    }
+
     fun cancelAll() {
         manager.cancel(ID_REMINDER)
         manager.cancel(ID_ALARM)
@@ -123,10 +138,11 @@ class Notifications(context: Context) {
         try { manager.notify(id, notification) } catch (_: SecurityException) { }
     }
 
-    private fun openMainIntent(shortcut: String? = null): PendingIntent {
+    /** Each shortcut needs its own request code: FLAG_UPDATE_CURRENT would rewrite another notification's extras. */
+    private fun openMainIntent(shortcut: String? = null, request: Int = if (shortcut == null) REQUEST_MAIN else REQUEST_FILL): PendingIntent {
         val intent = Intent(appContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         shortcut?.let { intent.putExtra("shortcut", it) }
-        return PendingIntent.getActivity(appContext, if (shortcut == null) REQUEST_MAIN else REQUEST_FILL, intent, pendingFlags())
+        return PendingIntent.getActivity(appContext, request, intent, pendingFlags())
     }
 
     private fun broadcastIntent(action: String): PendingIntent {
@@ -159,6 +175,9 @@ class Notifications(context: Context) {
         notificationManager.createNotificationChannel(
             NotificationChannel(CHANNEL_RESULT, "Hasil laporan terjadwal", NotificationManager.IMPORTANCE_HIGH)
         )
+        notificationManager.createNotificationChannel(
+            NotificationChannel(CHANNEL_UPDATE, "Pembaruan aplikasi", NotificationManager.IMPORTANCE_DEFAULT)
+        )
     }
 
     private companion object {
@@ -166,6 +185,7 @@ class Notifications(context: Context) {
         const val CHANNEL_ALARM = "attendance_alarm"
         const val CHANNEL_STATUS = "connection_status"
         const val CHANNEL_RESULT = "scheduled_report_results"
+        const val CHANNEL_UPDATE = "app_updates"
         const val PREFS = "maganghub_notification_state"
         const val KEY_STATUS_AT = "status_at"
         const val KEY_STATUS_MESSAGE_HASH = "status_message_hash"
@@ -175,5 +195,7 @@ class Notifications(context: Context) {
         const val ID_STATUS = 2003
         const val REQUEST_MAIN = 2100
         const val REQUEST_FILL = 2101
+        const val REQUEST_UPDATE = 2102
+        const val ID_UPDATE = 2007 // after AutoSubmitRuntime progress 2006
     }
 }

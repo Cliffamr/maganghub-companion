@@ -61,6 +61,20 @@ class DeliverySafetyTest(unittest.TestCase):
         permissions = {element.get(ANDROID+'name') for element in root.findall('uses-permission')}
         self.assertFalse(permissions & {'android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.ACCESS_NOTIFICATION_POLICY', 'android.permission.USE_FULL_SCREEN_INTENT', 'android.permission.USE_EXACT_ALARM'})
 
+    def test_updater_is_private_and_only_requests_install_prompt(self):
+        root = ET.parse(ROOT/'app/src/main/AndroidManifest.xml').getroot()
+        receiver = next(r for r in root.find('application').findall('receiver') if r.get(ANDROID+'name') == '.UpdateInstallReceiver')
+        self.assertEqual('false', receiver.get(ANDROID+'exported'))
+        self.assertIsNone(receiver.find('intent-filter'))
+        permissions = {element.get(ANDROID+'name') for element in root.findall('uses-permission')}
+        self.assertIn('android.permission.REQUEST_INSTALL_PACKAGES', permissions)
+        self.assertFalse(permissions & {'android.permission.INSTALL_PACKAGES', 'android.permission.DELETE_PACKAGES', 'android.permission.REQUEST_DELETE_PACKAGES', 'android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION'})
+        source = (ROOT/'app/src/main/java/dev/kalane/maganghub/Updates.kt').read_text()
+        self.assertIn('"https://api.github.com/repos/Cliffamr/maganghub-companion/releases?per_page=15"', source)
+        self.assertIn('"https://github.com/Cliffamr/maganghub-companion/releases/download/"', source)
+        self.assertIn('USER_ACTION_REQUIRED', source)
+        self.assertNotIn('Authorization', source)
+
     def test_no_session_or_password_files_tracked(self):
         import subprocess
         tracked = subprocess.check_output(['git','ls-files','-z'],cwd=ROOT).decode().split('\0')

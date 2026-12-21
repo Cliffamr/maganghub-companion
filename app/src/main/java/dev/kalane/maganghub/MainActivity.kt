@@ -209,6 +209,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             "attendance" -> startActivity(Intent(this, AttendanceActivity::class.java))
             "ai" -> startActivity(Intent(this, AttendanceActivity::class.java).putExtra(AttendanceActivity.EXTRA_AI, true))
             "history" -> openHistory()
+            "update" -> { select("Akun"); checkUpdate() }
         }
     }
     private fun tab(intent: Intent?) = intent?.getStringExtra("page")?.takeIf { it in setOf("Beranda", "Perkembangan", "Akun") }
@@ -225,6 +226,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         handler.post(tick)
         synchronizeAccountSession()
         executor.execute { try { SessionHealthScheduler(this).schedule() } catch (_: Exception) { /* Best effort; foreground use still renews. */ } }
+        try { UpdateScheduler(this).schedule() } catch (_: Exception) { /* Best effort; the button still checks. */ }
         if (SessionVault(this).hasSession()) {
             loadAccount()
             ReviewMonitorScheduler(this).schedule()
@@ -693,6 +695,18 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
                 }.setNegativeButton("Batal", null).show()
         }
         content.addView(NativeUi.space(this, 12))
+        val update = NativeUi.card(this)
+        update.addView(NativeUi.text(this, "Pembaruan aplikasi", 18, NativeUi.INK, true))
+        update.addView(NativeUi.space(this, 6))
+        update.addView(NativeUi.text(this, "Versi terpasang ${UpdateRepository(this).currentVersion()}. Dicek otomatis sekali sehari dari rilis GitHub aplikasi ini. APK diperiksa SHA-256 dan tanda tangannya; Android tetap meminta konfirmasi sebelum memasang.", 14, NativeUi.MUTED))
+        update.addView(Switch(this).apply {
+            text = "Termasuk pre-release (versi uji)"; textSize = 16f; minHeight = dp(52)
+            isChecked = UpdateScheduler(this@MainActivity).includePrerelease
+            setOnCheckedChangeListener { _, on -> if (!rebuilding) UpdateScheduler(this@MainActivity).includePrerelease = on }
+        })
+        update.addView(NativeUi.button(this, "Cek update", false) { checkUpdate() })
+        content.addView(update)
+        content.addView(NativeUi.space(this, 12))
         addMenu(content, "Diagnosis aplikasi", "Periksa sesi, API, waktu server, GPS dan notifikasi tanpa data pribadi.", "document") {
             startActivity(Intent().setClassName(this, "$packageName.DiagnosticsActivity"))
         }
@@ -708,6 +722,63 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
                     executor.execute { OfficialApi(this).disconnect(); runOnUiThread { if (!isDestroyed) { profile = null; participantHome = null; render() } } }
                 }.show()
         })
+    }
+
+    private var updateBusy = false
+
+    /** Read-only check; downloading starts only from the explicit "Unduh & pasang" choice. */
+    internal fun checkUpdate() {
+        if (updateBusy) return
+        updateBusy = true
+        val include = UpdateScheduler(this).includePrerelease
+        val waiting = AlertDialog.Builder(this).setTitle("Cek update").setMessage("Memeriksa rilis di GitHub…").setCancelable(false).show()
+        Thread {
+            val result = runCatching { UpdateRepository(this).latest(include) }
+            runOnUiThread {
+                updateBusy = false
+                if (isDestroyed) return@runOnUiThread
+                waiting.dismiss()
+                result.onFailure { AlertDialog.Builder(this).setTitle("Cek update gagal").setMessage(UpdateRepository.describe(it)).setPositiveButton("OK", null).show() }
+                result.onSuccess { release ->
+                    if (release == null) AlertDialog.Builder(this).setTitle("Sudah versi terbaru")
+                        .setMessage("Versi ${UpdateRepository(this).currentVersion()} adalah yang terbaru${if (include) "" else " di kanal stabil"}.").setPositiveButton("OK", null).show()
+                    else offerUpdate(release)
+                }
+            }
+        }.start()
+    }
+
+    private fun offerUpdate(release: UpdateRelease) {
+        val size = if (release.apkSize > 0) " · %.1f MB".format(release.apkSize / 1_048_576.0) else ""
+        val warning = if (release.prerelease) "Versi uji (pre-release): bisa berisi bug.\n\n" else ""
+        AlertDialog.Builder(this).setTitle("Versi ${release.version} tersedia")
+            .setMessage("$warning${release.notes.ifBlank { "Tanpa catatan rilis." }}\n\nUnduhan dari GitHub$size. Data dan login di perangkat tetap.")
+            .setNegativeButton("Nanti", null).setPositiveButton("Unduh & pasang") { _, _ -> downloadUpdate(release) }.show()
+    }
+
+    private fun downloadUpdate(release: UpdateRelease) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            AlertDialog.Builder(this).setTitle("Izinkan pemasangan pembaruan")
+                .setMessage("Android perlu izin \"Instal aplikasi tak dikenal\" untuk Magang Pengingat. Setelah mengizinkan, kembali lalu ketuk Cek update lagi.")
+                .setNegativeButton("Batal", null)
+                .setPositiveButton("Buka pengaturan") { _, _ -> openSettings(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }.show()
+            return
+        }
+        if (updateBusy) return
+        updateBusy = true
+        val waiting = AlertDialog.Builder(this).setTitle("Mengunduh ${release.version}").setMessage("0%").setCancelable(false).show()
+        Thread {
+            val result = runCatching {
+                val file = UpdateRepository(this).download(release) { percent -> runOnUiThread { if (waiting.isShowing) waiting.setMessage("$percent%") } }
+                UpdateInstaller.install(this, file)
+            }
+            runOnUiThread {
+                updateBusy = false
+                if (isDestroyed) return@runOnUiThread
+                waiting.dismiss()
+                result.onFailure { AlertDialog.Builder(this).setTitle("Pembaruan dibatalkan").setMessage(UpdateRepository.describe(it)).setPositiveButton("OK", null).show() }
+            }
+        }.start()
     }
 
     private fun promptSessionRenewal() {

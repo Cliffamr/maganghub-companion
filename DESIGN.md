@@ -108,6 +108,7 @@ User-approved: "glass ringan", floating capsule bottom navigation, short motion 
 - 0.18.0: "Kaca monokrom" style; see the 0.18.0 section below.
 - 0.18.1: nav capsule press feedback. The pill moves to the touched tab on ACTION_DOWN and returns on cancel or a lift off the capsule; tabs keep only the focus ring (interactive(press = false)), so a pressed fill never shows next to the pill.
 - 0.19.0: floating status card in the MainActivity dock/clock row (WidgetPresentation copy + today's autoLine, INK text, 48dp target; tap opens the form when pending, else Beranda); widget_background_mono when the style is mono and the widget is not transparent (setStyle refreshes the widget); AttendanceSummary.streak counts trailing approved work days in the period, skipping holidays and an unfinished today.
+- 0.20.0: in-app updates. Akun gets a "Pembaruan aplikasi" card (installed version, "Termasuk pre-release (versi uji)" switch, default off, and a "Cek update" button); a daily WorkManager check (24 h, network, first run after 12 h) only notifies, on its own "Pembaruan aplikasi" channel, once per version. Source is this repo's GitHub Releases only. Download starts from an explicit "Unduh & pasang"; the APK must match its release's SHA256SUMS and have the same package, a higher versionCode and the same signer set before a PackageInstaller session with USER_ACTION_REQUIRED, so Android always confirms. New REQUEST_INSTALL_PACKAGES; the status receiver is not exported.
 
 ## Approved follow-up: 0.18.0 ("Kaca monokrom" style)
 

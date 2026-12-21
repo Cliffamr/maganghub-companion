@@ -33,7 +33,7 @@ class StableUpgradeInstrumentationTest {
             return
         }
         try {
-            assertEquals("Replacement must exercise the newly built version", "0.19.0", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
+            assertEquals("Replacement must exercise the newly built version", "0.20.0", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
             assertEquals("Published variant must not be debuggable", 0, context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE)
             assertTrue("Update must preserve preferences without uninstall", context.getSharedPreferences("stable_upgrade_fixture", Context.MODE_PRIVATE).getBoolean("persisted", false))
             assertEquals("Update must preserve the encrypted template and Keystore", template, AutoSubmitStore(context).templates().single())
