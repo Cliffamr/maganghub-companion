@@ -143,7 +143,7 @@ class AutoSubmitActivity : ThemedActivity() {
         }
 
         val header = NativeUi.card(this).apply { setPadding(NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 12)) }
-        header.addView(NativeUi.text(this, "Kegiatan & Kirim Otomatis", 24, NativeUi.INK, true))
+        header.addView(NativeUi.text(this, "Kegiatan & Kirim Otomatis", NativeUi.TITLE_SIZE, NativeUi.INK, true))
         header.addView(NativeUi.space(this, 7))
         header.addView(NativeUi.text(this, "Template kegiatan. Jadwal perlu tinjauan dan persetujuan per tanggal.", 15, NativeUi.MUTED))
         statusView = NativeUi.text(this, "Memuat status akun…", 14, NativeUi.MUTED).apply {

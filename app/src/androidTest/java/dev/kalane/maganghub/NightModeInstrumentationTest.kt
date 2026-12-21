@@ -76,6 +76,8 @@ class NightModeInstrumentationTest {
                     val editor = EditText(activity).apply { hint = "Fixture editor" }
                     val dialog = AlertDialog.Builder(activity).setTitle("Fixture appearance").setView(editor).setPositiveButton("Tutup", null).create()
                     dialog.show()
+                    assertEquals("Dialog buttons keep sentence case", false, dialog.getButton(AlertDialog.BUTTON_POSITIVE).isAllCaps)
+                    assertTrue("Dialog uses the app's rounded surface", dialog.window?.decorView?.background != null)
                     val typed = android.util.TypedValue()
                     activity.theme.resolveAttribute(android.R.attr.colorBackground, typed, true)
                     assertEquals("Native platform background uses actual theme", value == "dark", luminance(typed.data) < 0.15)

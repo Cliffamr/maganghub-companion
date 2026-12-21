@@ -20,25 +20,31 @@ import android.widget.TextView
 
 /** First-party palette, with accessible secondary/control tokens from the approved UI audit. */
 object NativeUi {
-    fun color(light: String, dark: String): Int = Color.parseColor(if (AppTheme.dark) dark else light)
-    val PAGE get() = color("#E9EEF5", "#0B1220")
+    /** Mono values apply under the "Kaca monokrom" style; they default to the classic pair. */
+    fun color(light: String, dark: String, monoLight: String = light, monoDark: String = dark): Int =
+        Color.parseColor(if (AppTheme.mono) { if (AppTheme.dark) monoDark else monoLight } else if (AppTheme.dark) dark else light)
+    val mono: Boolean get() = AppTheme.mono
+    /** Page titles: larger and bolder under mono, like a big headline. */
+    val TITLE_SIZE: Int get() = if (mono) 30 else 24
+    val PAGE get() = color("#E9EEF5", "#0B1220", "#F2F2F7", "#000000")
     /** Bottom of the page gradient; MUTED text keeps >= 4.5:1 on it. */
-    val PAGE_END get() = color("#ECE8F8", "#18163A")
+    val PAGE_END get() = color("#ECE8F8", "#18163A", "#F2F2F7", "#000000")
     /** Middle of the page gradient (teal tint); MUTED text keeps >= 4.5:1 on it too. */
-    val PAGE_MID get() = color("#E2F1F2", "#0C2030")
+    val PAGE_MID get() = color("#E2F1F2", "#0C2030", "#F2F2F7", "#000000")
     /** Short motion only when the system allows animations ("Hapus animasi" turns it off). */
     val motion: Boolean get() = android.animation.ValueAnimator.areAnimatorsEnabled()
-    val SURFACE get() = color("#FFFFFF", "#16213A")
-    val INK get() = color("#101828", "#F1F5FB")
-    val MUTED get() = color("#596579", "#B4C0D2")
+    val SURFACE get() = color("#FFFFFF", "#16213A", "#FFFFFF", "#1C1C1E")
+    val INK get() = color("#101828", "#F1F5FB", "#000000", "#FFFFFF")
+    val MUTED get() = color("#596579", "#B4C0D2", "#636366", "#A1A1A6")
     val BLUE get() = color("#0759D8", "#8AB8FF")
     val BRAND = Color.parseColor("#0759D8")
     /** Deeper end of the primary gradient; white text keeps >= 4.5:1 on both ends. */
     val BRAND_DEEP = Color.parseColor("#0546B0")
     val ON_BLUE = Color.WHITE
-    val BORDER get() = color("#DCE5F3", "#2A3A57")
-    val CONTROL_BORDER get() = color("#7B8799", "#8292A8")
-    val BLUE_TINT get() = color("#EDF4FF", "#1C2F55")
+    val BORDER get() = color("#DCE5F3", "#2A3A57", "#E5E5EA", "#2C2C2E")
+    val CONTROL_BORDER get() = color("#7B8799", "#8292A8", "#8E8E93", "#8E8E93")
+    /** Mono: a neutral grey fill; blue text on it keeps >= 4.5:1 in both modes. */
+    val BLUE_TINT get() = color("#EDF4FF", "#1C2F55", "#E5E5EA", "#2C2C2E")
     val GREEN get() = color("#15803D", "#72D9A1")
     val GREEN_TINT get() = color("#E9F8EE", "#17392D")
     val DANGER get() = color("#B42318", "#FF9A91")
@@ -56,7 +62,7 @@ object NativeUi {
         color("#15803D", "#72D9A1") to color("#E9F8EE", "#17392D"),
         color("#BE123C", "#FDA4BB") to color("#FDEBF0", "#3F1C2A")
     )
-    fun accent(index: Int): Pair<Int, Int> = ACCENTS.let { it[Math.floorMod(index, it.size)] }
+    fun accent(index: Int): Pair<Int, Int> = if (mono) INK to BLUE_TINT else ACCENTS.let { it[Math.floorMod(index, it.size)] }
     /** Keep policy colors Android-free; only native rendering adapts their presentation. */
     fun statusColor(status: ReportStatus): Int = if (!AppTheme.dark) status.color else when (status.key) {
         "approved", "approvedLeave" -> GREEN
@@ -83,28 +89,30 @@ object NativeUi {
             addView(icon(context, "back", INK), android.widget.FrameLayout.LayoutParams(dp(context, 24), dp(context, 24), Gravity.CENTER))
             setOnClickListener { onBack() }
         }, LinearLayout.LayoutParams(dp(context, 48), dp(context, 48)).apply { rightMargin = dp(context, 8) })
-        addView(text(context, title, 24, INK, true), LinearLayout.LayoutParams(0, -2, 1f))
+        addView(text(context, title, TITLE_SIZE, INK, true), LinearLayout.LayoutParams(0, -2, 1f))
     }
     /** Soft blue page backdrop the glass surfaces sit on. */
     fun pageBackground(): GradientDrawable = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(PAGE, PAGE_MID, PAGE_END))
     /** Light glass: mostly opaque fill (text contrast unchanged) with a bright rim instead of a grey border. */
     fun glass(context: Context, radius: Int = 20): GradientDrawable =
-        background(color("#E6FFFFFF", "#E616213A"), radius, context, color("#CCFFFFFF", "#14FFFFFF"))
+        if (mono) background(SURFACE, radius + 4, context)
+        else background(color("#E6FFFFFF", "#E616213A"), radius, context, color("#CCFFFFFF", "#14FFFFFF"))
     fun card(context: Context): LinearLayout = column(context).apply {
         val p = dp(context, 18); setPadding(p, p, p, p)
         background = glass(context)
         layoutParams = LinearLayout.LayoutParams(-1, -2)
         // Soft lift in light mode only; dark mode separates surfaces by tone, not shadow.
-        elevation = if (AppTheme.dark) 0f else dp(context, 3).toFloat()
+        elevation = if (AppTheme.dark || mono) 0f else dp(context, 3).toFloat()
     }
     /** Primary action surface: subtle vertical blue gradient, same brand identity. */
-    fun primaryBackground(context: Context, radius: Int = 14): GradientDrawable =
+    fun primaryBackground(context: Context, radius: Int = if (mono) 99 else 14): GradientDrawable =
         GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(BRAND, BRAND_DEEP)).apply {
             cornerRadius = dp(context, radius).toFloat()
         }
     /** "Hari Ini" hero: brand blue to indigo; buttons keep the plain blue primary gradient. */
     fun heroBackground(context: Context, radius: Int = 14): GradientDrawable =
-        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(BRAND, HERO_END)).apply { cornerRadius = dp(context, radius).toFloat() }
+        // Mono: a graphite card in both modes; white text keeps >= 11:1.
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, if (mono) intArrayOf(Color.parseColor("#3A3A3C"), Color.parseColor("#1C1C1E")) else intArrayOf(BRAND, HERO_END)).apply { cornerRadius = dp(context, radius).toFloat() }
     /** Status pill; tone is info, success, warning, danger or neutral. Text and tint keep >= 4.5:1. */
     private fun tone(tone: String): Pair<Int, Int> = when (tone) {
         "success" -> GREEN to GREEN_TINT
@@ -126,8 +134,8 @@ object NativeUi {
     /** Section heading with a short brand accent, so groups read as groups. */
     fun sectionTitle(context: Context, label: String): LinearLayout = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
-        addView(View(context).apply { background = background(BRAND, 99, context) }, LinearLayout.LayoutParams(dp(context, 4), dp(context, 20)).apply { rightMargin = dp(context, 10) })
-        addView(text(context, label, 20, INK, true), LinearLayout.LayoutParams(0, -2, 1f))
+        if (!mono) addView(View(context).apply { background = background(BRAND, 99, context) }, LinearLayout.LayoutParams(dp(context, 4), dp(context, 20)).apply { rightMargin = dp(context, 10) })
+        addView(text(context, label, if (mono) 22 else 20, INK, true), LinearLayout.LayoutParams(0, -2, 1f))
     }
     /** Counts as two-column tiles: big number, small label; a zero stays neutral so only real issues draw colour. */
     fun statGrid(context: Context, items: List<Triple<String, Int, String>>): LinearLayout = column(context).apply {
@@ -137,10 +145,10 @@ object NativeUi {
                     val (fg, bg) = tone(if (value == 0) "neutral" else kind)
                     addView(column(context).apply {
                         setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
-                        background = background(bg, 16, context)
+                        background = background(bg, if (mono) 22 else 16, context)
                         contentDescription = "$label: $value"
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-                        addView(text(context, value.toString(), 26, fg, true))
+                        addView(text(context, value.toString(), if (mono) 32 else 26, fg, true))
                         addView(text(context, label, 13, INK), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 4) })
                     }, LinearLayout.LayoutParams(0, -1, 1f).apply { if (i == 0) rightMargin = dp(context, 10) })
                 }
@@ -161,19 +169,21 @@ object NativeUi {
         setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12))
         setTextColor(ColorStateList(
             arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-            intArrayOf(if (primary) ON_BLUE else MUTED, if (primary) ON_BLUE else BLUE)
+            intArrayOf(if (primary) ON_BLUE else MUTED, if (primary) ON_BLUE else if (mono) INK else BLUE)
         ))
         // Primary: brand gradient. Secondary: tonal fill instead of a heavy outline.
-        background = if (primary) primaryBackground(context) else background(BLUE_TINT, 14, context, BORDER)
+        // Mono: pill shapes, grey secondary fill without an outline.
+        background = if (primary) primaryBackground(context) else if (mono) background(BLUE_TINT, 99, context) else background(BLUE_TINT, 14, context, BORDER)
         backgroundTintList = null
         stateListAnimator = null
         elevation = 0f
-        interactive(this)
+        interactive(this, if (mono) 99 else 14)
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 12) }
         setOnClickListener { action() }
     }
     /** Foreground preserves the caller's status surface while exposing pressed/focused targets. */
-    fun interactive(view: View, radius: Int = 14, role: String = Button::class.java.name) {
+    /** [press] false keeps only the focus ring: for tabs whose moving pill is already the press feedback. */
+    fun interactive(view: View, radius: Int = 14, role: String = Button::class.java.name, press: Boolean = true) {
         val context = view.context
         val focus = if (AppTheme.dark) Color.WHITE else Color.BLACK
         val focused = background(Color.TRANSPARENT, radius, context, focus).apply { setStroke(dp(context, 2).coerceAtLeast(2), focus) }
@@ -184,10 +194,13 @@ object NativeUi {
             addState(intArrayOf(android.R.attr.state_hovered), background(color("#14000000", "#22FFFFFF"), radius, context))
             addState(intArrayOf(), background(Color.TRANSPARENT, radius, context))
         }
-        view.foreground = RippleDrawable(ColorStateList.valueOf(color("#260759D8", "#338AB8FF")), states, background(Color.WHITE, radius, context))
+        view.foreground = if (!press) StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), focused)
+            addState(intArrayOf(), background(Color.TRANSPARENT, radius, context))
+        } else RippleDrawable(ColorStateList.valueOf(color("#260759D8", "#338AB8FF", "#1F000000", "#33FFFFFF")), states, background(Color.WHITE, radius, context))
         view.isFocusable = true
         // Pressed buttons sink slightly; skipped for text fields and when system animations are off.
-        if (motion && role != android.widget.EditText::class.java.name) view.stateListAnimator = android.animation.StateListAnimator().apply {
+        if (press && motion && role != android.widget.EditText::class.java.name) view.stateListAnimator = android.animation.StateListAnimator().apply {
             fun scale(to: Float) = android.animation.AnimatorSet().apply {
                 playTogether(android.animation.ObjectAnimator.ofFloat(view, View.SCALE_X, to), android.animation.ObjectAnimator.ofFloat(view, View.SCALE_Y, to))
                 duration = 120
@@ -232,6 +245,19 @@ object NativeUi {
     val TABS = listOf("Beranda" to "home", "Riwayat" to "history", "Perkembangan" to "progress", "Akun" to "account")
     /** Shared floating glass tab capsule; tap a tab, or slide along it and lift to switch. */
     fun navigation(context: Context, selected: String, onSelect: (String) -> Unit): LinearLayout = NavCapsule(context, selected, onSelect)
+    /** Mono only: a liquid glass dock floating over [scroll]; the scroll gets matching bottom padding so its last row stays reachable. */
+    fun glassDock(context: Context, scroll: android.widget.ScrollView, vararg rows: View): View = LiquidGlass(context, scroll).apply {
+        tag = "glass-dock"
+        addView(column(context).apply { rows.forEach { addView(it, LinearLayout.LayoutParams(-1, -2)) } })
+        layoutParams = android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(context, 16), 0, dp(context, 16), dp(context, 12)) }
+        addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val need = bottom - top + dp(context, 24)
+            if (scroll.paddingBottom != need) scroll.post { scroll.setPadding(scroll.paddingLeft, scroll.paddingTop, scroll.paddingRight, need) }
+        }
+        scroll.clipToPadding = false
+    }
+    private fun selectedTab(context: Context) =
+        if (mono) background(GlassTint.pill(AppTheme.dark), 99, context, if (AppTheme.dark) null else BORDER) else background(BLUE_TINT, 99, context)
     private class NavCapsule(context: Context, selected: String, private val onSelect: (String) -> Unit) : LinearLayout(context) {
         private val current = TABS.indexOfFirst { it.first == selected }
         private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
@@ -239,18 +265,22 @@ object NativeUi {
         private var dragging = false
         private var hovered = current
         init {
-            background = glass(context, 28); minimumHeight = dp(context, 68); elevation = dp(context, 8).toFloat()
+            // Mono: the surrounding liquid glass dock is the surface.
+            background = if (mono) null else glass(context, 28); minimumHeight = dp(context, 68); elevation = if (mono) 0f else dp(context, 8).toFloat()
             setPadding(dp(context, 6), 0, dp(context, 6), 0)
             TABS.forEachIndexed { index, (label, glyph) ->
                 val on = index == current
                 val item = column(context).apply { gravity = Gravity.CENTER; isClickable = true; isFocusable = true; contentDescription = label; setPadding(dp(context, 3), dp(context, 5), dp(context, 3), dp(context, 5)) }
                 item.isSelected = on
                 item.minimumHeight = dp(context, 68)
-                interactive(item)
-                val tile = column(context).apply { gravity = Gravity.CENTER; if (on) background = NativeUi.background(BLUE_TINT, 99, context) }
-                tile.addView(icon(context, glyph, if (on) BLUE else MUTED, 23))
+                // The pill follows the finger, so a second pressed fill would read as a double highlight.
+                interactive(item, press = false)
+                val tile = column(context).apply { gravity = Gravity.CENTER; if (on) background = selectedTab(context) }
+                // Mono labels are INK on solid or dense glass, so they never depend on the content behind.
+                val ink = if (mono) INK else if (on) BLUE else MUTED
+                tile.addView(icon(context, glyph, ink, 23))
                 item.addView(tile, LayoutParams(dp(context, 56), dp(context, 32)))
-                item.addView(space(context, 3)); item.addView(text(context, label, 12, if (on) BLUE else MUTED, on).apply {
+                item.addView(space(context, 3)); item.addView(text(context, label, 12, ink, on).apply {
                     gravity = Gravity.CENTER; maxLines = 1
                     // "Perkembangan" must stay one line in a narrow capsule cell; shrink instead of wrapping.
                     setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
@@ -265,7 +295,7 @@ object NativeUi {
             hovered = target
             for (i in 0 until childCount) {
                 val tile = (getChildAt(i) as ViewGroup).getChildAt(0)
-                tile.background = if (i == target) NativeUi.background(BLUE_TINT, 99, context) else null
+                tile.background = if (i == target) selectedTab(context) else null
                 if (motion) tile.animate().scaleX(if (i == target) 1.08f else 1f).scaleY(if (i == target) 1.08f else 1f).setDuration(120).start()
             }
             if (dragging) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
@@ -273,17 +303,24 @@ object NativeUi {
         // Only a horizontal slide past touch slop is taken over; taps and TalkBack still reach each tab.
         override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
             when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; dragging = false }
+                android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; dragging = false; highlight(index(e.x)) }
                 android.view.MotionEvent.ACTION_MOVE -> if (!dragging && kotlin.math.abs(e.x - downX) > slop) {
                     dragging = true
                     parent?.requestDisallowInterceptTouchEvent(true)
                     highlight(index(e.x))
                 }
+                // A tap lifted off the capsule makes no click, so the pill returns to the open tab.
+                android.view.MotionEvent.ACTION_UP -> if (!dragging && (e.y < -slop || e.y > height + slop)) highlight(current)
+                android.view.MotionEvent.ACTION_CANCEL -> if (!dragging) highlight(current)
             }
             return dragging
         }
         override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
-            if (!dragging) return super.onTouchEvent(e)
+            if (!dragging) {
+                // A touch on the capsule's own padding reaches no tab: keep receiving it, then restore the pill.
+                if (e.actionMasked == android.view.MotionEvent.ACTION_UP || e.actionMasked == android.view.MotionEvent.ACTION_CANCEL) highlight(current)
+                return super.onTouchEvent(e) || e.actionMasked == android.view.MotionEvent.ACTION_DOWN
+            }
             when (e.actionMasked) {
                 android.view.MotionEvent.ACTION_MOVE -> highlight(index(e.x))
                 android.view.MotionEvent.ACTION_UP -> {
@@ -329,6 +366,7 @@ object NativeUi {
                 "send" -> { path(3f,11f,21f,3f,13f,21f,11f,13f,3f,11f); line(11f,13f,21f,3f) }
                 "calendar-check" -> { c.drawRoundRect(4f,5f,20f,21f,2f,2f,p); line(4f,10f,20f,10f); line(8f,3f,8f,7f); line(16f,3f,16f,7f); path(8.5f,15.5f,11f,18f,15.5f,13f) }
                 "progress" -> { line(5f,20f,5f,12f); line(12f,20f,12f,5f); line(19f,20f,19f,9f) }
+                "bank" -> { path(3f,9f,12f,4f,21f,9f,3f,9f); line(6f,12f,6f,18f); line(12f,12f,12f,18f); line(18f,12f,18f,18f); line(3f,21f,21f,21f) }
                 else -> c.drawCircle(12f,12f,8f,p)
             }
             c.restore()

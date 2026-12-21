@@ -20,6 +20,17 @@ object AppTheme {
         return context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putString("mode", normalized(value)).commit()
     }
 
+    private fun normalizedStyle(value: String?) = value?.takeIf { it in listOf("classic", "mono") } ?: "classic"
+    /** "classic" (brand gradients) or "mono" (monochrome with liquid glass navigation). */
+    @JvmStatic fun style(context: Context): String = normalizedStyle(context.getSharedPreferences("appearance", Context.MODE_PRIVATE).all["style"] as? String)
+    @JvmStatic fun setStyle(context: Context, value: String): Boolean {
+        initialize(context)
+        val saved = context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putString("style", normalizedStyle(value)).commit()
+        if (saved) StatusWidget.refresh(context)
+        return saved
+    }
+    internal val mono: Boolean get() = app?.let { style(it) == "mono" } ?: false
+
     internal fun night(context: Context): Int = when (mode(context)) {
         "dark" -> Configuration.UI_MODE_NIGHT_YES
         "light" -> Configuration.UI_MODE_NIGHT_NO
@@ -49,6 +60,7 @@ class MagangApplication : Application() {
 /** Only the night mask is overridden; locale, font scale, density and other settings survive. */
 open class ThemedActivity : Activity() {
     private var renderedNight = Configuration.UI_MODE_NIGHT_UNDEFINED
+    private var renderedStyle = "classic"
     protected var themeRecreationPending = false
         private set
     protected open val allowThemeRecreation: Boolean get() = true
@@ -60,7 +72,9 @@ open class ThemedActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         renderedNight = AppTheme.night(this)
-        setTheme(if (renderedNight == Configuration.UI_MODE_NIGHT_YES) R.style.DarkTheme else R.style.AppTheme)
+        renderedStyle = AppTheme.style(this)
+        val night = renderedNight == Configuration.UI_MODE_NIGHT_YES
+        setTheme(if (renderedStyle == "mono") { if (night) R.style.MonoDarkTheme else R.style.MonoTheme } else if (night) R.style.DarkTheme else R.style.AppTheme)
         super.onCreate(savedInstanceState)
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = window.decorView.systemUiVisibility.let { flags ->
@@ -77,7 +91,7 @@ open class ThemedActivity : Activity() {
 
     /** Returns true while this instance is being replaced; callers must skip reload work. */
     fun refreshTheme(): Boolean {
-        if (!themeRecreationPending && allowThemeRecreation && !isFinishing && !isDestroyed && AppTheme.night(this) != renderedNight) {
+        if (!themeRecreationPending && allowThemeRecreation && !isFinishing && !isDestroyed && (AppTheme.night(this) != renderedNight || AppTheme.style(this) != renderedStyle)) {
             themeRecreationPending = true
             recreate()
         }

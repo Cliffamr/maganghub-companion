@@ -42,8 +42,12 @@ class UiLayoutEvidenceInstrumentationTest {
         assertEquals("Must exercise actual system font scale", scale, config.fontScale, 0.01f)
         val theme = args.getString("layout_theme") ?: "light"
         require(theme in listOf("light", "dark")) { "layout_theme must be light or dark" }
-        val suffix = "${requested}-${scale.toString().replace('.', '-')}-$theme"
+        val style = args.getString("layout_style") ?: "classic"
+        require(style in listOf("classic", "mono")) { "layout_style must be classic or mono" }
+        // Classic keeps its existing evidence names; mono captures get their own suffix.
+        val suffix = "${requested}-${scale.toString().replace('.', '-')}-$theme" + if (style == "mono") "-mono" else ""
         try {
+            assertTrue("Persist style before any Activity launches", AppTheme.setStyle(context, style))
             assertTrue("Persist appearance before any Activity launches", AppTheme.setMode(context, theme))
             assertEquals(theme, AppTheme.mode(context))
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -193,7 +197,7 @@ class UiLayoutEvidenceInstrumentationTest {
             }
             assertFalse("Layout fixtures must never install a session", SessionVault(context).hasSession())
         } finally {
-            val resetAppearance = AppTheme.setMode(context, "system")
+            val resetAppearance = AppTheme.setMode(context, "system") && AppTheme.setStyle(context, "classic")
             SessionVault(context).clear()
             AutoSubmitStore(context).clear()
             AttendanceDraftStore(context).clear()
@@ -335,6 +339,27 @@ class UiLayoutEvidenceInstrumentationTest {
             capture("ui-allowance-$suffix")
             revealAndCapture(scenario, rows[3].detail, "ui-allowance-status-$suffix")
             revealAndCapture(scenario, "Muat ulang", "ui-allowance-end-$suffix")
+        }
+        val claimRows = listOf(
+            AllowanceRow("Diajukan Mentor", "2028-02-27 13:55 WIB"), AllowanceRow("Total hari kerja", "4"), AllowanceRow("Hari dibayar", "3"),
+            AllowanceRow("Hadir", "2"), AllowanceRow("Izin dibayar", "1"), AllowanceRow("Kehadiran belum tercatat", "1"),
+            AllowanceRow("Hari tidak dibayar", "1"), AllowanceRow("Persentase hari dibayar", "75%"),
+            AllowanceRow("Rekening snapshot saat diajukan", "BANK SINTETIS\n•••• 0000\nPENERIMA SINTETIS"),
+            AllowanceRow("Tanggal hadir", "2028-02-01\n2028-02-02"), AllowanceRow("Tanggal izin dibayar", "2028-02-03"),
+            AllowanceRow("Tanggal tidak hadir", "Tidak ada"), AllowanceRow("Tanggal belum tercatat", "2028-02-04"),
+            AllowanceRow("Jadwal libur posisi", "2028-02-05\n2028-02-06"))
+        ActivityScenario.launch(AllowanceActivity::class.java).use { scenario ->
+            settle()
+            scenario.onActivity { it.renderAllowance(AllowanceSnapshot("ui-layout-fixture", AppState(context).sessionVersion,
+                periods.map { period -> AllowancePeriod(period.start, period.end) }, 0, "Pembayaran uang saku telah diajukan", claimRows, false)) }
+            settle()
+            scenario.onActivity { a ->
+                assertActivityTheme(a, theme); assertCompactHeader(a); assertReadOnly(a.window.decorView)
+                assertFullText(a.window.decorView, "Pembayaran uang saku telah diajukan", "3 dari 4 hari dibayar", "75%", "Rekening penerima", "•••• 0000")
+            }
+            capture("ui-allowance-claim-$suffix")
+            revealAndCapture(scenario, "Rincian status per tanggal", "ui-allowance-claim-dates-$suffix")
+            revealAndCapture(scenario, "Rekening penerima", "ui-allowance-claim-bank-$suffix")
         }
     }
 

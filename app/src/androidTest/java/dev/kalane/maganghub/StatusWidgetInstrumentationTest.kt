@@ -25,10 +25,25 @@ class StatusWidgetInstrumentationTest {
             assertEquals("Belum login", view.findViewById<TextView>(R.id.widget_title).text.toString())
             assertEquals("Buka aplikasi untuk login resmi", view.findViewById<TextView>(R.id.widget_detail).text.toString())
             assertEquals("Signed out: no scheduled-send line", android.view.View.GONE, view.findViewById<TextView>(R.id.widget_auto).visibility)
+            assertEquals("Signed out shows the attention badge", "!", view.findViewById<TextView>(R.id.widget_badge).text.toString())
+            assertEquals(android.graphics.Color.WHITE, view.findViewById<TextView>(R.id.widget_title).currentTextColor)
             val reminder = view.findViewById<TextView>(R.id.widget_reminder).text.toString()
             assertEquals(true, reminder.startsWith("Pengingat "))
         }
         StatusWidget.refresh(context) // No widget placed in the emulator: must be a safe no-op.
+    }
+
+    @Test fun transparentStyleInflatesWithWhiteTitle() {
+        val state = AppState(context)
+        state.widgetClear = true
+        try {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                val view = StatusWidget.views(context).apply(context, FrameLayout(context))
+                val title = view.findViewById<TextView>(R.id.widget_title)
+                assertEquals("Belum login", title.text.toString())
+                assertEquals(android.graphics.Color.WHITE, title.currentTextColor)
+            }
+        } finally { state.widgetClear = false }
     }
 
     @Test fun systemRegistersTheWidgetProvider() {

@@ -1,5 +1,5 @@
 {
-  "tag": "v0.12.0-test",
-  "summary": "Notifikasi evaluasi mentor & uang saku, pengingat jam tertentu, draf laporan AI (Gemini).",
-  "built_sha": "68ebb33c13f5cf1aa52a5c757b118a1adf29eb81"
+  "tag": "v0.20.0-test",
+  "summary": "Cek dan pasang pembaruan dari dalam aplikasi",
+  "built_sha": "4ec8f57bcabe8f66a8f00941c043f01b2c63c33a"
 }

@@ -62,6 +62,7 @@ class NotificationDeliveryInstrumentationTest {
     @Test fun reminderPostsPrivateNotificationOnEnabledChannel() {
         notifications.showReminder()
         assertDelivered(2001, NotificationManager.IMPORTANCE_MIN)
+        assertEquals(listOf("Tunda 10 menit", "Isi sekarang"), awaitNotification(2001).actions.map { it.title.toString() })
     }
 
     @Test fun alarmFallbackPostsPrivateNotificationWithoutStartingService() {

@@ -4,7 +4,7 @@
 
 **Pendamping tidak resmi untuk presensi dan laporan MagangHub — Android native, inti Rust.**
 
-[![Rilis terbaru](https://img.shields.io/github/v/release/Cliffamr/maganghub-companion?include_prereleases&label=rilis&color=0759D8)](https://github.com/Cliffamr/maganghub-companion/releases)
+[![Rilis terbaru](https://img.shields.io/github/v/release/Cliffamr/maganghub-companion?label=rilis&color=0759D8)](https://github.com/Cliffamr/maganghub-companion/releases)
 [![Build Android](https://github.com/Cliffamr/maganghub-companion/actions/workflows/android.yml/badge.svg)](https://github.com/Cliffamr/maganghub-companion/actions/workflows/android.yml)
 [![Matriks layout](https://github.com/Cliffamr/maganghub-companion/actions/workflows/ui-layout.yml/badge.svg)](https://github.com/Cliffamr/maganghub-companion/actions/workflows/ui-layout.yml)
 ![Android native](https://img.shields.io/badge/Android-native-3DDC84?logo=android&logoColor=white)
@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis terbaru: [0.12.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.12.0-test)** (pre-release `-test`, untuk sideload).
+**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.20.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.20.0-test).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -59,6 +59,80 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.20.0 — cek dan pasang pembaruan dari dalam aplikasi
+
+Akun > Pembaruan aplikasi menampilkan versi terpasang, pilihan "Termasuk pre-release (versi uji)" (mati secara bawaan) dan tombol "Cek update". Pemeriksaan harian hanya memberi notifikasi. APK hanya diunduh dari rilis repo ini setelah Anda memilih "Unduh & pasang", lalu dicocokkan dengan SHA256SUMS, nama paket, tanda tangan dan versi yang lebih baru sebelum Android meminta konfirmasi pemasangan. Berlaku mulai 0.20.0; versi ini sendiri dipasang manual.
+
+[Unduh 0.20.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.20.0-test). Source `4ec8f57`, versi 0.20.0/code38: 282 JVM + 246 native, 57 tes APK release, upgrade 0.16.0 ke 0.20.0 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
+
+### 0.19.0 — kartu status melayang, widget monokrom, disetujui beruntun
+
+Kartu di atas navigasi bawah menampilkan status laporan hari ini dan jadwal kirim otomatis (isi sama dengan widget); ketuk saat belum diisi untuk langsung membuka formulir. Widget ikut gaya Kaca monokrom bila tidak transparan. Ringkasan periode di Perkembangan menampilkan jumlah hari kerja disetujui beruntun dari riwayat resmi.
+
+[Unduh 0.19.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.19.0-test). Source `a69b368`, versi 0.19.0/code37: 276 JVM + 243 native, 57 tes APK release, upgrade 0.16.0 ke 0.19.0 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
+
+### 0.18.1 — navigasi bawah tanpa sorotan ganda
+
+Saat tab ditekan atau digeser, pil sorotan langsung pindah ke tab yang disentuh dan kotak abu "ditekan" dihapus, jadi hanya ada satu sorotan. Berlaku di gaya Klasik dan Kaca monokrom.
+
+[Unduh 0.18.1 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.18.1-test). Source `f4e55f1`, versi 0.18.1/code36: 275 JVM + 242 native, 57 tes APK release, upgrade 0.16.0 ke 0.18.1 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
+
+### 0.18.0 — gaya "Kaca monokrom"
+
+Gaya tampilan baru di Akun > Gaya tampilan: hitam-putih bersih dengan judul besar, kartu abu membulat, tombol pil, dan navigasi bawah berupa kaca buram yang melayang di atas isi halaman (blur di Android 12+). Biru hanya untuk tombol utama dan status; berlaku di semua menu, mode terang dan gelap. Gaya lama tetap ada sebagai "Klasik" (bawaan).
+
+[Unduh 0.18.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.18.0-test). Source `6d02cf2`, versi 0.18.0/code35: 275 JVM + 241 native, 57 tes APK release, upgrade 0.16.0 ke 0.18.0 tanpa uninstall, matriks layout terang/gelap plus tangkapan gaya mono lulus di CI. Pasang menimpa 0.16.0/0.17.0; signer sama. Pre-release: belum diuji di HP nyata.
+
+### 0.17.0 — panduan izin saat pertama dibuka
+
+Saat aplikasi pertama dibuka, satu pop up "Izin aplikasi" menyebut izin yang belum diberikan beserta alasannya, lalu meminta notifikasi dan lokasi presisi, lokasi sepanjang waktu untuk kirim otomatis, dan alarm tepat waktu sesuai urutan Android. Setiap langkah bisa dilewati; "Nanti" menutupnya untuk seterusnya. Pengguna lama melihatnya sekali setelah update, hanya bila masih ada izin yang kurang.
+
+[Unduh 0.17.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.17.0-test). Source `65c4fba`, versi 0.17.0/code34: 272 JVM + 239 native, 57 tes APK release, upgrade 0.16.0 ke 0.17.0 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.16.0; signer sama. Pre-release: belum diuji di HP nyata.
+
+### 0.16.0 — tampilan Uang Saku dirapikan
+
+Uang saku yang sudah diajukan tampil per bagian seperti halaman resmi: banner status, ringkasan hari dibayar dengan persentase dan bilah kemajuan, kotak Dibayar/Tidak dibayar, kategori per tanggal yang dibuka dengan ketukan, dan rekening penerima yang disamarkan.
+
+[Unduh 0.16.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test). Source `b147558`, versi 0.16.0/code33: 269 JVM + 238 native, 57 tes APK release, upgrade 0.15.1 ke 0.16.0 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.15.1; signer sama.
+
+### 0.15.1 — kirim otomatis lebih andal
+
+Kirim otomatis menunggu GPS asli hingga 2 menit di dalam jendela kirim, mencari terus sampai dapat, dan memberi tahu sebab gagal (Lokasi mati, lokasi palsu, atau tanpa sinyal). Tetap satu kali kirim, tanpa kirim ulang otomatis.
+
+[Unduh 0.15.1 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.15.1-test). Source `5faaa01`, versi 0.15.1/code32: 265 JVM + 238 native, 57 tes APK release, upgrade 0.15.0 ke 0.15.1 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.15.0; signer sama.
+
+### 0.15.0 — pintasan cepat
+
+Tekan lama ikon aplikasi untuk "Isi laporan hari ini", "Riwayat", atau "Draf AI". Notifikasi pengingat punya tombol "Isi sekarang" yang membuka formulir hari ini.
+
+[Unduh 0.15.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.15.0-test). Source `272462a`, versi 0.15.0/code31: 262 JVM + 238 native, 57 tes APK release, upgrade 0.14.1 ke 0.15.0 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.14.1; signer sama.
+
+### 0.14.1 — semua dialog dirapikan
+
+[Unduh 0.14.1 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.14.1-test). Source `3ce5ad6`, versi 0.14.1/code30: 262 JVM + 235 native, 57 tes APK release, upgrade 0.14.0 ke 0.14.1 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.14.0; signer sama.
+
+- **Dialog**: semua modal memakai permukaan aplikasi (putih/navy, sudut 28dp) dengan tombol huruf biasa yang tebal. Kolom di dialog draf AI berbentuk kotak seperti kolom laporan; petunjuk kunci API tidak lagi terpotong.
+
+### 0.14.0 — widget gelap ala HyperOS
+
+[Unduh 0.14.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.14.0-test). Source `9b61f1e`, versi 0.14.0/code29: 262 JVM + 235 native, 57 tes APK release, upgrade 0.13.1 ke 0.14.0 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.13.1; signer sama.
+
+- **Widget** kini kotak hitam seperti widget jam/baterai HyperOS: status besar, lencana bulat berwarna (✓ ! • –), teks lebih ringkas. Mode transparan memakai tata letak yang sama.
+
+### 0.13.1 — widget lebih rapi, mode transparan
+
+[Unduh 0.13.1 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.13.1-test). Source `afe5c1f`, versi 0.13.1/code28: 262 JVM + 235 native, 57 tes APK release, upgrade 0.13.0 ke 0.13.1 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.13.0; signer sama.
+
+- **Widget**: garis aksen berwarna sesuai status, judul lebih besar, pemisah, sudut lebih bulat.
+- **Widget transparan**: nyalakan di Akun → Pengingat perangkat. Teks putih berbayang di atas wallpaper.
+
+### 0.13.0 — UI lebih berwarna, mode malam dirapikan
+
+[Unduh 0.13.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.13.0-test). Source `365d335`, versi 0.13.0/code27: 261 JVM + 234 native, 57 tes APK release, upgrade 0.12.0 ke 0.13.0 tanpa uninstall, dan matriks layout terang/gelap lulus di CI. Pasang menimpa 0.12.0; signer sama.
+
+- **Warna**: ikon menu punya warna per fitur (teal, oranye, ungu, hijau, merah muda, biru). Latar bergradien lembut. Kartu "Hari Ini" bergradien biru ke indigo. Tombol tetap biru.
+- **Mode malam**: latar navy lebih dalam, kartu lebih jelas terpisah dari latar, garis tepi tipis, aksen lebih terang. Kontras teks tetap minimal 4.5:1.
 
 ### 0.12.0 — notifikasi evaluasi & uang saku, pengingat jam tertentu, draf AI
 

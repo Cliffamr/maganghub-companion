@@ -3,4 +3,10 @@
     <string name="widget_name">Laporan hari ini</string>
     <string name="widget_label">Laporan hari ini</string>
     <string name="widget_description">Status laporan harian dari pemeriksaan resmi terakhir</string>
+    <string name="shortcut_attendance_short">Isi laporan</string>
+    <string name="shortcut_attendance_long">Isi laporan hari ini</string>
+    <string name="shortcut_history_short">Riwayat</string>
+    <string name="shortcut_history_long">Riwayat presensi</string>
+    <string name="shortcut_ai_short">Draf AI</string>
+    <string name="shortcut_ai_long">Draf laporan dengan AI</string>
 </resources>

@@ -34,6 +34,28 @@ class NavCapsuleInstrumentationTest {
         send(MotionEvent.ACTION_UP, to.left + to.width / 2f)
     }
 
+    @Test fun pressingAnotherTabShowsOneHighlightAndCancelRestoresIt() {
+        ActivityScenario.launch(HistoryActivity::class.java).use { scenario ->
+            instrumentation.waitForIdleSync()
+            scenario.onActivity { activity ->
+                val tabs = views(activity.window.decorView).filter { it.isClickable && it.contentDescription?.toString() in NativeUi.TABS.map { t -> t.first } }
+                    .associateBy { it.contentDescription.toString() }
+                val capsule = tabs.getValue("Riwayat").parent as ViewGroup
+                fun lit() = tabs.filterValues { (it as ViewGroup).getChildAt(0).background != null }.keys
+                assertEquals(setOf("Riwayat"), lit())
+                tabs.values.forEach { assertFalse("Tabs show no second pressed fill", it.foreground is android.graphics.drawable.RippleDrawable) }
+                val target = tabs.getValue("Perkembangan"); val y = target.height / 2f; val start = SystemClock.uptimeMillis()
+                fun send(action: Int) = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, target.left + target.width / 2f, y, 0).also {
+                    capsule.dispatchTouchEvent(it); it.recycle()
+                }
+                send(MotionEvent.ACTION_DOWN)
+                assertEquals("Only the touched tab is highlighted", setOf("Perkembangan"), lit())
+                send(MotionEvent.ACTION_CANCEL)
+                assertEquals("Cancel returns the pill to the open tab", setOf("Riwayat"), lit())
+            }
+        }
+    }
+
     private fun fromHistory(expected: String, act: (Map<String, View>) -> Unit) {
         val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
         try {

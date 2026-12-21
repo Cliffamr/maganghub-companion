@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit
 class AttendanceActivity : ThemedActivity() {
     companion object {
         const val EXTRA_DATE = "date"
+        const val EXTRA_AI = "open_ai"
         const val ID_TITLE = 0x2301
         const val ID_STATE = 0x2302
         const val ID_STATUS = 0x2303
@@ -567,6 +568,11 @@ class AttendanceActivity : ThemedActivity() {
         updateFieldVisibility()
         refreshLocationState()
         suppressDraft = false
+        // "Draf AI" shortcut: open the dialog once, only where the button itself is usable (editable, Hadir).
+        if (intent.getBooleanExtra(EXTRA_AI, false)) {
+            intent.removeExtra(EXTRA_AI)
+            if (aiButton.isEnabled && aiButton.visibility == View.VISIBLE) askAiDraft()
+        }
         val owner = result.profile.optString("id").trim()
         lastDraftStatus = statusCode()
         if (verifiedDraft && owner.isNotEmpty() && eligibleDraft()) {
@@ -663,15 +669,24 @@ class AttendanceActivity : ThemedActivity() {
         val hasKey = keys.hasKey()
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(NativeUi.dp(this@AttendanceActivity, 20), NativeUi.dp(this@AttendanceActivity, 8), NativeUi.dp(this@AttendanceActivity, 20), 0) }
         box.addView(NativeUi.text(this, "Tulis poin kegiatan hari ini. Poin dan isian saat ini dikirim ke Google Gemini memakai kunci API Anda sendiri. Jangan masukkan data pribadi. Hasil hanya mengisi formulir; tinjau sebelum mengirim.", 14, NativeUi.MUTED))
-        val points = EditText(this).apply { hint = "Contoh: rapat tim, merapikan data pelanggan di Excel, belajar rumus VLOOKUP"; minLines = 3; maxLines = 8; minHeight = NativeUi.dp(this@AttendanceActivity, 48) }
-        box.addView(points)
-        val keyField = EditText(this).apply {
-            hint = "Kunci API Gemini (Google AI Studio)"; minHeight = NativeUi.dp(this@AttendanceActivity, 48)
+        val dp = { n: Int -> NativeUi.dp(this, n) }
+        // Same look as the report fields: outlined surface box instead of a bare underline.
+        fun field(hintText: String) = EditText(this).apply {
+            hint = hintText; textSize = 16f; setTextColor(NativeUi.INK); setHintTextColor(NativeUi.MUTED)
+            background = NativeUi.background(NativeUi.SURFACE, 14, this@AttendanceActivity, NativeUi.CONTROL_BORDER)
+            setPadding(dp(14), dp(12), dp(14), dp(12)); minHeight = dp(48)
+        }
+        val gap = { top: Int -> LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) } }
+        val points = field("Contoh: rapat tim, merapikan data di Excel, belajar VLOOKUP").apply { gravity = Gravity.TOP; minLines = 4; maxLines = 8 }
+        box.addView(points, gap(12))
+        val keyField = field("Tempel kunci API (AIza…)").apply {
+            isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            typeface = android.graphics.Typeface.DEFAULT // The password input type otherwise forces a monospace hint.
         }
         if (!hasKey) {
-            box.addView(NativeUi.text(this, "Buat kunci gratis di aistudio.google.com, lalu tempel di sini. Kunci disimpan terenkripsi di perangkat ini saja.", 14, NativeUi.MUTED))
-            box.addView(keyField)
+            box.addView(NativeUi.text(this, "Buat kunci gratis di aistudio.google.com, lalu tempel di sini. Kunci disimpan terenkripsi di perangkat ini saja.", 14, NativeUi.MUTED), gap(16))
+            box.addView(keyField, gap(8))
         }
         val dialog = AlertDialog.Builder(this).setTitle("Draf laporan dengan AI").setView(box)
             .setNegativeButton("Batal", null).setPositiveButton("Buat draf", null)

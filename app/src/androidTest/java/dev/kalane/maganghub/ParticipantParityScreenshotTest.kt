@@ -117,7 +117,7 @@ class ParticipantParityScreenshotTest {
         launch(AllowanceActivity::class.java) { scenario ->
             scenario.onActivity { activity ->
                 activity.renderAllowance(snapshot)
-                assertLabels(activity, "Uang Saku", "Pembayaran uang saku telah diajukan", "Hari dibayar", "Rekening snapshot saat diajukan")
+                assertLabels(activity, "Uang Saku", "Pembayaran uang saku telah diajukan", "18 dari 20 hari dibayar", "Rekening penerima")
                 val text = labels(activity).joinToString("\n")
                 assertTrue(text.contains("BANK SINTETIS"))
                 assertTrue(text.contains("•••• 5678"))

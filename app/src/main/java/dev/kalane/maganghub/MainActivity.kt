@@ -14,6 +14,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -38,11 +39,18 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         const val STATUS_ID = 0x1001
         const val PRESENCE_ID = 0x1002
         const val ENABLED_ID = 0x1003
+        private const val REQUEST_ONBOARDING = 31
+        private const val REQUEST_ONBOARDING_BACKGROUND = 32
+        /** Tests set this: other suites grant the real permissions earlier, which would hide the guide. */
+        internal var onboardingMissingForTest: List<String>? = null
     }
     private lateinit var state: AppState
     private lateinit var content: LinearLayout
     private lateinit var navigation: LinearLayout
     private lateinit var serverPill: TextView
+    private lateinit var miniStatus: TextView
+    private lateinit var miniCard: LinearLayout
+    private var miniPending = false
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     private val locale = Locale.forLanguageTag("id-ID")
@@ -79,7 +87,8 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         state = AppState(this)
         accountGeneration = state.sessionVersion
         page = savedInstanceState?.getString("page") ?: tab(intent) ?: "Beranda"
-        val root = NativeUi.column(this).apply {
+        // Mono: the page scrolls full height under a floating liquid glass dock; classic keeps the stacked layout.
+        val root: ViewGroup = (if (NativeUi.mono) android.widget.FrameLayout(this) else NativeUi.column(this)).apply {
             background = NativeUi.pageBackground()
             setOnApplyWindowInsetsListener { v, insets ->
                 if (Build.VERSION.SDK_INT >= 30) {
@@ -95,21 +104,94 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         content = NativeUi.column(this).apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }
         scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val clockContainer = LinearLayout(this).apply {
-            gravity = Gravity.CENTER; setPadding(dp(8), dp(3), dp(8), dp(3))
+        // Floating status card above the tabs: the widget's status line plus the server clock; tap to act on it.
+        val clockContainer = NativeUi.column(this).apply {
+            gravity = Gravity.CENTER; setPadding(dp(8), dp(3), dp(8), dp(3)); minimumHeight = dp(48)
+            isClickable = true
+            setOnClickListener { if (miniPending) startActivity(Intent(this@MainActivity, AttendanceActivity::class.java)) else select("Beranda") }
         }
-        serverPill = NativeUi.text(this, "Waktu lokasi magang belum tersinkron", 12, NativeUi.MUTED, true).apply {
+        miniCard = clockContainer
+        NativeUi.interactive(clockContainer, 20)
+        miniStatus = NativeUi.text(this, "", 14, NativeUi.INK, true).apply { gravity = Gravity.CENTER; maxLines = 2 }
+        clockContainer.addView(miniStatus, LinearLayout.LayoutParams(-1, -2))
+        // On glass, MUTED could fall under 4.5:1 over dark content; INK cannot.
+        serverPill = NativeUi.text(this, "Waktu lokasi magang belum tersinkron", 12, if (NativeUi.mono) NativeUi.INK else NativeUi.MUTED, true).apply {
             setPadding(dp(4), dp(3), dp(4), dp(3))
             gravity = Gravity.CENTER
         }
         clockContainer.addView(serverPill)
-        root.addView(clockContainer)
-        // Holds the floating glass capsule; stays in the layout flow so it never covers content.
         navigation = LinearLayout(this)
-        root.addView(navigation, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(4), dp(16), dp(12)) })
+        if (NativeUi.mono) {
+            root.addView(scroll, android.widget.FrameLayout.LayoutParams(-1, -1))
+            clockContainer.setPadding(dp(8), dp(8), dp(8), 0)
+            root.addView(NativeUi.glassDock(this, scroll, clockContainer, navigation))
+        } else {
+            root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            root.addView(clockContainer)
+            // Holds the floating glass capsule; stays in the layout flow so it never covers content.
+            root.addView(navigation, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(4), dp(16), dp(12)) })
+        }
         setContentView(root)
         render()
+        if (savedInstanceState == null) shortcut(intent)
+        if (savedInstanceState == null) maybeOnboardPermissions()
+    }
+
+    /** The open first-launch guide dialog, read by instrumentation tests. */
+    internal var onboardingDialog: AlertDialog? = null
+
+    private fun granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    private fun onboardingMissing() = onboardingMissingForTest ?: PermissionOnboarding.missing(Build.VERSION.SDK_INT, ::granted, ReminderScheduler(this).exactAlarmAllowed())
+
+    /** First launch: one guided pass over every permission, in the order Android allows. Shown once; each screen still asks later. */
+    private fun maybeOnboardPermissions() {
+        if (PermissionOnboarding.done(this)) return
+        val missing = onboardingMissing()
+        if (missing.isEmpty()) { PermissionOnboarding.markDone(this); return }
+        onboardingDialog = AlertDialog.Builder(this)
+            .setTitle("Izin aplikasi")
+            .setMessage("Agar pengingat, presensi dan kirim otomatis berjalan, izinkan:\n\n" + missing.joinToString("\n") { "• $it" } +
+                "\n\nSemua bisa diubah nanti di Pengaturan Android. Lokasi hanya dibaca saat presensi atau kirim otomatis.")
+            .setCancelable(false)
+            .setNegativeButton("Nanti") { _, _ -> PermissionOnboarding.markDone(this) }
+            .setPositiveButton("Izinkan") { _, _ ->
+                PermissionOnboarding.markDone(this)
+                val request = buildList {
+                    if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) add(Manifest.permission.POST_NOTIFICATIONS)
+                    if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) { add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION) }
+                }
+                if (request.isEmpty()) onboardBackground() else requestPermissions(request.toTypedArray(), REQUEST_ONBOARDING)
+            }.show()
+    }
+
+    private fun onboardBackground() {
+        if (Build.VERSION.SDK_INT < 29 || !granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) { onboardExactAlarm(); return }
+        AlertDialog.Builder(this)
+            .setTitle("Izinkan lokasi sepanjang waktu")
+            .setMessage("Untuk kirim otomatis, pilih \"Izinkan sepanjang waktu\" di layar berikut. Tanpa izin ini, presensi manual tetap bisa dipakai.")
+            .setCancelable(false)
+            .setNegativeButton("Lewati") { _, _ -> onboardExactAlarm() }
+            .setPositiveButton("Lanjut") { _, _ -> requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), REQUEST_ONBOARDING_BACKGROUND) }
+            .show()
+    }
+
+    private fun onboardExactAlarm() {
+        if (Build.VERSION.SDK_INT < 31 || ReminderScheduler(this).exactAlarmAllowed()) return
+        AlertDialog.Builder(this)
+            .setTitle("Izinkan alarm tepat waktu")
+            .setMessage("Agar pengingat jam tertentu dan kirim otomatis tidak tertunda, aktifkan \"Alarm & pengingat\" untuk aplikasi ini.")
+            .setNegativeButton("Lewati", null)
+            .setPositiveButton("Buka pengaturan") { _, _ -> openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))) }
+            .show()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (isFinishing || isDestroyed) return
+        when (requestCode) {
+            REQUEST_ONBOARDING -> onboardBackground()
+            REQUEST_ONBOARDING_BACKGROUND -> onboardExactAlarm()
+        }
     }
 
     /** Riwayat's capsule returns here with the chosen tab. */
@@ -117,6 +199,18 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         super.onNewIntent(intent)
         setIntent(intent)
         tab(intent)?.let { if (::state.isInitialized) select(it) }
+        if (::state.isInitialized) shortcut(intent)
+    }
+    /** Launcher shortcuts and the reminder's "Isi sekarang" land here; consumed so a recreate never reopens. */
+    private fun shortcut(intent: Intent) {
+        val target = intent.getStringExtra("shortcut") ?: return
+        intent.removeExtra("shortcut")
+        when (target) {
+            "attendance" -> startActivity(Intent(this, AttendanceActivity::class.java))
+            "ai" -> startActivity(Intent(this, AttendanceActivity::class.java).putExtra(AttendanceActivity.EXTRA_AI, true))
+            "history" -> openHistory()
+            "update" -> { select("Akun"); checkUpdate() }
+        }
     }
     private fun tab(intent: Intent?) = intent?.getStringExtra("page")?.takeIf { it in setOf("Beranda", "Perkembangan", "Akun") }
     /** History keeps the same capsule, so open it without a screen transition to read as a tab. */
@@ -127,9 +221,12 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         super.onResume()
         if (themeRecreationPending || !::state.isInitialized) return
         getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(this)
+        getSharedPreferences(AutoSubmitStore.PREFS, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(this)
+        refreshMini()
         handler.post(tick)
         synchronizeAccountSession()
         executor.execute { try { SessionHealthScheduler(this).schedule() } catch (_: Exception) { /* Best effort; foreground use still renews. */ } }
+        try { UpdateScheduler(this).schedule() } catch (_: Exception) { /* Best effort; the button still checks. */ }
         if (SessionVault(this).hasSession()) {
             loadAccount()
             ReviewMonitorScheduler(this).schedule()
@@ -140,6 +237,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         if (!::state.isInitialized) { super.onPause(); return }
         handler.removeCallbacks(tick)
         getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(this)
+        getSharedPreferences(AutoSubmitStore.PREFS, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(this)
         super.onPause()
     }
     override fun onDestroy() { executor.shutdownNow(); super.onDestroy() }
@@ -149,8 +247,23 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             if (!isFinishing && !isDestroyed) {
                 if (synchronizeAccountSession() && SessionVault(this).hasSession()) loadAccount()
                 else refreshStatus()
+                refreshMini()
             }
         }
+    }
+
+    /** Same source and copy as the home-screen widget, so the card never shows a status the widget would not. */
+    private fun refreshMini() {
+        if (!::miniStatus.isInitialized) return
+        val signedIn = SessionVault(this).hasSession()
+        val status = if (signedIn) runCatching { state.evaluate().optString("status") }.getOrDefault("") else "signed_out"
+        val line = WidgetPresentation.of(status, null, WidgetPresentation.zoneLabel(state.zoneId))
+        val today = state.today()
+        val auto = if (!signedIn || today.isEmpty()) null else runCatching { AutoSubmitStore(this).scheduled() }.getOrNull()
+            ?.takeIf { it.date == today }?.let { WidgetPresentation.autoLine(it.state, it.sendMinute, it.message) }
+        miniPending = status == "pending"
+        miniStatus.text = listOfNotNull("${WidgetPresentation.badge(line.tone).glyph} ${line.title}", auto).joinToString(" · ")
+        miniCard.contentDescription = "Status hari ini: ${line.title}${auto?.let { ". $it" } ?: ""}. Ketuk untuk ${if (miniPending) "mengisi laporan" else "membuka Beranda"}."
     }
 
     internal fun renderProfile(value: JSONObject) { profile = value; profileVersion = state.sessionVersion; render() }
@@ -195,6 +308,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         rebuilding = true
         content.removeAllViews()
         statusView = null; supportView = null; dayView = null; deadlineView = null; primaryButton = null; illustration = null
+        refreshMini()
         when (page) {
             "Pengingat" -> renderReminders()
             "Akun" -> renderAccount()
@@ -363,6 +477,10 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         val widgets = android.appwidget.AppWidgetManager.getInstance(this)
         if (widgets?.isRequestPinAppWidgetSupported == true) content.addView(NativeUi.button(this, "Tambahkan widget ke layar utama", false) {
             if (!widgets.requestPinAppWidget(android.content.ComponentName(this, StatusWidget::class.java), null, null)) toast("Launcher menolak permintaan widget.")
+        })
+        content.addView(Switch(this).apply {
+            text = "Widget transparan"; textSize = 16f; minHeight = dp(52); isChecked = state.widgetClear
+            setOnCheckedChangeListener { _, value -> if (!rebuilding) state.widgetClear = value } // Prefs listener refreshes the widget.
         })
         // MIUI/HyperOS silently drops pin requests until "Home screen shortcuts" is allowed for sideloaded apps.
         if (Build.MANUFACTURER.equals("Xiaomi", true)) {
@@ -565,6 +683,30 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
                 }.setNegativeButton("Batal", null).show()
         }
         content.addView(NativeUi.space(this, 12))
+        val styles = listOf("classic", "mono")
+        val styleLabels = arrayOf("Klasik", "Kaca monokrom")
+        val styleIndex = styles.indexOf(AppTheme.style(this)).coerceAtLeast(0)
+        addMenu(content, "Gaya tampilan", styleLabels[styleIndex], "progress", 2) {
+            AlertDialog.Builder(this).setTitle("Gaya tampilan")
+                .setSingleChoiceItems(styleLabels, styleIndex) { dialog, choice ->
+                    dialog.dismiss()
+                    if (AppTheme.setStyle(this, styles[choice])) { if (!refreshTheme()) render() }
+                    else toast("Gaya belum tersimpan. Coba lagi.")
+                }.setNegativeButton("Batal", null).show()
+        }
+        content.addView(NativeUi.space(this, 12))
+        val update = NativeUi.card(this)
+        update.addView(NativeUi.text(this, "Pembaruan aplikasi", 18, NativeUi.INK, true))
+        update.addView(NativeUi.space(this, 6))
+        update.addView(NativeUi.text(this, "Versi terpasang ${UpdateRepository(this).currentVersion()}. Dicek otomatis sekali sehari dari rilis GitHub aplikasi ini. APK diperiksa SHA-256 dan tanda tangannya; Android tetap meminta konfirmasi sebelum memasang.", 14, NativeUi.MUTED))
+        update.addView(Switch(this).apply {
+            text = "Termasuk pre-release (versi uji)"; textSize = 16f; minHeight = dp(52)
+            isChecked = UpdateScheduler(this@MainActivity).includePrerelease
+            setOnCheckedChangeListener { _, on -> if (!rebuilding) UpdateScheduler(this@MainActivity).includePrerelease = on }
+        })
+        update.addView(NativeUi.button(this, "Cek update", false) { checkUpdate() })
+        content.addView(update)
+        content.addView(NativeUi.space(this, 12))
         addMenu(content, "Diagnosis aplikasi", "Periksa sesi, API, waktu server, GPS dan notifikasi tanpa data pribadi.", "document") {
             startActivity(Intent().setClassName(this, "$packageName.DiagnosticsActivity"))
         }
@@ -580,6 +722,63 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
                     executor.execute { OfficialApi(this).disconnect(); runOnUiThread { if (!isDestroyed) { profile = null; participantHome = null; render() } } }
                 }.show()
         })
+    }
+
+    private var updateBusy = false
+
+    /** Read-only check; downloading starts only from the explicit "Unduh & pasang" choice. */
+    internal fun checkUpdate() {
+        if (updateBusy) return
+        updateBusy = true
+        val include = UpdateScheduler(this).includePrerelease
+        val waiting = AlertDialog.Builder(this).setTitle("Cek update").setMessage("Memeriksa rilis di GitHub…").setCancelable(false).show()
+        Thread {
+            val result = runCatching { UpdateRepository(this).latest(include) }
+            runOnUiThread {
+                updateBusy = false
+                if (isDestroyed) return@runOnUiThread
+                waiting.dismiss()
+                result.onFailure { AlertDialog.Builder(this).setTitle("Cek update gagal").setMessage(UpdateRepository.describe(it)).setPositiveButton("OK", null).show() }
+                result.onSuccess { release ->
+                    if (release == null) AlertDialog.Builder(this).setTitle("Sudah versi terbaru")
+                        .setMessage("Versi ${UpdateRepository(this).currentVersion()} adalah yang terbaru${if (include) "" else " di kanal stabil"}.").setPositiveButton("OK", null).show()
+                    else offerUpdate(release)
+                }
+            }
+        }.start()
+    }
+
+    private fun offerUpdate(release: UpdateRelease) {
+        val size = if (release.apkSize > 0) " · %.1f MB".format(release.apkSize / 1_048_576.0) else ""
+        val warning = if (release.prerelease) "Versi uji (pre-release): bisa berisi bug.\n\n" else ""
+        AlertDialog.Builder(this).setTitle("Versi ${release.version} tersedia")
+            .setMessage("$warning${release.notes.ifBlank { "Tanpa catatan rilis." }}\n\nUnduhan dari GitHub$size. Data dan login di perangkat tetap.")
+            .setNegativeButton("Nanti", null).setPositiveButton("Unduh & pasang") { _, _ -> downloadUpdate(release) }.show()
+    }
+
+    private fun downloadUpdate(release: UpdateRelease) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            AlertDialog.Builder(this).setTitle("Izinkan pemasangan pembaruan")
+                .setMessage("Android perlu izin \"Instal aplikasi tak dikenal\" untuk Magang Pengingat. Setelah mengizinkan, kembali lalu ketuk Cek update lagi.")
+                .setNegativeButton("Batal", null)
+                .setPositiveButton("Buka pengaturan") { _, _ -> openSettings(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }.show()
+            return
+        }
+        if (updateBusy) return
+        updateBusy = true
+        val waiting = AlertDialog.Builder(this).setTitle("Mengunduh ${release.version}").setMessage("0%").setCancelable(false).show()
+        Thread {
+            val result = runCatching {
+                val file = UpdateRepository(this).download(release) { percent -> runOnUiThread { if (waiting.isShowing) waiting.setMessage("$percent%") } }
+                UpdateInstaller.install(this, file)
+            }
+            runOnUiThread {
+                updateBusy = false
+                if (isDestroyed) return@runOnUiThread
+                waiting.dismiss()
+                result.onFailure { AlertDialog.Builder(this).setTitle("Pembaruan dibatalkan").setMessage(UpdateRepository.describe(it)).setPositiveButton("OK", null).show() }
+            }
+        }.start()
     }
 
     private fun promptSessionRenewal() {
@@ -709,7 +908,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
                 else -> loadAccount()
             }
         }
-        primaryButton?.background = if (status == "complete") NativeUi.background(NativeUi.GREEN_TINT, 14, this) else NativeUi.primaryBackground(this)
+        primaryButton?.background = if (status == "complete") NativeUi.background(NativeUi.GREEN_TINT, if (NativeUi.mono) 99 else 14, this) else NativeUi.primaryBackground(this)
         primaryButton?.setTextColor(if (status == "complete") NativeUi.GREEN else NativeUi.ON_BLUE)
         illustration?.let {
             val tone = if (status == "complete") NativeUi.GREEN else if (status == "off_day") NativeUi.MUTED else if (status == "unknown") NativeUi.WARNING else NativeUi.BLUE
@@ -771,6 +970,10 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         when {
             data != null -> {
                 card.addView(NativeUi.text(this, "${shortDate(data.start)}–${shortDate(data.end)} · dihitung dari data resmi sampai hari ini", 13, NativeUi.MUTED))
+                if (data.streak > 0) {
+                    card.addView(NativeUi.space(this, 8))
+                    card.addView(NativeUi.chip(this, "Disetujui beruntun: ${data.streak} hari kerja (periode ini)", "success", "check-circle"))
+                }
                 card.addView(NativeUi.space(this, 8))
                 card.addView(NativeUi.statGrid(this, listOf(
                     Triple("Hadir disetujui", data.approved, "success"), Triple("Izin disetujui", data.approvedLeave, "success"),
@@ -827,7 +1030,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         copy.addView(NativeUi.text(this, title, 16, NativeUi.INK, true)); copy.addView(NativeUi.space(this, 4)); copy.addView(NativeUi.text(this, subtitle, 13, NativeUi.MUTED))
         row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(NativeUi.icon(this, "chevron", NativeUi.MUTED, 18)); card.addView(row)
         card.isClickable = true; card.isFocusable = true; card.contentDescription = "$title. $subtitle"; card.setOnClickListener { action() }; parent.addView(card)
-        NativeUi.interactive(card, 20)
+        NativeUi.interactive(card, if (NativeUi.mono) 24 else 20)
     }
     private fun iconTile(kind: String, color: Int, bg: Int, size: Int): LinearLayout = NativeUi.column(this).apply {
         gravity = Gravity.CENTER; background = NativeUi.background(bg, 14, this@MainActivity); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)); addView(NativeUi.icon(this@MainActivity, kind, color, 24))
