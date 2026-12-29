@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.22.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.22.0-test).
+**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.23.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.23.0-test).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -64,6 +64,8 @@ Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan an
 ### 0.23.0 — layar kirim otomatis yang lebih sederhana
 
 **Kegiatan & Kirim Otomatis** kini berupa dua daftar: **Jadwal kirim** dan **Template saya**. **Tambah jadwal** menanyakan laporannya, tanggalnya, lalu jamnya. Mengetuk satu jadwal atau template membuka halaman isinya, yang hanya menampilkan tombol yang bisa dipakai saat itu. Izin yang belum aktif diminta satu per satu; jam bawaan serta ekspor dan impor ada di **Pengaturan lain**. **Simpan template** memperbarui template yang dibuka, tidak lagi membuat salinan, dan penanda hari hanya tampil pada template yang sudah memakainya. Persetujuan pada harinya tetap diperlukan.
+
+[Unduh 0.23.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.23.0-test). Source `aa3113b`, versi 0.23.0/code42: 295 JVM + 258 native, 57 tes APK release, upgrade 0.16.0 ke 0.23.0 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
 
 ### 0.22.0 — tanggal dan jam kirim untuk tiap template
 
