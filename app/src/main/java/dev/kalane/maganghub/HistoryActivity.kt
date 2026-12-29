@@ -75,11 +75,6 @@ class HistoryActivity : ThemedActivity() {
     }
 
     private fun buildUi() {
-        // Mono: full-height scroll under a floating liquid glass dock; classic keeps the stacked layout.
-        val frame: android.view.ViewGroup = (if (NativeUi.mono) android.widget.FrameLayout(this) else NativeUi.column(this)).apply {
-            background = NativeUi.pageBackground()
-            fitsSystemWindows = true
-        }
         val root = ScrollView(this).apply { isFillViewport = true }
         val body = NativeUi.column(this).apply { setPadding(dp(4), dp(16), dp(4), dp(16)) }
         root.addView(body)
@@ -102,16 +97,8 @@ class HistoryActivity : ThemedActivity() {
         body.addView(retryButton)
         rows = NativeUi.column(this).apply { id = ID_ROWS; setPadding(dp(12), 0, dp(12), 0) }
         body.addView(rows)
-        // Same capsule as the home shell so Riwayat reads as a tab, not a separate screen.
-        val nav = NativeUi.navigation(this, "Riwayat") { openTab(it) }
-        if (NativeUi.mono) {
-            frame.addView(root, android.widget.FrameLayout.LayoutParams(-1, -1))
-            frame.addView(NativeUi.glassDock(this, root, nav))
-        } else {
-            frame.addView(root, LinearLayout.LayoutParams(-1, 0, 1f))
-            frame.addView(nav, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(4), dp(16), dp(12)) })
-        }
-        setContentView(frame)
+        // Same tab bar as the home shell so Riwayat reads as a tab, not a separate screen.
+        setContentView(NativeUi.tabbedPage(this, root, NativeUi.navigation(this, "Riwayat") { openTab(it) }))
     }
 
     private fun openTab(label: String) {
@@ -235,7 +222,7 @@ class HistoryActivity : ThemedActivity() {
             return AttendancePresentation.status(day?.status.orEmpty(), day?.approvalStatus.orEmpty(), day?.logState.orEmpty())
         }
         val grid = NativeUi.column(this).apply {
-            background = NativeUi.background(NativeUi.SURFACE, 14, this@HistoryActivity, NativeUi.BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, NativeUi.CONTROL_RADIUS, this@HistoryActivity, NativeUi.BORDER)
             clipToOutline = true
             setPadding(dp(1), dp(1), dp(1), dp(1))
         }
@@ -282,7 +269,7 @@ class HistoryActivity : ThemedActivity() {
     private fun periodSwitcher(snapshot: AttendanceHistorySnapshot, start: LocalDate, end: LocalDate): View {
         val switcher = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = NativeUi.glass(this@HistoryActivity, 16)
+            background = NativeUi.glass(this@HistoryActivity)
             elevation = if (AppTheme.dark) 0f else dp(2).toFloat()
             setPadding(dp(8), dp(4), dp(8), dp(4))
         }
@@ -387,7 +374,7 @@ class HistoryActivity : ThemedActivity() {
             isClickable = true
             isFocusable = true
             contentDescription = "$date, ${status.label}. Buka detail laporan."
-            NativeUi.interactive(this, 16)
+            NativeUi.interactive(this, NativeUi.CARD_RADIUS)
             setOnClickListener { if (currentSession(version)) openDate(date.toString()) }
         }
         val pattern = if (holiday == null) "EEEE, d MMMM yyyy" else "d MMMM yyyy"

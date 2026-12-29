@@ -313,7 +313,7 @@ class AttendanceActivity : ThemedActivity() {
             id = ID_STATUS
             contentDescription = "Kehadiran"
             minimumHeight = NativeUi.dp(this@AttendanceActivity, 48)
-            background = NativeUi.background(NativeUi.SURFACE, 14, this@AttendanceActivity, NativeUi.CONTROL_BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, NativeUi.CONTROL_RADIUS, this@AttendanceActivity, NativeUi.CONTROL_BORDER)
             adapter = ArrayAdapter(this@AttendanceActivity, android.R.layout.simple_spinner_item, arrayOf("Hadir", "Tidak Hadir Dengan Keterangan", "Tidak Hadir Tanpa Keterangan")).also {
                 it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             }
@@ -386,7 +386,7 @@ class AttendanceActivity : ThemedActivity() {
     private fun locationNotice(): View {
         val notice = NativeUi.column(this).apply {
             setPadding(NativeUi.dp(this@AttendanceActivity, 14), NativeUi.dp(this@AttendanceActivity, 12), NativeUi.dp(this@AttendanceActivity, 14), NativeUi.dp(this@AttendanceActivity, 10))
-            background = NativeUi.glass(this@AttendanceActivity, 16)
+            background = NativeUi.glass(this@AttendanceActivity)
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AttendanceActivity, 16); bottomMargin = NativeUi.dp(this@AttendanceActivity, 14) }
         }
         gatedViews += notice
@@ -424,7 +424,7 @@ class AttendanceActivity : ThemedActivity() {
             maxLines = 5
             minLines = 3
             filters = arrayOf(InputFilter.LengthFilter(MAX_TEXT))
-            background = NativeUi.background(NativeUi.SURFACE, 14, this@AttendanceActivity, NativeUi.CONTROL_BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, NativeUi.CONTROL_RADIUS, this@AttendanceActivity, NativeUi.CONTROL_BORDER)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { if (hasFocus() && !suppressDraft) interactedFields += id; updateSubmitState(); draftChanged() }
@@ -677,7 +677,7 @@ class AttendanceActivity : ThemedActivity() {
         // Same look as the report fields: outlined surface box instead of a bare underline.
         fun field(hintText: String) = EditText(this).apply {
             hint = hintText; textSize = 16f; setTextColor(NativeUi.INK); setHintTextColor(NativeUi.MUTED)
-            background = NativeUi.background(NativeUi.SURFACE, 14, this@AttendanceActivity, NativeUi.CONTROL_BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, NativeUi.CONTROL_RADIUS, this@AttendanceActivity, NativeUi.CONTROL_BORDER)
             setPadding(dp(14), dp(12), dp(14), dp(12)); minHeight = dp(48)
         }
         val gap = { top: Int -> LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) } }
@@ -1198,7 +1198,7 @@ class AttendanceActivity : ThemedActivity() {
     }
 
     private fun setFieldBorder(field: EditText, color: Int) {
-        field.background = NativeUi.background(NativeUi.SURFACE, 14, this, color)
+        field.background = NativeUi.background(NativeUi.SURFACE, NativeUi.CONTROL_RADIUS, this, color)
     }
 
     private fun statusLabel(code: String): String = when (code) {

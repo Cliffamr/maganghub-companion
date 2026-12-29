@@ -37,7 +37,7 @@ class StatusWidget : AppWidgetProvider() {
             val clear = state.widgetClear
             return RemoteViews(context.packageName, if (clear) R.layout.widget_status_clear else R.layout.widget_status).apply {
                 setTextViewText(R.id.widget_title, line.title)
-                // Follows the "Kaca monokrom" style; the transparent widget keeps its own look.
+                // Follows the "Monokrom" style; the transparent widget keeps its own look.
                 if (!clear && AppTheme.style(context) == "mono") setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_background_mono)
                 // The round badge carries the status colour; the title stays white in both styles.
                 val badge = WidgetPresentation.badge(line.tone)
@@ -97,13 +97,22 @@ object WidgetPresentation {
         return "Kirim ${AutoSubmitPolicy.timeLabel(sendMinute)} · $outcome"
     }
 
-    /** Shared by the widget and the home card: today's send, or a prepared report that still needs approval. */
+    /** Shared by the widget and the home page: today's send, or a report that needs approval or a permission first. */
     fun autoToday(context: Context, today: String, status: String): String? = runCatching {
         val store = AutoSubmitStore(context)
         val plan = store.scheduled()?.takeIf { it.date == today }
-        if (status == "pending" && DatedReportPolicy.awaitingApproval(store.dated(), plan, AppState(context).serverClock(), AutoSubmitTime(context).get()))
+        val reports = store.dated()
+        if (status == "pending" && DatedReportPolicy.awaitingApproval(reports, plan, AppState(context).serverClock(), AutoSubmitTime(context).get()))
             "Laporan hari ini perlu disetujui"
-        else plan?.let { autoLine(it.state, it.sendMinute, it.message) }
+        else {
+            // Approved beforehand, and not set for sending yet.
+            val waiting = reports.firstOrNull { it.date == today && it.approved }?.takeIf { status == "pending" && plan?.state !in setOf("ARMED", "CLAIMED") }
+            when {
+                waiting == null -> plan?.let { autoLine(it.state, it.sendMinute, it.message) }
+                AutoSubmitScheduler.backgroundLocationAllowed(context) -> autoLine("ARMED", waiting.sendMinute!!, "")
+                else -> "Kirim otomatis perlu izin lokasi"
+            }
+        }
     }.getOrNull()
 
     fun reminderLine(enabled: Boolean, start: Int, end: Int, slots: List<Int> = emptyList()): String = when {

@@ -17,8 +17,11 @@ class NativeRevisionTest(unittest.TestCase):
 
     def test_reference_palette_is_used_in_native_shell(self):
         source = (ROOT/'app/src/main/java/dev/kalane/maganghub/MainActivity.kt').read_text()
-        self.assertIn('NativeUi.pageBackground()', source)
-        self.assertIn('intArrayOf(PAGE, PAGE_MID, PAGE_END)', (ROOT/'app/src/main/java/dev/kalane/maganghub/NativeUi.kt').read_text())
+        shared = (ROOT/'app/src/main/java/dev/kalane/maganghub/NativeUi.kt').read_text()
+        # The shell takes its page background from the shared tabbed page, not from its own colours.
+        self.assertIn('NativeUi.tabbedPage(', source)
+        self.assertRegex(shared, r'fun tabbedPage\([^\n]*\n\s*background = pageBackground\(\)')
+        self.assertIn('intArrayOf(PAGE, PAGE_MID, PAGE_END)', shared)
         self.assertIn('Beranda', source)
         self.assertIn('Riwayat', source)
         self.assertIn('Perkembangan', source)

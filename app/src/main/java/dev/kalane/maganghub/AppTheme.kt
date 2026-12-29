@@ -21,7 +21,7 @@ object AppTheme {
     }
 
     private fun normalizedStyle(value: String?) = value?.takeIf { it in listOf("classic", "mono") } ?: "classic"
-    /** "classic" (brand gradients) or "mono" (monochrome with liquid glass navigation). */
+    /** "classic" (brand gradients) or "mono" (monochrome, brand blue only for the main action). */
     @JvmStatic fun style(context: Context): String = normalizedStyle(context.getSharedPreferences("appearance", Context.MODE_PRIVATE).all["style"] as? String)
     @JvmStatic fun setStyle(context: Context, value: String): Boolean {
         initialize(context)

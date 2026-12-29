@@ -52,7 +52,12 @@ class SessionHealthScheduler(context: Context) {
     private val app = context.applicationContext
     private val workManager = WorkManager.getInstance(app)
 
-    fun armed(): Boolean = try { AutoSubmitStore(app).scheduled()?.state == "ARMED" } catch (_: Exception) { false }
+    /** A send is set for today, or approved for a later date. */
+    fun armed(): Boolean = try {
+        val store = AutoSubmitStore(app)
+        val today = AppState(app).today()
+        store.scheduled()?.state == "ARMED" || store.dated().any { it.approved && it.date >= today }
+    } catch (_: Exception) { false }
 
     fun wanted(): Boolean = SessionHealthPolicy.wanted(AppState(app).enabled, ReviewMonitorScheduler(app).enabled,
         armed() || DatedReportReminder(app).prepared())

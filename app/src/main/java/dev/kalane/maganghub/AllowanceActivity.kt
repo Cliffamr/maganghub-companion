@@ -63,7 +63,7 @@ class AllowanceActivity : ParticipantScreenActivity() {
     /** Submitted claim, grouped like the official page: banner, calculation, per-date categories, account. */
     private fun renderClaim(message: String, claim: AllowanceClaim, period: AllowancePeriod?) {
         fun text(value: String, size: Int, color: Int = NativeUi.INK, bold: Boolean = false) = NativeUi.text(this, value, size, color, bold)
-        fun box(fill: Int, border: Int, radius: Int = 16) = NativeUi.column(this).apply {
+        fun box(fill: Int, border: Int, radius: Int = NativeUi.CARD_RADIUS) = NativeUi.column(this).apply {
             background = NativeUi.background(fill, radius, this@AllowanceActivity, border)
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
@@ -75,7 +75,7 @@ class AllowanceActivity : ParticipantScreenActivity() {
         }
         fun header(icon: String, fg: Int, bg: Int, title: String, subtitle: String) = LinearLayout(this).apply {
             addView(android.widget.FrameLayout(this@AllowanceActivity).apply {
-                background = NativeUi.background(bg, 14, this@AllowanceActivity)
+                background = NativeUi.background(bg, NativeUi.CONTROL_RADIUS, this@AllowanceActivity)
                 addView(NativeUi.icon(this@AllowanceActivity, icon, fg, 24), android.widget.FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(14) })
             addView(NativeUi.column(this@AllowanceActivity).apply {
@@ -139,7 +139,7 @@ class AllowanceActivity : ParticipantScreenActivity() {
         if (claim.categories.isNotEmpty()) {
             val dates = NativeUi.card(this)
             dates.addView(header("calendar", NativeUi.accent(3).first, NativeUi.accent(3).second, "Rincian status per tanggal", "Ketuk kategori untuk melihat tanggal."))
-            val list = NativeUi.column(this).apply { background = NativeUi.background(NativeUi.SURFACE, 16, this@AllowanceActivity, NativeUi.BORDER) }
+            val list = NativeUi.column(this).apply { background = NativeUi.background(NativeUi.SURFACE, NativeUi.CARD_RADIUS, this@AllowanceActivity, NativeUi.BORDER) }
             claim.categories.forEachIndexed { i, category ->
                 if (i > 0) list.addView(View(this).apply { setBackgroundColor(NativeUi.BORDER) }, LinearLayout.LayoutParams(-1, 1))
                 val detail = text(category.dates.joinToString("\n") { line ->

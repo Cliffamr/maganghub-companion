@@ -16,6 +16,8 @@ class ReminderReceiver : BroadcastReceiver() {
             ACTION_BOOT, ACTION_TIMEZONE, ACTION_TIME_SET, ACTION_PACKAGE_REPLACED, ACTION_EXACT_PERMISSION -> {
                 if (AppState(app).enabled) ReminderScheduler(app).reschedule()
                 ReviewMonitorScheduler(app).schedule()
+                // A restart loses the server clock and every alarm; approved reports need both back.
+                DatedReportReminder(app).checkNow(needsNetwork = true)
             }
             ACTION_SNOOZE -> {
                 AppState(app).snooze()

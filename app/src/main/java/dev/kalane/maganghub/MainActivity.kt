@@ -47,10 +47,10 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
     private lateinit var state: AppState
     private lateinit var content: LinearLayout
     private lateinit var navigation: LinearLayout
-    private lateinit var serverPill: TextView
-    private lateinit var miniStatus: TextView
-    private lateinit var miniCard: LinearLayout
-    private var miniPending = false
+    /** Server clock in the "Hari Ini" header; null on the other tabs. */
+    private var clockView: TextView? = null
+    /** State line of the automatic sending menu; null where that menu is not shown. */
+    private var autoView: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     private val locale = Locale.forLanguageTag("id-ID")
@@ -87,50 +87,11 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         state = AppState(this)
         accountGeneration = state.sessionVersion
         page = savedInstanceState?.getString("page") ?: tab(intent) ?: "Beranda"
-        // Mono: the page scrolls full height under a floating liquid glass dock; classic keeps the stacked layout.
-        val root: ViewGroup = (if (NativeUi.mono) android.widget.FrameLayout(this) else NativeUi.column(this)).apply {
-            background = NativeUi.pageBackground()
-            setOnApplyWindowInsetsListener { v, insets ->
-                if (Build.VERSION.SDK_INT >= 30) {
-                    val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
-                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-                } else {
-                    @Suppress("DEPRECATION")
-                    v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
-                }
-                insets
-            }
-        }
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         content = NativeUi.column(this).apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }
         scroll.addView(content)
-        // Floating status card above the tabs: the widget's status line plus the server clock; tap to act on it.
-        val clockContainer = NativeUi.column(this).apply {
-            gravity = Gravity.CENTER; setPadding(dp(8), dp(3), dp(8), dp(3)); minimumHeight = dp(48)
-            isClickable = true
-            setOnClickListener { if (miniPending) startActivity(Intent(this@MainActivity, AttendanceActivity::class.java)) else select("Beranda") }
-        }
-        miniCard = clockContainer
-        NativeUi.interactive(clockContainer, 20)
-        miniStatus = NativeUi.text(this, "", 14, NativeUi.INK, true).apply { gravity = Gravity.CENTER; maxLines = 2 }
-        clockContainer.addView(miniStatus, LinearLayout.LayoutParams(-1, -2))
-        // On glass, MUTED could fall under 4.5:1 over dark content; INK cannot.
-        serverPill = NativeUi.text(this, "Waktu lokasi magang belum tersinkron", 12, if (NativeUi.mono) NativeUi.INK else NativeUi.MUTED, true).apply {
-            setPadding(dp(4), dp(3), dp(4), dp(3))
-            gravity = Gravity.CENTER
-        }
-        clockContainer.addView(serverPill)
         navigation = LinearLayout(this)
-        if (NativeUi.mono) {
-            root.addView(scroll, android.widget.FrameLayout.LayoutParams(-1, -1))
-            clockContainer.setPadding(dp(8), dp(8), dp(8), 0)
-            root.addView(NativeUi.glassDock(this, scroll, clockContainer, navigation))
-        } else {
-            root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-            root.addView(clockContainer)
-            // Holds the floating glass capsule; stays in the layout flow so it never covers content.
-            root.addView(navigation, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(4), dp(16), dp(12)) })
-        }
+        val root = NativeUi.tabbedPage(this, scroll, navigation)
         setContentView(root)
         render()
         if (savedInstanceState == null) shortcut(intent)
@@ -223,7 +184,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         if (themeRecreationPending || !::state.isInitialized) return
         getSharedPreferences(APP_STATE_PREFERENCES, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(this)
         getSharedPreferences(AutoSubmitStore.PREFS, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(this)
-        refreshMini()
+        refreshAuto()
         handler.post(tick)
         synchronizeAccountSession()
         executor.execute {
@@ -251,23 +212,23 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             if (!isFinishing && !isDestroyed) {
                 if (synchronizeAccountSession() && SessionVault(this).hasSession()) loadAccount()
                 else refreshStatus()
-                refreshMini()
+                refreshAuto()
             }
         }
     }
 
-    /** Same source and copy as the home-screen widget, so the card never shows a status the widget would not. */
-    private fun refreshMini() {
-        if (!::miniStatus.isInitialized) return
-        val signedIn = SessionVault(this).hasSession()
-        val status = if (signedIn) runCatching { state.evaluate().optString("status") }.getOrDefault("") else "signed_out"
-        val line = WidgetPresentation.of(status, null, WidgetPresentation.zoneLabel(state.zoneId))
+    /** Same source and copy as the home-screen widget, so this line never shows a state the widget would not. */
+    private fun refreshAuto() {
+        val view = autoView ?: return
         val today = state.today()
-        val auto = if (!signedIn || today.isEmpty()) null else WidgetPresentation.autoToday(this, today, status)
-        miniPending = status == "pending"
-        miniStatus.text = listOfNotNull("${WidgetPresentation.badge(line.tone).glyph} ${line.title}", auto).joinToString(" · ")
-        miniCard.contentDescription = "Status hari ini: ${line.title}${auto?.let { ". $it" } ?: ""}. Ketuk untuk ${if (miniPending) "mengisi laporan" else "membuka Beranda"}."
+        val status = if (SessionVault(this).hasSession()) runCatching { state.evaluate().optString("status") }.getOrDefault("") else ""
+        val auto = if (status.isEmpty() || today.isEmpty()) null else WidgetPresentation.autoToday(this, today, status)
+        view.text = auto ?: "Jadwal dan template laporan."
+        view.setTextColor(if (auto == null) NativeUi.MUTED else NativeUi.INK)
+        (view.parent?.parent?.parent as? View)?.contentDescription = "Kirim Otomatis. ${view.text}"
     }
+
+    private fun openAutoSubmit() = startActivity(Intent(this, AutoSubmitActivity::class.java))
 
     internal fun renderProfile(value: JSONObject) { profile = value; profileVersion = state.sessionVersion; render() }
 
@@ -310,8 +271,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
     private fun render() {
         rebuilding = true
         content.removeAllViews()
-        statusView = null; supportView = null; dayView = null; deadlineView = null; primaryButton = null; illustration = null
-        refreshMini()
+        clockView = null; autoView = null; statusView = null; supportView = null; dayView = null; deadlineView = null; primaryButton = null; illustration = null
         when (page) {
             "Pengingat" -> renderReminders()
             "Akun" -> renderAccount()
@@ -323,6 +283,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         content.addView(footer)
         buildNavigation()
         rebuilding = false
+        refreshAuto()
         refreshStatus()
     }
 
@@ -379,7 +340,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         val dismissals = getSharedPreferences("participant_home_policy", MODE_PRIVATE)
         if (leaveKey.isNotEmpty() && !dismissals.getBoolean(leaveKey, false)) {
             val policy = NativeUi.column(this).apply {
-                background = NativeUi.background(NativeUi.BLUE_TINT, 18, this@MainActivity)
+                background = NativeUi.background(NativeUi.BLUE_TINT, NativeUi.CARD_RADIUS, this@MainActivity)
                 setPadding(dp(16), dp(15), dp(16), dp(15))
             }
             policy.addView(NativeUi.text(this, ParticipantHomePresentation.LEAVE_POLICY, 14, NativeUi.BLUE))
@@ -399,15 +360,20 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             background = NativeUi.heroBackground(this@MainActivity, 0)
             setPadding(dp(18), dp(16), dp(18), dp(16))
         }
-        header.addView(NativeUi.text(this, "Hari Ini", 20, NativeUi.ON_BLUE, true))
-        dayView = NativeUi.text(this, "Tanggal server belum tersedia", 14, NativeUi.ON_BLUE, true)
-        header.addView(NativeUi.space(this, 4)); header.addView(dayView)
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = if (ScheduleViews.compact(context)) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
+        val wide = top.orientation == LinearLayout.HORIZONTAL
+        top.addView(NativeUi.text(this, "Hari Ini", 20, NativeUi.ON_BLUE, true), if (wide) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-1, -2))
+        clockView = NativeUi.text(this, "", 15, NativeUi.ON_BLUE).apply { fontFeatureSettings = "tnum" }
+        top.addView(clockView, LinearLayout.LayoutParams(if (wide) -2 else -1, -2))
+        header.addView(top)
+        dayView = NativeUi.text(this, "Tanggal server belum tersedia", 15, NativeUi.ON_BLUE)
+        header.addView(NativeUi.space(this, 6)); header.addView(dayView)
         profile?.let {
             val start = it.optString("internship_start_date").take(10)
             val end = it.optString("internship_end_date").take(10)
-            if (start.isNotBlank() && end.isNotBlank()) { header.addView(NativeUi.space(this, 3)); header.addView(NativeUi.text(this, "Periode magang ${shortDate(start)}–${shortDate(end)}", 12, NativeUi.ON_BLUE)) }
+            if (start.isNotBlank() && end.isNotBlank()) { header.addView(NativeUi.space(this, 4)); header.addView(NativeUi.text(this, "Periode magang ${shortDate(start)}–${shortDate(end)}", 13, NativeUi.ON_BLUE)) }
         }
-        header.addView(NativeUi.text(this, ParticipantHomePresentation.label(profile, homeDate()), 12, NativeUi.ON_BLUE, true))
+        header.addView(NativeUi.space(this, 4)); header.addView(NativeUi.text(this, ParticipantHomePresentation.label(profile, homeDate()), 13, NativeUi.ON_BLUE, true))
         card.addView(header)
         val center = NativeUi.column(this).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(16), dp(20), dp(16), dp(16)) }
         illustration = NativeUi.column(this).apply { gravity = Gravity.CENTER; background = NativeUi.background(NativeUi.BLUE_TINT, 99, this@MainActivity) }
@@ -432,8 +398,9 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         deadlineView = NativeUi.text(this, "Batas pengisian mengikuti waktu server, zona lokasi magang", 14, NativeUi.BLUE).apply { setPadding(dp(10), 0, 0, 0) }
         deadline.addView(deadlineView, LinearLayout.LayoutParams(0, -2, 1f)); card.addView(deadline)
         content.addView(card, todayIndex)
-        content.addView(NativeUi.button(this, "Kegiatan & Kirim Otomatis", false) { startActivity(Intent(this, AutoSubmitActivity::class.java)) })
-        content.addView(NativeUi.space(this, 20))
+        content.addView(NativeUi.space(this, 12))
+        autoView = addMenu(content, "Kirim Otomatis", "Jadwal dan template laporan.", "send") { openAutoSubmit() }
+        content.addView(NativeUi.space(this, 24))
         content.addView(NativeUi.sectionTitle(this, "Informasi Aktivitas"))
         content.addView(NativeUi.space(this, 12))
         participantHome?.takeIf { it.sessionVersion == state.sessionVersion }?.let { home ->
@@ -475,7 +442,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
 
     private fun renderReminders() {
         title("Pengingat", "Pengingat dan laporan terjadwal yang Anda setujui per tanggal.")
-        content.addView(NativeUi.button(this, "Kegiatan & Kirim Otomatis", false) { startActivity(Intent(this, AutoSubmitActivity::class.java)) })
+        autoView = addMenu(content, "Kirim Otomatis", "Jadwal dan template laporan.", "send") { openAutoSubmit() }
         // Some launcher pickers (HyperOS) may not list the widget; pinning asks the launcher directly, with its own confirmation.
         val widgets = android.appwidget.AppWidgetManager.getInstance(this)
         if (widgets?.isRequestPinAppWidgetSupported == true) content.addView(NativeUi.button(this, "Tambahkan widget ke layar utama", false) {
@@ -687,7 +654,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         }
         content.addView(NativeUi.space(this, 12))
         val styles = listOf("classic", "mono")
-        val styleLabels = arrayOf("Klasik", "Kaca monokrom")
+        val styleLabels = arrayOf("Klasik", "Monokrom")
         val styleIndex = styles.indexOf(AppTheme.style(this)).coerceAtLeast(0)
         addMenu(content, "Gaya tampilan", styleLabels[styleIndex], "progress", 2) {
             AlertDialog.Builder(this).setTitle("Gaya tampilan")
@@ -860,10 +827,11 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
 
     private fun refreshStatus() {
         val clock = state.serverClock()
-        serverPill.text = if (clock == null) "Waktu lokasi magang belum tersinkron" else {
+        clockView?.text = if (clock == null) "" else {
             val time = Instant.ofEpochMilli(clock.getLong("epoch_ms")).atZone(state.zone()).format(DateTimeFormatter.ofPattern("HH.mm.ss"))
-            "Waktu Magang  $time  ${zoneLabel(state.zoneId)}"
+            "$time ${zoneLabel(state.zoneId)}"
         }
+        clockView?.let { it.contentDescription = if (it.text.isEmpty()) null else "Waktu server ${it.text}" }
         if (page != "Beranda") return
         val home = participantHome?.takeIf { it.sessionVersion == state.sessionVersion }
         val date = homeDate()
@@ -911,7 +879,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
                 else -> loadAccount()
             }
         }
-        primaryButton?.background = if (status == "complete") NativeUi.background(NativeUi.GREEN_TINT, if (NativeUi.mono) 99 else 14, this) else NativeUi.primaryBackground(this)
+        primaryButton?.background = if (status == "complete") NativeUi.background(NativeUi.GREEN_TINT, NativeUi.CONTROL_RADIUS, this) else NativeUi.primaryBackground(this)
         primaryButton?.setTextColor(if (status == "complete") NativeUi.GREEN else NativeUi.ON_BLUE)
         illustration?.let {
             val tone = if (status == "complete") NativeUi.GREEN else if (status == "off_day") NativeUi.MUTED else if (status == "unknown") NativeUi.WARNING else NativeUi.BLUE
@@ -1024,19 +992,20 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
     private fun title(value: String, subtitle: String) {
         content.addView(NativeUi.text(this, value, 30, NativeUi.INK, true)); content.addView(NativeUi.space(this, 6)); content.addView(NativeUi.text(this, subtitle, 16, NativeUi.MUTED)); content.addView(NativeUi.space(this, 22))
     }
-    private fun addMenu(parent: LinearLayout, title: String, subtitle: String, glyph: String, accent: Int = 0, action: () -> Unit) {
+    private fun addMenu(parent: LinearLayout, title: String, subtitle: String, glyph: String, accent: Int = 0, action: () -> Unit): TextView {
         val card = NativeUi.card(this)
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(44) }
         val (fg, tint) = NativeUi.accent(accent)
         row.addView(iconTile(glyph, fg, tint, 44))
         val copy = NativeUi.column(this).apply { setPadding(dp(13), 0, dp(8), 0) }
-        copy.addView(NativeUi.text(this, title, 16, NativeUi.INK, true)); copy.addView(NativeUi.space(this, 4)); copy.addView(NativeUi.text(this, subtitle, 13, NativeUi.MUTED))
+        copy.addView(NativeUi.text(this, title, 16, NativeUi.INK, true)); copy.addView(NativeUi.space(this, 4)); val line = NativeUi.text(this, subtitle, 14, NativeUi.MUTED); copy.addView(line)
         row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(NativeUi.icon(this, "chevron", NativeUi.MUTED, 18)); card.addView(row)
         card.isClickable = true; card.isFocusable = true; card.contentDescription = "$title. $subtitle"; card.setOnClickListener { action() }; parent.addView(card)
-        NativeUi.interactive(card, if (NativeUi.mono) 24 else 20)
+        NativeUi.interactive(card, NativeUi.CARD_RADIUS)
+        return line
     }
     private fun iconTile(kind: String, color: Int, bg: Int, size: Int): LinearLayout = NativeUi.column(this).apply {
-        gravity = Gravity.CENTER; background = NativeUi.background(bg, 14, this@MainActivity); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)); addView(NativeUi.icon(this@MainActivity, kind, color, 24))
+        gravity = Gravity.CENTER; background = NativeUi.background(bg, NativeUi.CONTROL_RADIUS, this@MainActivity); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)); addView(NativeUi.icon(this@MainActivity, kind, color, 24))
     }
     private fun setReminders(value: Boolean) { state.enabled = value; if (value) { notificationPermission(false); ReminderScheduler(this).reschedule(); ReminderScheduler(this).checkNow() } else ReminderScheduler(this).cancel() }
     private fun addSlot() {

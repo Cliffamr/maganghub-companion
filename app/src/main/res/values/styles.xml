@@ -64,7 +64,7 @@
         <item name="android:colorControlNormal">#8292A8</item>
         <item name="android:buttonBarButtonStyle">@style/DialogButton</item>
     </style>
-    <!-- "Kaca monokrom": neutral greys, brand blue only for the primary action. Parents keep the v27 nav-bar flags. -->
+    <!-- "Monokrom": neutral greys, brand blue only for the primary action. Parents keep the v27 nav-bar flags. -->
     <style name="MonoTheme" parent="AppTheme">
         <item name="android:colorBackground">#FFFFFF</item>
         <item name="android:textColorPrimary">#000000</item>

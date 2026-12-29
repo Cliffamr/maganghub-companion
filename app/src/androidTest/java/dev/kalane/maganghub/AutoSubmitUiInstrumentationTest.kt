@@ -40,7 +40,7 @@ class AutoSubmitUiInstrumentationTest {
                 if (!listed) Thread.sleep(50)
             }
             assertTrue("Saved template is listed", listed)
-            scenario.onActivity { activity -> find(activity.window.decorView) { it.text.startsWith(template.name) }!!.performClick() }
+            scenario.onActivity { activity -> tap(find(activity.window.decorView) { it.text.startsWith(template.name) }) }
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             scenario.onActivity { activity ->
                 assertNotNull(findText(activity.window.decorView, template.activity))
@@ -70,20 +70,20 @@ class AutoSubmitUiInstrumentationTest {
             fun hidden(activity: Activity, labels: List<String>) = labels.forEach { label ->
                 assertFalse("Not relevant on this page: $label", findText(activity.window.decorView, label)?.isShown == true)
             }
-            val list = listOf("Kegiatan & Kirim Otomatis", "Jadwal kirim", "Tambah jadwal", "Template saya", "Buat template", "Pengaturan lain")
+            val list = listOf("Kirim Otomatis", "Jadwal kirim", "Tambah jadwal", "Template saya", "Buat template",
+                "Pengaturan", "Jam kirim bawaan", "Ekspor template", "Impor template")
             val editor = listOf("Template baru", "Nama template", "Uraian aktivitas", "Pembelajaran yang diperoleh", "Kendala yang dialami",
                 "Simpan template", "Simpan dan jadwalkan")
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             scenario.onActivity { activity ->
                 shown(activity, list)
-                hidden(activity, editor + listOf("Ekspor template", "Impor template"))
+                hidden(activity, editor)
                 assertFalse("Auto-submit screen must be native", containsNoWebView(activity.window.decorView))
             }
             device.executeShellCommand("screencap -p /sdcard/Download/native-auto-submit.png")
             scenario.onActivity { activity ->
-                findText(activity.window.decorView, "Pengaturan lain")!!.performClick()
-                shown(activity, listOf("Jam kirim bawaan: 23.00", "Ekspor template", "Impor template"))
-                findText(activity.window.decorView, "Buat template")!!.performClick()
+                assertTrue("The row is read with its value", described(activity.window.decorView, "Jam kirim bawaan. 23.00")!!.isClickable)
+                tap(findText(activity.window.decorView, "Buat template"))
                 shown(activity, editor)
                 hidden(activity, list + listOf("Hapus template", "Gunakan di form presensi", "Hapus jadwal", "Isi dari template"))
             }
@@ -97,7 +97,7 @@ class AutoSubmitUiInstrumentationTest {
         val device = UiDevice.getInstance(instrumentation)
         fun by(text: String) = androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile(text, java.util.regex.Pattern.CASE_INSENSITIVE))
         ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
-            fun open() = scenario.onActivity { a -> findText(a.window.decorView, "Buat template")!!.performClick() }
+            fun open() = scenario.onActivity { a -> tap(findText(a.window.decorView, "Buat template")) }
             fun back() = scenario.onActivity { a -> a.window.decorView.findViewWithTag<View>("editor-back").performClick() }
             fun onList(): Boolean { var value = false; scenario.onActivity { a -> value = findText(a.window.decorView, "Tambah jadwal")!!.isShown }; return value }
             open(); back()
@@ -120,6 +120,54 @@ class AutoSubmitUiInstrumentationTest {
             scenario.onActivity { a -> org.junit.Assert.assertEquals("Dropped text does not come back", "", name(a).text.toString()) }
         }
         assertTrue(AutoSubmitStore(context).templates().isEmpty())
+    }
+
+    /** Report, date and time are chosen on one page; nothing is stored until it is saved. */
+    @Test fun plannerShowsReportDateAndTimeTogetherAndKeepsTheChoice() {
+        val elapsed = android.os.SystemClock.elapsedRealtime()
+        assertTrue(AppState(context).recordServerClock("""{"data":{"datetime":"2026-12-10T03:00:00Z","timezone":"Asia/Jakarta"}}""", elapsed, elapsed))
+        val template = ReportTemplate("22222222-2222-4222-8222-222222222222", "Kegiatan fixture", "a".repeat(100), "b".repeat(100), "c".repeat(100))
+        AutoSubmitStore(context).save(template)
+        ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
+            val deadline = android.os.SystemClock.elapsedRealtime() + 5000
+            var listed = false
+            while (!listed && android.os.SystemClock.elapsedRealtime() < deadline) {
+                scenario.onActivity { a -> listed = findText(a.window.decorView, template.name) != null }
+                if (!listed) Thread.sleep(50)
+            }
+            fun save(a: Activity) = a.window.decorView.findViewWithTag<View>("plan_save")
+            scenario.onActivity { a ->
+                tap(findText(a.window.decorView, "Tambah jadwal"))
+                for (label in listOf("Jadwal baru", "Laporan", "Tanggal", "Jam kirim", "Simpan jadwal")) assertTrue(label, findText(a.window.decorView, label)!!.isShown)
+                assertFalse("No report chosen yet", save(a).isEnabled)
+                a.window.decorView.findViewWithTag<View>("plan_report_${template.id}").performClick()
+                assertTrue(save(a).isEnabled)
+                described(a.window.decorView, "Sabtu, 12 Des 2026")!!.performClick()
+                described(a.window.decorView, "Pukul 20.00")!!.performClick()
+                assertNotNull(findText(a.window.decorView, "Sabtu, 12 Des, pukul 20.00"))
+                assertNotNull("Signed out: says that nothing is approved", find(a.window.decorView) { it.text.startsWith("Masuk dulu") && it.isShown })
+            }
+            scenario.recreate()
+            scenario.onActivity { a ->
+                assertNotNull("The choice survives recreation", findText(a.window.decorView, "Sabtu, 12 Des, pukul 20.00"))
+                a.window.decorView.findViewWithTag<View>("editor-back").performClick()
+                assertTrue(findText(a.window.decorView, "Tambah jadwal")!!.isShown)
+            }
+        }
+        assertTrue("Choosing stores nothing", AutoSubmitStore(context).dated().isEmpty())
+    }
+
+    /** Rows are one target: the text itself is not clickable, the row around it is. */
+    private fun tap(view: View?) {
+        var target = view
+        while (target != null && !target.isClickable) target = target.parent as? View
+        assertTrue("Reachable target", target?.isShown == true && target.performClick())
+    }
+
+    private fun described(view: View, expected: String): View? {
+        if (view.contentDescription?.toString() == expected) return view
+        if (view is ViewGroup) for (index in 0 until view.childCount) described(view.getChildAt(index), expected)?.let { return it }
+        return null
     }
 
     private fun name(activity: AutoSubmitActivity) =

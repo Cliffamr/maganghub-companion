@@ -75,12 +75,17 @@ class Notifications(context: Context) {
         notifySafely(2004, notification)
     }
 
-    /** A report prepared for today still needs approval; carries no report text. */
-    fun showDatedReport(sendMinute: Int) {
-        val text = "Tinjau dan setujui sebelum pukul ${AutoSubmitPolicy.timeLabel(sendMinute)} agar terkirim otomatis. Tanpa persetujuan, laporan tidak dikirim."
+    /** Today's report needs approval, will be sent, or cannot be sent yet; carries no report text. */
+    internal fun showDatedReport(sendMinute: Int, notice: DayNotice) {
+        val time = AutoSubmitPolicy.timeLabel(sendMinute)
+        val (title, text) = when (notice) {
+            DayNotice.APPROVE -> "Laporan hari ini menunggu persetujuan" to "Tinjau dan setujui sebelum pukul $time agar terkirim otomatis. Tanpa persetujuan, laporan tidak dikirim."
+            DayNotice.SCHEDULED -> "Laporan hari ini dikirim pukul $time" to "Tidak masuk, izin, atau kegiatannya berbeda? Ketuk untuk membatalkan atau mengubahnya sebelum pukul $time."
+            DayNotice.BLOCKED -> "Laporan hari ini belum bisa dikirim" to "Lokasi belum diizinkan sepanjang waktu. Ketuk untuk mengizinkannya sebelum pukul $time, atau isi presensi sendiri."
+        }
         notifySafely(ID_DATED, NotificationCompat.Builder(appContext, CHANNEL_REMINDER)
             .setSmallIcon(R.drawable.ic_notification).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setContentTitle("Laporan hari ini menunggu persetujuan")
+            .setContentTitle(title)
             .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT).setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openMainIntent("dated", REQUEST_DATED)).setAutoCancel(true).build())

@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,7 +19,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Reports prepared for one date: encrypted text, approved only on that date. No login, network or attendance mutation. */
+/** Reports prepared for one date: encrypted text, approved ahead for later dates only. No login, network or attendance mutation. */
 @RunWith(AndroidJUnit4::class)
 class DatedReportInstrumentationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -27,6 +28,7 @@ class DatedReportInstrumentationTest {
     private val tomorrow = "2026-12-11"
     private val id = "44444444-4444-4444-8444-444444444444"
     private val otherId = "55555555-5555-4555-8555-555555555555"
+    private val owner = "11111111-1111-4111-8111-111111111111"
     private val activity = "kegiatan nyata fixture ".repeat(6).trim()
     private val lesson = "pelajaran nyata fixture ".repeat(6).trim()
     private val obstacles = "kendala nyata fixture ".repeat(6).trim()
@@ -40,6 +42,7 @@ class DatedReportInstrumentationTest {
 
     @After fun clean() {
         DatedReportReminder(context).cancel()
+        AutoSubmitScheduler(context).cancel()
         store.clear()
         SessionVault(context).clear()
         Notifications(context).cancelAll()
@@ -48,7 +51,7 @@ class DatedReportInstrumentationTest {
     private fun report(date: String = today, reportId: String = id) = DatedReport(reportId, date, activity, lesson, obstacles)
 
     private fun plan(source: DatedReport, date: String = source.date, text: String = source.activity) = ScheduledReport(
-        "33333333-3333-4333-8333-333333333333", date, "11111111-1111-4111-8111-111111111111", AppState(context).sessionVersion,
+        "33333333-3333-4333-8333-333333333333", date, owner, AppState(context).sessionVersion,
         source.id, text, source.lesson, source.obstacles, "ARMED", "")
 
     /** Server time 22.00 WIB on [today]. */
@@ -56,6 +59,14 @@ class DatedReportInstrumentationTest {
         SessionVault(context).save("fixture-dated-token", "")
         clock(datetime)
     }
+
+    /** A session whose account is known, as after the first successful load. */
+    private fun account(datetime: String = "2026-12-10T01:00:00Z") {
+        SessionVault(context).saveVerified("fixture-dated-token", owner)
+        clock(datetime)
+    }
+
+    private fun approved(date: String = tomorrow, reportId: String = otherId) = report(date, reportId).copy(sendMinute = 20 * 60, approvedBy = owner)
 
     private fun clock(datetime: String = "2026-12-10T15:00:00Z") {
         val elapsed = SystemClock.elapsedRealtime()
@@ -99,8 +110,8 @@ class DatedReportInstrumentationTest {
         store.arm(plan(report()))
         val edited = report().copy(activity = "kegiatan yang diubah ".repeat(6).trim())
         refused("Approved text must not change silently") { store.saveDated(edited) }
-        store.saveDated(report())
         store.cancel()
+        assertFalse("Cancelling takes the approval back", store.dated().single().approved)
         store.saveDated(edited)
         assertEquals(edited, store.dated().single())
         store.arm(plan(edited))
@@ -125,28 +136,33 @@ class DatedReportInstrumentationTest {
         val template = ReportTemplate("22222222-2222-4222-8222-222222222222", "Rapat mingguan", activity, lesson, obstacles)
         store.save(template)
         ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
-            scenario.waitFor("Template is listed") { a -> button(a) { it.text.startsWith(template.name) } != null }
+            scenario.waitFor("Template is listed") { a -> row(a, template.name) != null }
             scenario.onActivity { a ->
-                assertTrue(button(a) { it.text.toString() == "Tambah jadwal" }!!.isShown)
+                assertTrue(row(a, "Tambah jadwal")!!.isShown)
+                // Signing in now keeps the screen offline: only opening or resuming it asks the server.
+                SessionVault(context).saveVerified("fixture-dated-token", owner)
                 AutoSubmitActivity::class.java.getDeclaredMethod("placeTemplate", ReportTemplate::class.java, String::class.java, Int::class.javaPrimitiveType)
                     .apply { isAccessible = true }.invoke(a, template, tomorrow, 20 * 60)
             }
-            scenario.waitFor("Template is placed on its date") { a -> row(a, "Jumat, 11 Des 2026, pukul 20.00")?.text?.contains(template.name) == true }
+            scenario.waitFor("Template is placed on its date") { a -> row(a, "${template.name}. Jumat, 11 Des, pukul 20.00. Dijadwalkan") != null }
             val placed = store.dated().single()
-            assertEquals(DatedReport(placed.id, tomorrow, activity, lesson, obstacles, 20 * 60, template.name), placed)
+            assertEquals("Saving for a later date approves exactly this text and time",
+                DatedReport(placed.id, tomorrow, activity, lesson, obstacles, 20 * 60, template.name, owner), placed)
             assertEquals("The template itself stays", listOf(template), store.templates())
-            assertNull("A date and time is not an approval", store.scheduled())
+            assertNull("Nothing is set for sending before its date", store.scheduled())
             scenario.onActivity { a ->
-                assertTrue("Schedules and templates share one list", button(a) { it.text.startsWith(template.name) }!!.isShown)
-                row(a, "Jumat, 11 Des 2026")!!.performClick()
+                assertTrue("Schedules and templates share one page", views(a.window.decorView).any { it.isShown && it.isClickable && it.contentDescription?.toString() == template.name })
+                row(a, "Jumat, 11 Des, ")!!.performClick()
             }
             scenario.onActivity { a ->
-                assertTrue(button(a) { it.text.toString() == "Jam kirim: 20.00" }!!.isShown)
-                assertTrue(button(a) { it.text.toString() == "Isi dari template" }!!.isShown)
+                assertTrue(row(a, "Jam kirim. 20.00")!!.isShown)
+                assertTrue(row(a, "Isi dari template")!!.isShown)
+                assertTrue("Says that it is sent without another approval", shows(a, "Sudah disetujui"))
+                assertNull("Nothing to approve again", button(a) { it.text.startsWith("Setujui") })
                 AutoSubmitActivity::class.java.getDeclaredMethod("writeDated", String::class.java, Int::class.javaPrimitiveType)
                     .apply { isAccessible = true }.invoke(a, "2026-12-12", 21 * 60)
                 assertEquals("", field(a, "activityText").text.toString())
-                assertNotNull("A new date starts with the chosen time", button(a) { it.text.toString() == "Jam kirim: 21.00" })
+                assertTrue("A new date starts with the chosen time", row(a, "Jam kirim. 21.00")!!.isShown)
                 AutoSubmitActivity::class.java.getDeclaredMethod("copyTemplate", ReportTemplate::class.java).apply { isAccessible = true }.invoke(a, template)
                 assertEquals(activity, field(a, "activityText").text.toString())
                 assertFalse("Still a dated report, not the template editor", field(a, "nameText").isShown)
@@ -163,19 +179,94 @@ class DatedReportInstrumentationTest {
         // Without a session the screen stays offline; the stored approval is what is shown.
         SessionVault(context).clear()
         ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
-            scenario.waitFor("Approved date is listed") { a -> row(a, "Kamis, 10 Des 2026, pukul 22.30")?.text?.contains("Sudah disetujui") == true }
-            scenario.onActivity { a -> row(a, "Kamis, 10 Des 2026")!!.performClick() }
+            scenario.waitFor("Approved date is listed") { a -> row(a, "Kamis, 10 Des, pukul 22.30. Disetujui") != null }
+            scenario.onActivity { a -> row(a, "Kamis, 10 Des, ")!!.performClick() }
             scenario.onActivity { a ->
                 assertTrue(button(a) { it.text.toString() == "Batalkan pengiriman" }!!.isShown)
                 assertFalse("Approved text is locked", field(a, "activityText").isEnabled)
                 for (label in listOf("Setujui kirim pukul 22.30", "Simpan, setujui nanti", "Simpan jadwal", "Hapus jadwal"))
-                    assertNull(label, button(a) { it.text.toString() == label })
+                    assertFalse(label, shows(a, label))
             }
         }
         assertEquals("ARMED", store.scheduled()?.state)
     }
 
-    private fun row(activity: AutoSubmitActivity, start: String) = button(activity) { it.text.startsWith(start) }
+    /** A row is one target that is read as "title. detail. state. value"; text buttons are read by their label. */
+    private fun row(activity: AutoSubmitActivity, part: String): View? = views(activity.window.decorView).firstOrNull {
+        it.isClickable && it.isShown && (it.contentDescription ?: (it as? TextView)?.text)?.contains(part) == true
+    }
+
+    private fun shows(activity: AutoSubmitActivity, text: String) = views(activity.window.decorView).any { it is TextView && it.isShown && it.text.toString() == text }
+
+    private fun views(view: View): List<View> = listOf(view) + if (view is ViewGroup)
+        (0 until view.childCount).flatMap { views(view.getChildAt(it)) } else emptyList()
+
+    @Test fun approvalAheadNeedsTheSignedInAccountAndALaterDate() {
+        clock("2026-12-10T01:00:00Z")
+        refused("Nobody is signed in") { store.saveDated(approved()) }
+        account()
+        refused("Today is always approved separately") { store.saveDated(approved(today, id)) }
+        refused("Another account cannot approve") { store.saveDated(approved().copy(approvedBy = "99999999-9999-4999-8999-999999999999")) }
+        refused("The approved time must be fixed") { store.saveDated(approved().copy(sendMinute = null)) }
+        assertTrue(store.dated().isEmpty())
+        store.saveDated(approved())
+        assertEquals("The approval survives storage", approved(), store.dated().single())
+        assertNull("Nothing is set for sending yet", store.scheduled())
+        val raw = context.getSharedPreferences(AutoSubmitStore.PREFS, Context.MODE_PRIVATE).all.values.joinToString("|")
+        assertFalse("The account is stored encrypted", raw.contains(owner))
+        val edited = approved().copy(activity = "kegiatan yang diubah ".repeat(6).trim())
+        store.saveDated(edited)
+        assertEquals("Saving a change approves the new text", edited, store.dated().single())
+        store.clearSchedule()
+        assertEquals("Logout keeps the text and takes the approval back", edited.copy(approvedBy = ""), store.dated().single())
+        store.saveDated(edited)
+        SessionVault(context).clear()
+        SessionVault(context).saveVerified("fixture-other-token", "99999999-9999-4999-8999-999999999999")
+        assertFalse("Another account does not inherit the approval", store.dated().single().approved)
+    }
+
+    @Test fun approvedReportIsSetOnItsOwnDateWithoutAskingAgain() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.grantRuntimePermission(context.packageName, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        automation.grantRuntimePermission(context.packageName, android.Manifest.permission.ACCESS_FINE_LOCATION)
+        if (android.os.Build.VERSION.SDK_INT >= 29) automation.grantRuntimePermission(context.packageName, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            // 08.00 each time: the clock is known and no notice is due, so the check stays offline.
+            fun check() = androidx.work.testing.TestWorkerBuilder<DatedReportWorker>(context, pool).build().doWork()
+            account()
+            store.saveDated(approved())
+            store.saveDated(report())
+            check()
+            assertNull("Not its date yet, and today's own report was not approved", store.scheduled())
+            clock("2026-12-11T01:00:00Z")
+            check()
+            val armed = store.scheduled()!!
+            assertEquals(ScheduledReport(armed.id, tomorrow, owner, AppState(context).sessionVersion, otherId, activity, lesson, obstacles, "ARMED", "", 20 * 60), armed)
+            val jobs = androidx.work.WorkManager.getInstance(context).getWorkInfosForUniqueWork(AutoSubmitScheduler.FALLBACK_WORK).get(5, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals("Its send is really scheduled", 1, jobs.count { !it.state.isFinished })
+            check()
+            assertEquals("Set once", armed, store.scheduled())
+            store.interrupt("Waktu server hilang.")
+            assertEquals("CANCELLED", store.scheduled()?.state)
+            check()
+            assertEquals("A technical stop does not cost the approval", "ARMED", store.scheduled()?.state)
+            store.cancel()
+            check()
+            assertEquals("The user's own cancel is final", "CANCELLED", store.scheduled()?.state)
+        } finally { pool.shutdownNow() }
+    }
+
+    @Test fun oneAttemptUsesTheApprovalUp() {
+        account("2026-12-11T12:00:00Z")
+        store.saveDated(report(tomorrow, otherId).copy(sendMinute = 20 * 60))
+        store.arm(plan(report(tomorrow, otherId)).copy(sendMinute = 20 * 60))
+        assertTrue(store.dated().single().approved)
+        val armed = store.scheduled()!!
+        assertNotNull(store.claim(armed.id, armed.sessionVersion))
+        store.finish(armed.id, "FAILED", "GPS belum mendapat sinyal.")
+        assertFalse("Nothing tries again by itself", store.dated().single().approved)
+    }
 
     @Test fun otherChangesKeepPreparedReportsAndConfirmedOneIsFinished() {
         session()
@@ -230,13 +321,14 @@ class DatedReportInstrumentationTest {
         clock()
         store.saveDated(report(tomorrow, otherId))
         ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
-            scenario.waitFor("Saved date is listed") { a -> row(a, "Jumat, 11 Des 2026, pukul 23.00") != null }
-            scenario.onActivity { a -> row(a, "Jumat, 11 Des 2026")!!.performClick() }
+            scenario.waitFor("Saved date is listed") { a -> row(a, "Jumat, 11 Des, pukul 23.00. Perlu disetujui") != null }
+            scenario.onActivity { a -> row(a, "Jumat, 11 Des, ")!!.performClick() }
             scenario.onActivity { a ->
                 assertEquals(activity, field(a, "activityText").text.toString())
                 assertFalse("A dated report has no name", field(a, "nameText").isShown)
                 assertNull(button(a) { it.text.toString() == "Simpan template" })
-                assertNull("A future report cannot be approved yet", button(a) { it.text.startsWith("Setujui") })
+                assertNull("A later date is approved by saving it", button(a) { it.text.startsWith("Setujui") })
+                assertTrue("Signed out, so saving cannot approve", shows(a, "Belum bisa disetujui"))
                 field(a, "activityText").setText("isi yang sudah disesuaikan ".repeat(5).trim())
             }
             UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -248,9 +340,9 @@ class DatedReportInstrumentationTest {
                 button(a) { it.text.toString() == "Simpan jadwal" }!!.performClick()
             }
             scenario.waitFor("Edited text is saved") { store.dated().single().activity.startsWith("isi yang sudah") }
-            scenario.waitFor("Saving returns to the list") { a -> button(a) { it.text.toString() == "Tambah jadwal" }!!.isShown }
+            scenario.waitFor("Saving returns to the list") { a -> row(a, "Tambah jadwal") != null }
             scenario.onActivity { a ->
-                assertTrue(row(a, "Jumat, 11 Des 2026")!!.isShown)
+                assertTrue(row(a, "Jumat, 11 Des, ")!!.isShown)
                 assertEquals("", field(a, "activityText").text.toString())
             }
         }

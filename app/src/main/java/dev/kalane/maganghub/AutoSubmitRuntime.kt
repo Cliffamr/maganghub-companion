@@ -36,19 +36,15 @@ class AutoSubmitScheduler(context: Context) {
                 AutoSubmitStore(app).scheduled()?.let { it.id == report.id && it.state == "ARMED" } == true) { "Sesi atau jadwal sudah berubah." }
         }
         require(backgroundLocationAllowed(app)) { "Izin lokasi presisi sepanjang waktu diperlukan untuk kirim otomatis." }
-        val delay = AutoSubmitPolicy.delay(AppState(app).serverClock(), report.date, report.sendMinute)
+        val delay = AutoSubmitPolicy.startDelay(AppState(app).serverClock(), report.date, report.sendMinute)
             ?: throw IllegalStateException("Jadwal harus dibuat sebelum ${AutoSubmitPolicy.timeLabel(report.sendMinute)} menurut waktu server hari ini.")
         val request = OneTimeWorkRequestBuilder<AutoSubmitWorker>()
             .setInputData(workDataOf("report_id" to report.id)).setInitialDelay(delay, TimeUnit.MILLISECONDS).build()
         WorkManager.getInstance(app).enqueueUniqueWork(FALLBACK_WORK, ExistingWorkPolicy.REPLACE, request)
         val manager = app.getSystemService(AlarmManager::class.java)
         val pending = pending(report.id)
-        val trigger = SystemClock.elapsedRealtime() + delay
         manager.cancel(pending)
-        try {
-            if (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()) manager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
-            else manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
-        } catch (_: SecurityException) { manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending) }
+        wakeAfter(manager, delay, pending)
         Notifications(app).cancelDatedReport()
     }
     fun cancel() {
@@ -64,6 +60,14 @@ class AutoSubmitScheduler(context: Context) {
     companion object {
         const val FALLBACK_WORK = "maganghub_auto_submit_fallback"
         const val DISPATCH_WORK = "maganghub_auto_submit_dispatch"
+        /** Exact when Android allows it, otherwise as close as the system offers. */
+        internal fun wakeAfter(manager: AlarmManager, delay: Long, pending: PendingIntent) {
+            val trigger = SystemClock.elapsedRealtime() + delay
+            try {
+                if (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()) manager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
+                else manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
+            } catch (_: SecurityException) { manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending) }
+        }
         fun backgroundLocationAllowed(context: Context): Boolean =
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
                 (Build.VERSION.SDK_INT < 29 || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED)
@@ -72,12 +76,17 @@ class AutoSubmitScheduler(context: Context) {
 
 class AutoSubmitReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_PREPARE) { DatedReportReminder(context).checkNow(needsNetwork = false); return }
         if (intent.action != ACTION_FIRE) return
         val id = intent.getStringExtra("report_id") ?: return
         val request = OneTimeWorkRequestBuilder<AutoSubmitWorker>().setInputData(workDataOf("report_id" to id)).build()
         WorkManager.getInstance(context).enqueueUniqueWork(AutoSubmitScheduler.DISPATCH_WORK, ExistingWorkPolicy.KEEP, request)
     }
-    companion object { const val ACTION_FIRE = "dev.kalane.maganghub.AUTO_SUBMIT" }
+    companion object {
+        const val ACTION_FIRE = "dev.kalane.maganghub.AUTO_SUBMIT"
+        /** An approved report is due soon; only sets its send for today, never sends. */
+        const val ACTION_PREPARE = "dev.kalane.maganghub.AUTO_SUBMIT_PREPARE"
+    }
 }
 
 class AutoSubmitWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
@@ -106,7 +115,13 @@ class AutoSubmitWorker(context: Context, params: WorkerParameters) : Worker(cont
             val snapshot = repository.load(report.date)
             if (!AutoSubmitPolicy.permits(report, snapshot, state.serverClock(), state.sessionVersion)) {
                 val terminal = snapshot.home?.opt("has_attendance") == true || snapshot.attendance != null || snapshot.log != null
-                finish(store, report, if (terminal) "SKIPPED" else "FAILED", if (terminal) "Sudah ada catatan; kirim otomatis dilewati." else "Kirim otomatis dibatalkan: tanggal, sesi atau status belum memenuhi syarat.")
+                // Reports are approved ahead, so the date can turn out to be a holiday.
+                val dayOff = snapshot.home?.opt("is_holiday") == true || snapshot.home?.opt("is_scheduled_off_day") == true
+                finish(store, report, if (terminal || dayOff) "SKIPPED" else "FAILED", when {
+                    terminal -> "Sudah ada catatan; kirim otomatis dilewati."
+                    dayOff -> "Hari ini libur; kirim otomatis dilewati."
+                    else -> "Kirim otomatis dibatalkan: tanggal, sesi atau status belum memenuhi syarat."
+                })
                 return Result.success()
             }
             if (!AutoSubmitScheduler.backgroundLocationAllowed(app)) {

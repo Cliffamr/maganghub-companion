@@ -25,18 +25,26 @@ import android.widget.TextView
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * Two pages: a list of schedules and templates, and an editor for one of them. A schedule is text with a date and a time;
- * sending it still needs the user's review and approval on that date.
+ * Three pages: today with the lists of schedules and templates, a planner that picks report, date and time, and an editor.
+ * Saving a schedule for a later date approves it; a schedule for today is sent only after the user reviews and approves it.
  */
 class AutoSubmitActivity : ThemedActivity() {
     companion object {
         internal const val EXTRA_DATED_TODAY = "dated_today"
         private const val KEY_EDITOR = "auto_submit.editor"
+        private const val KEY_PLAN = "auto_submit.plan"
+        private const val KEY_PLAN_REPORT = "auto_submit.plan_report"
+        private const val KEY_PLAN_DATE = "auto_submit.plan_date"
+        private const val KEY_PLAN_MINUTE = "auto_submit.plan_minute"
+        /** Planner choice for a report that is still to be written. */
+        private const val WRITE_NEW = ""
         private const val KEY_DATED_DATE = "auto_submit.dated_date"
         private const val KEY_DATED_ID = "auto_submit.dated_id"
         private const val KEY_DATED_MINUTE = "auto_submit.dated_minute"
@@ -50,7 +58,7 @@ class AutoSubmitActivity : ThemedActivity() {
         private const val MAX_NAME = 80
         private const val MAX_TEXT = 5_000
         private const val MIN_TEXT = 100
-        private const val MAX_PREVIEW = 60
+        private const val MAX_TITLE = 40
         private const val KEY_NAME = "auto_submit.name"
         private const val KEY_ACTIVITY = "auto_submit.activity"
         private const val KEY_LESSON = "auto_submit.lesson"
@@ -58,7 +66,15 @@ class AutoSubmitActivity : ThemedActivity() {
         private const val KEY_TEMPLATE = "auto_submit.template"
         private const val KEY_WEEKDAYS = "auto_submit.weekdays"
         private val APPROVED = setOf("ARMED", "CLAIMED")
+        /** Shown wherever saving a schedule for a later date also approves it. */
+        private const val CONSENT = "Dengan menyimpan, Anda menyetujui laporan ini dikirim otomatis pada tanggal itu. Masih bisa diubah atau dihapus."
+        /** Usual ends of a working day; the default send time joins them. */
+        private val USUAL_TIMES = listOf(16, 17, 18, 19, 20, 21, 22).map { it * 60 }
+        private val dayFormat = DateTimeFormatter.ofPattern("EEE", Locale.forLanguageTag("id-ID"))
+        private val shortFormat = DateTimeFormatter.ofPattern("EEEE, d MMM", Locale.forLanguageTag("id-ID"))
     }
+
+    private enum class Account { LOADING, LOGIN, PROBLEM, READY, CLOSED }
 
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private var alive = true
@@ -68,8 +84,14 @@ class AutoSubmitActivity : ThemedActivity() {
     private var templatesLoading = false
     /** A stored change or an account check is running; page actions wait for it. */
     private var busy = false
-    /** False shows the list of schedules and templates, true the editor of one of them. */
+    /** True shows the editor of one template or schedule. */
     private var editorOpen = false
+    /** True shows the planner: which report, which date, what time. */
+    private var planOpen = false
+    /** Template id, [WRITE_NEW], or null while nothing is chosen. */
+    private var planReport: String? = null
+    private var planDate = ""
+    private var planMinute = 0
     /** The template being edited; null in the editor means a new template, or a dated report when [datedDate] is set. */
     private var selectedTemplateId: String? = null
     private var templateList: List<ReportTemplate> = emptyList()
@@ -84,8 +106,8 @@ class AutoSubmitActivity : ThemedActivity() {
     private var scheduled: ScheduledReport? = null
     private var snapshot: AttendanceSnapshot? = null
     private var clock: JSONObject? = null
+    private var account = Account.LOADING
     private var accountMessage = "Memuat status akun…"
-    private var accountColor = 0
     private val fieldHelpers = mutableMapOf<EditText, TextView>()
     private val interactedFields = mutableSetOf<EditText>()
     private val touchedFields = mutableSetOf<EditText>()
@@ -99,17 +121,15 @@ class AutoSubmitActivity : ThemedActivity() {
     private lateinit var editorTitle: TextView
     private lateinit var statusView: TextView
     private lateinit var errorView: TextView
-    private lateinit var loginButton: Button
     private lateinit var homePage: LinearLayout
-    private lateinit var permissionNote: TextView
-    private lateinit var permissionButton: Button
+    private lateinit var todayPanel: LinearLayout
     private lateinit var scheduleRows: LinearLayout
     private lateinit var templateRows: LinearLayout
-    private lateinit var timeButton: Button
+    private lateinit var settingRows: LinearLayout
+    private lateinit var planPage: LinearLayout
     private lateinit var editorPage: LinearLayout
-    private lateinit var editorNote: TextView
-    private lateinit var datedTimeButton: Button
-    private lateinit var copyButton: Button
+    private lateinit var editorNote: LinearLayout
+    private lateinit var editorSettings: LinearLayout
     private lateinit var templateIdentity: LinearLayout
     private lateinit var weekdayPanel: LinearLayout
     private lateinit var weekdayBoxes: List<CheckBox>
@@ -137,12 +157,16 @@ class AutoSubmitActivity : ThemedActivity() {
         // A schedule can be sent or fail while this screen is in the background.
         refreshDated()
         refreshScheduled()
-        renderPermission()
+        render()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt(KEY_BACKUP_REQUEST, backupRequest)
         outState.putBoolean(KEY_EDITOR, editorOpen)
+        outState.putBoolean(KEY_PLAN, planOpen)
+        outState.putString(KEY_PLAN_REPORT, planReport)
+        outState.putString(KEY_PLAN_DATE, planDate)
+        outState.putInt(KEY_PLAN_MINUTE, planMinute)
         outState.putString(KEY_NAME, nameText.text.toString())
         outState.putString(KEY_ACTIVITY, activityText.text.toString())
         outState.putString(KEY_LESSON, lessonText.text.toString())
@@ -162,20 +186,20 @@ class AutoSubmitActivity : ThemedActivity() {
         super.onDestroy()
     }
 
-    @Deprecated("Platform back; the editor returns to the list first.")
+    @Deprecated("Platform back; the editor and the planner return to the list first.")
     override fun onBackPressed() {
         @Suppress("DEPRECATION")
-        if (editorOpen) leaveEditor() else super.onBackPressed()
+        if (editorOpen || planOpen) leaveEditor() else super.onBackPressed()
     }
+
+    private fun dp(value: Int) = NativeUi.dp(this, value)
 
     private fun buildUi() {
         val scroll = ScrollView(this).apply {
             background = NativeUi.pageBackground()
             isFillViewport = true
         }
-        val body = NativeUi.column(this).apply {
-            setPadding(NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 18), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 28))
-        }
+        val body = NativeUi.column(this).apply { setPadding(dp(16), dp(12), dp(16), dp(32)); clipToPadding = false }
         scrollView = scroll
         scroll.addView(body)
         scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -183,29 +207,32 @@ class AutoSubmitActivity : ThemedActivity() {
             focused.post { if (alive && focused.hasFocus()) focused.requestRectangleOnScreen(android.graphics.Rect(0, 0, focused.width, focused.height), true) }
         }
 
-        val header = NativeUi.card(this).apply { setPadding(NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 12)) }
-        homeHeader = NativeUi.pageHeader(this, "Kegiatan & Kirim Otomatis") { finish() }
-        header.addView(homeHeader)
+        homeHeader = NativeUi.pageHeader(this, "Kirim Otomatis") { finish() }
+        // The 48dp back target starts outside the margin so its arrow lines up with the cards.
+        body.addView(homeHeader, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = -dp(12) })
         val editing = NativeUi.pageHeader(this, "", "editor-back") { leaveEditor() }
         editorTitle = editing.getChildAt(1) as TextView
         editorHeader = editing
-        header.addView(editing)
-        statusView = NativeUi.text(this, "", 14, NativeUi.MUTED).apply { setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 10), 0, 0) }
-        header.addView(statusView)
-        errorView = NativeUi.text(this, "", 14, NativeUi.DANGER).apply {
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE
+        body.addView(editing, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = -dp(12) })
+        fun message() = NativeUi.text(this, "", 15, NativeUi.INK).apply {
             visibility = View.GONE
-            setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 10), 0, 0)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
         }
-        header.addView(errorView)
-        loginButton = NativeUi.button(this, "Login resmi", false) { startActivity(Intent(this, LoginActivity::class.java)) }.apply { tag = "auto_submit_login" }
-        header.addView(loginButton)
-        body.addView(header)
-        body.addView(NativeUi.space(this, 12))
+        statusView = message()
+        body.addView(statusView)
+        errorView = message().apply {
+            setTextColor(NativeUi.DANGER)
+            background = ScheduleViews.message(this@AutoSubmitActivity, "danger")
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE
+        }
+        body.addView(errorView)
 
         homePage = NativeUi.column(this)
         buildHome(homePage)
         body.addView(homePage)
+        planPage = NativeUi.column(this)
+        body.addView(planPage)
         editorPage = NativeUi.column(this)
         buildEditor(editorPage)
         body.addView(editorPage)
@@ -217,58 +244,38 @@ class AutoSubmitActivity : ThemedActivity() {
     }
 
     private fun buildHome(page: LinearLayout) {
-        val schedules = NativeUi.card(this)
-        schedules.addView(NativeUi.text(this, "Jadwal kirim", 18, NativeUi.INK, true))
-        schedules.addView(NativeUi.space(this, 7))
-        schedules.addView(NativeUi.text(this, "Pada harinya Anda diminta menyetujui dulu. Tanpa persetujuan, laporan tidak dikirim.", 14, NativeUi.MUTED))
-        permissionNote = NativeUi.text(this, "", 14, NativeUi.WARNING).apply { setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 12), 0, 0) }
-        schedules.addView(permissionNote)
-        permissionButton = NativeUi.button(this, "", false) { missingPermission()?.request?.invoke() }
-        schedules.addView(permissionButton)
-        scheduleRows = NativeUi.column(this)
-        schedules.addView(scheduleRows)
-        schedules.addView(NativeUi.button(this, "Tambah jadwal", true) { addSchedule() }.apply { tag = "schedule_add" })
-        page.addView(schedules)
-        page.addView(NativeUi.space(this, 12))
-
-        val templates = NativeUi.card(this)
-        templates.addView(NativeUi.text(this, "Template saya", 18, NativeUi.INK, true))
-        templateRows = NativeUi.column(this)
-        templates.addView(templateRows)
-        templates.addView(NativeUi.button(this, "Buat template", false) { openTemplate(null) }.apply { tag = "template_add" })
-        page.addView(templates)
-
-        val more = NativeUi.column(this).apply { visibility = View.GONE }
-        timeButton = NativeUi.button(this, "", false) { chooseSendTime() }
-        more.addView(timeButton)
-        more.addView(NativeUi.button(this, "Ekspor template", false) { confirmTemplateExport() }.apply { tag = "template_backup_export" })
-        more.addView(NativeUi.button(this, "Impor template", false) { openTemplateDocument(REQUEST_TEMPLATE_IMPORT) }.apply { tag = "template_backup_import" })
-        page.addView(NativeUi.button(this, "Pengaturan lain", false) {
-            more.visibility = if (more.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            if (more.visibility == View.VISIBLE) scrollView.post { if (alive) scrollView.fullScroll(View.FOCUS_DOWN) }
-        }.apply { tag = "more_toggle" })
-        page.addView(more)
+        todayPanel = NativeUi.column(this)
+        page.addView(todayPanel)
+        page.addView(ScheduleViews.section(this, "Jadwal kirim", "Tambah jadwal", "schedule_add") { addSchedule() })
+        scheduleRows = ScheduleViews.list(this)
+        page.addView(scheduleRows)
+        page.addView(ScheduleViews.section(this, "Template saya", "Buat template", "template_add") { openTemplate(null) })
+        templateRows = ScheduleViews.list(this)
+        page.addView(templateRows)
+        page.addView(ScheduleViews.section(this, "Pengaturan"))
+        settingRows = ScheduleViews.list(this)
+        page.addView(settingRows)
     }
 
     private fun buildEditor(page: LinearLayout) {
-        val form = NativeUi.card(this)
-        editorNote = NativeUi.text(this, "", 14, NativeUi.MUTED)
-        form.addView(editorNote)
-        datedTimeButton = actionButton("", false) { pickMinute(currentSendMinute()) { datedMinute = it; render() } }
-        form.addView(datedTimeButton)
-        copyButton = actionButton("Isi dari template", false) { chooseTemplate("Salin isi dari template mana?", null) { whenSaved { copyTemplate(it!!) } } }
-        form.addView(copyButton)
+        editorNote = NativeUi.column(this)
+        page.addView(editorNote)
+        editorSettings = ScheduleViews.list(this).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(12) }
+        page.addView(editorSettings)
+        val form = ScheduleViews.card(this).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(12) }
+        // The last field's helper line already ends with its own space.
+        form.setPadding(dp(16), dp(16), dp(16), 0)
         templateIdentity = NativeUi.column(this)
         nameText = singleLineField(templateIdentity, "Nama template", MAX_NAME, "Misalnya Rapat mingguan")
         form.addView(templateIdentity)
-        activityText = multilineField(form, "Uraian aktivitas", "Jelaskan kegiatan nyata yang dilakukan")
-        lessonText = multilineField(form, "Pembelajaran yang diperoleh", "Jelaskan pembelajaran nyata yang diperoleh")
-        obstaclesText = multilineField(form, "Kendala yang dialami", "Jelaskan kendala nyata yang dialami")
+        activityText = multilineField(form, "Uraian aktivitas", "Kegiatan nyata yang dilakukan")
+        lessonText = multilineField(form, "Pembelajaran yang diperoleh", "Pembelajaran nyata yang diperoleh")
+        obstaclesText = multilineField(form, "Kendala yang dialami", "Kendala nyata yang dialami")
         weekdayPanel = weekdayPicker().apply { visibility = View.GONE }
         form.addView(weekdayPanel)
-        editorActions = NativeUi.column(this)
-        form.addView(editorActions)
         page.addView(form)
+        editorActions = NativeUi.column(this)
+        page.addView(editorActions)
     }
 
     private fun confirmTemplateExport() {
@@ -314,7 +321,7 @@ class AutoSubmitActivity : ThemedActivity() {
                 backupBusy = false
                 if (failure != null) showError(failure)
                 else if (preview != null) previewTemplateImport(preview!!)
-                else showStatus("Template diekspor sebagai JSON tidak terenkripsi. Simpan berkas dengan aman.", NativeUi.GREEN)
+                else showStatus("Template diekspor sebagai JSON tidak terenkripsi. Simpan berkas dengan aman.", "success")
             }
         }
     }
@@ -340,7 +347,7 @@ class AutoSubmitActivity : ThemedActivity() {
                         runOnUiThread {
                             backupBusy = false
                             if (failure != null) showError(failure) else {
-                                showStatus("${items.size} template diimpor. Jadwal dan persetujuan tetap tidak berubah.", NativeUi.GREEN)
+                                showStatus("${items.size} template diimpor. Jadwal dan persetujuan tetap tidak berubah.", "success")
                                 refreshTemplates()
                             }
                         }
@@ -360,13 +367,13 @@ class AutoSubmitActivity : ThemedActivity() {
             setTextColor(NativeUi.INK)
             setHintTextColor(NativeUi.MUTED)
             textSize = 16f
-            minHeight = NativeUi.dp(this@AutoSubmitActivity, 52)
-            setPadding(NativeUi.dp(this@AutoSubmitActivity, 14), NativeUi.dp(this@AutoSubmitActivity, 10), NativeUi.dp(this@AutoSubmitActivity, 14), NativeUi.dp(this@AutoSubmitActivity, 10))
+            minHeight = dp(52)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             filters = arrayOf(InputFilter.LengthFilter(maxLength))
-            background = NativeUi.background(NativeUi.SURFACE, 12, this@AutoSubmitActivity, NativeUi.CONTROL_BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, NativeUi.CONTROL_RADIUS, this@AutoSubmitActivity, NativeUi.CONTROL_BORDER)
         }
         fieldLabel.labelFor = field.id
-        parent.addView(field, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AutoSubmitActivity, 4) })
+        parent.addView(field, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         attachHelper(parent, field, 1, maxLength)
         return field
     }
@@ -382,14 +389,14 @@ class AutoSubmitActivity : ThemedActivity() {
             setTextColor(NativeUi.INK)
             setHintTextColor(NativeUi.MUTED)
             textSize = 16f
-            minHeight = NativeUi.dp(this@AutoSubmitActivity, 112)
+            minHeight = dp(112)
             minLines = 3
-            setPadding(NativeUi.dp(this@AutoSubmitActivity, 14), NativeUi.dp(this@AutoSubmitActivity, 12), NativeUi.dp(this@AutoSubmitActivity, 14), NativeUi.dp(this@AutoSubmitActivity, 10))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             filters = arrayOf(InputFilter.LengthFilter(MAX_TEXT))
-            background = NativeUi.background(NativeUi.SURFACE, 12, this@AutoSubmitActivity, NativeUi.CONTROL_BORDER)
+            background = NativeUi.background(NativeUi.SURFACE, NativeUi.CONTROL_RADIUS, this@AutoSubmitActivity, NativeUi.CONTROL_BORDER)
         }
         fieldLabel.labelFor = field.id
-        parent.addView(field, LinearLayout.LayoutParams(-1, -2).apply { topMargin = NativeUi.dp(this@AutoSubmitActivity, 4) })
+        parent.addView(field, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         attachHelper(parent, field, MIN_TEXT, MAX_TEXT)
         return field
     }
@@ -397,7 +404,7 @@ class AutoSubmitActivity : ThemedActivity() {
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun attachHelper(parent: LinearLayout, field: EditText, minimum: Int, maximum: Int) {
         val helper = NativeUi.text(this, "", 13, NativeUi.MUTED).apply {
-            setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 5), 0, NativeUi.dp(this@AutoSubmitActivity, 8))
+            setPadding(0, dp(6), 0, dp(16))
         }
         NativeUi.interactive(field, role = EditText::class.java.name)
         fieldHelpers[field] = helper
@@ -405,10 +412,10 @@ class AutoSubmitActivity : ThemedActivity() {
         fun refresh() {
             val length = field.text.toString().trim().length
             val invalid = length !in minimum..maximum && (validationAttempted || field in interactedFields)
-            helper.text = "$length / $maximum karakter · Minimal $minimum karakter"
+            helper.text = lengthLabel(length, minimum, maximum)
             helper.setTextColor(if (invalid) NativeUi.DANGER else NativeUi.MUTED)
             field.error = if (invalid) "Isian harus $minimum-$maximum karakter." else null
-            field.background = NativeUi.background(NativeUi.SURFACE, 12, this, if (invalid) NativeUi.DANGER else if (field.hasFocus()) NativeUi.BLUE else NativeUi.CONTROL_BORDER)
+            field.background = NativeUi.background(NativeUi.SURFACE, NativeUi.CONTROL_RADIUS, this, if (invalid) NativeUi.DANGER else if (field.hasFocus()) ScheduleViews.link else NativeUi.CONTROL_BORDER)
         }
         field.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -423,6 +430,13 @@ class AutoSubmitActivity : ThemedActivity() {
         refresh()
     }
 
+    /** What is still missing first; the count alone once the text is long enough. */
+    private fun lengthLabel(length: Int, minimum: Int, maximum: Int) = when {
+        length >= minimum -> "$length / $maximum karakter"
+        minimum == 1 -> "Wajib diisi"
+        else -> "$length karakter, minimal $minimum"
+    }
+
     /** Seven day toggles; two rows keep every target 48dp tall and readable at 320dp. */
     private fun weekdayPicker(): LinearLayout {
         val group = NativeUi.column(this)
@@ -433,7 +447,7 @@ class AutoSubmitActivity : ThemedActivity() {
         val boxes = short.mapIndexed { index, name ->
             CheckBox(this).apply {
                 text = name; textSize = 15f; setTextColor(NativeUi.INK)
-                minHeight = NativeUi.dp(this@AutoSubmitActivity, 48)
+                minHeight = dp(48)
                 contentDescription = "Berlaku hari ${full[index]}"
             }
         }
@@ -444,6 +458,7 @@ class AutoSubmitActivity : ThemedActivity() {
             if (chunk.size < 4) row.addView(View(this), LinearLayout.LayoutParams(0, 1, (4 - chunk.size).toFloat()))
             group.addView(row)
         }
+        group.setPadding(0, 0, 0, dp(12))
         return group
     }
 
@@ -454,26 +469,18 @@ class AutoSubmitActivity : ThemedActivity() {
         if (::weekdayBoxes.isInitialized) weekdayBoxes.forEachIndexed { index, box -> box.isChecked = (index + 1) in days }
     }
 
-    private fun label(value: String): TextView = NativeUi.text(this, value, 15, NativeUi.MUTED).apply {
-        setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 12), 0, NativeUi.dp(this@AutoSubmitActivity, 3))
-    }
+    private fun label(value: String): TextView = NativeUi.text(this, value, 15, NativeUi.INK, true)
 
-    private fun actionButton(value: String, primary: Boolean, action: () -> Unit): Button = NativeUi.button(this, value, primary, action).apply {
-        textSize = 16f
-        minHeight = NativeUi.dp(this@AutoSubmitActivity, 48)
-        minimumHeight = NativeUi.dp(this@AutoSubmitActivity, 48)
-        setPadding(NativeUi.dp(this@AutoSubmitActivity, 4), NativeUi.dp(this@AutoSubmitActivity, 6), NativeUi.dp(this@AutoSubmitActivity, 4), NativeUi.dp(this@AutoSubmitActivity, 6))
-    }
     private fun refreshAccountState() {
         if (!SessionVault(this).hasSession()) {
             snapshot = null
             clock = null
-            showAccount("Login resmi diperlukan untuk memeriksa tanggal dan status akun. Presensi manual tetap tersedia.", NativeUi.MUTED, login = true)
+            showAccount(Account.LOGIN, "Login resmi diperlukan untuk memeriksa tanggal dan status akun.")
             return
         }
         if (loading) return
         loading = true
-        showAccount("Memuat waktu server dan status laporan…", NativeUi.MUTED, login = false)
+        showAccount(Account.LOADING, "Memeriksa waktu server dan status laporan…")
         executor.execute {
             val result = try {
                 val loaded = AttendanceRepository(this).load()
@@ -482,14 +489,15 @@ class AutoSubmitActivity : ThemedActivity() {
                 null
             }
             if (!alive) return@execute
+            // The account and the server clock are fresh now, so today's approved schedule can be set.
+            if (result != null) refreshScheduled()
             runOnUiThread {
                 loading = false
                 snapshot = result?.first
                 clock = result?.second
-                if (result == null) showAccount("Status belum dapat diverifikasi. Periksa koneksi atau login resmi.", NativeUi.DANGER, login = true)
+                if (result == null) showAccount(Account.PROBLEM, "Periksa koneksi, atau login resmi lagi.")
                 else {
                     renderSnapshotStatus()
-                    render()
                     openTodayIfRequested()
                 }
             }
@@ -499,34 +507,89 @@ class AutoSubmitActivity : ThemedActivity() {
     private fun renderSnapshotStatus() {
         val current = snapshot
         if (current == null || clock == null) {
-            showAccount("Waktu server atau zona lokasi magang belum terverifikasi. Kirim otomatis belum bisa dipakai.", NativeUi.DANGER, login = false)
+            showAccount(Account.PROBLEM, "Waktu server atau zona lokasi magang belum terverifikasi.")
             return
         }
         val recorded = current.attendance != null || current.log != null
-        val ready = current.editable && !recorded && !current.surveyBlocked
-        showAccount(if (ready) "Hari ini ${DatedReportPolicy.label(current.date)}. Presensi belum dikirim."
-            else current.blockReason.ifBlank { if (recorded) "Presensi hari ini sudah tercatat." else "Hari ini tidak memenuhi syarat kirim otomatis." },
-            if (ready || recorded) NativeUi.MUTED else NativeUi.DANGER, login = false)
+        if (current.editable && !recorded && !current.surveyBlocked) showAccount(Account.READY, "")
+        else showAccount(Account.CLOSED, current.blockReason.ifBlank { if (recorded) "Presensi hari ini sudah tercatat." else "Hari ini tidak memenuhi syarat kirim otomatis." })
     }
 
-    /** Account state belongs to the list page; the editor only shows results of its own actions. */
-    private fun showAccount(message: String, color: Int, login: Boolean) {
+    private fun showAccount(value: Account, message: String) {
+        account = value
         accountMessage = message
-        accountColor = color
-        loginButton.visibility = if (login) View.VISIBLE else View.GONE
-        if (!editorOpen) { statusView.text = message; statusView.setTextColor(color); statusView.visibility = View.VISIBLE }
+        render()
     }
 
     private fun render() {
-        homeHeader.visibility = if (editorOpen) View.GONE else View.VISIBLE
-        homePage.visibility = homeHeader.visibility
-        editorHeader.visibility = if (editorOpen) View.VISIBLE else View.GONE
-        editorPage.visibility = editorHeader.visibility
+        val home = !editorOpen && !planOpen
+        fun show(view: View, visible: Boolean) { view.visibility = if (visible) View.VISIBLE else View.GONE }
+        show(homeHeader, home); show(homePage, home)
+        show(editorHeader, !home); show(planPage, planOpen); show(editorPage, editorOpen)
+        renderToday()
         renderSchedules()
         renderTemplates()
-        renderPermission()
-        timeButton.text = "Jam kirim bawaan: ${AutoSubmitPolicy.timeLabel(AutoSubmitTime(this).get())}"
+        renderSettings()
+        renderPlanner()
         renderEditor()
+    }
+
+    /** Today's schedule belongs to the panel on top while the account can be read; otherwise the list shows it. */
+    private fun todayReport(today: String): DatedReport? =
+        if (account == Account.LOGIN || account == Account.PROBLEM) null else datedList.firstOrNull { it.date == today }
+
+    /** An approval without a stored report: already sent, or approved straight from a template in an older version. */
+    private fun loosePlan(today: String): ScheduledReport? = scheduled?.takeIf { plan ->
+        plan.state != "CANCELLED" && (plan.date >= today || plan.state == "UNCERTAIN") && datedList.none { it.id == plan.templateId && it.date == plan.date }
+    }
+
+    private fun renderToday() {
+        todayPanel.removeAllViews()
+        val server = AppState(this).serverClock()
+        val today = server?.optString("today").orEmpty()
+        val report = todayReport(today)
+        val plan = scheduled
+        fun panel(label: String, state: DatedState?, title: String, time: String, note: String, button: String = "", primary: Boolean = true, tag: String = "today_action", action: () -> Unit = {}) {
+            todayPanel.addView(ScheduleViews.today(this, label, state, title, time, note).apply {
+                if (button.isNotEmpty()) addView(NativeUi.button(this@AutoSubmitActivity, button, primary, action).apply { this.tag = tag; isEnabled = !busy; (layoutParams as LinearLayout.LayoutParams).topMargin = dp(16) })
+                (layoutParams as LinearLayout.LayoutParams).topMargin = dp(12)
+            })
+        }
+        val label = if (today.isEmpty()) "Hari ini" else "Hari ini, ${LocalDate.parse(today).format(shortFormat)}"
+        when {
+            account == Account.LOGIN || account == Account.PROBLEM && !SessionVault(this).hasSession() ->
+                panel("Akun", null, "Masuk dulu untuk kirim otomatis", "", accountMessage, "Login resmi", tag = "auto_submit_login") { startActivity(Intent(this, LoginActivity::class.java)) }
+            account == Account.PROBLEM -> {
+                panel("Akun", null, "Status akun belum terbaca", "", accountMessage, "Coba lagi") { refreshAccountState() }
+                (todayPanel.getChildAt(0) as LinearLayout).addView(NativeUi.button(this, "Login resmi", false) { startActivity(Intent(this, LoginActivity::class.java)) }.apply { tag = "auto_submit_login" })
+            }
+            report != null -> {
+                val state = DatedReportPolicy.state(report, today, plan, AutoSubmitTime(this).get(), DatedReportPolicy.minuteOf(server))
+                val time = AutoSubmitPolicy.timeLabel(DatedReportPolicy.sendMinute(report, plan, AutoSubmitTime(this).get()))
+                val result = plan?.takeIf { it.templateId == report.id && it.date == report.date && it.state in setOf("FAILED", "UNCERTAIN", "SKIPPED") }?.message
+                val closed = if (account == Account.CLOSED) accountMessage else null
+                when (state) {
+                    DatedState.PENDING -> panel(label, state, titleOf(report), "Dikirim pukul $time setelah disetujui", result ?: closed ?: "Tanpa persetujuan, laporan tidak dikirim.", "Periksa dan setujui", closed == null) { openDated(today) }
+                    DatedState.APPROVED -> panel(label, state, titleOf(report), "Dikirim otomatis sekitar pukul $time", closed ?: "Pastikan GPS dan internet menyala saat itu.", "Lihat laporan", false) { openDated(today) }
+                    DatedState.TOO_LATE -> panel(label, state, titleOf(report), "Jam kirimnya pukul $time", result ?: closed ?: "Ubah jam kirimnya, atau isi presensi sendiri.", "Ubah jam kirim", closed == null) { openDated(today) }
+                    else -> panel(label, state, titleOf(report), "Pukul $time", result ?: closed.orEmpty(), "Lihat laporan", false) { openDated(today) }
+                }
+            }
+            loosePlan(today)?.date == today && today.isNotEmpty() -> loosePlan(today)!!.let { own ->
+                panel(label, DatedReportPolicy.planState(own.state), if (own.state == "SENT") "Laporan hari ini" else "Kiriman hari ini", "Pukul ${AutoSubmitPolicy.timeLabel(own.sendMinute)}", own.message,
+                    if (own.state in APPROVED) "Batalkan pengiriman" else "", false) { confirmCancelSchedule() }
+            }
+            account == Account.LOADING -> panel(label, null, "Memeriksa akun…", "", accountMessage)
+            account == Account.CLOSED -> panel(label, null, accountMessage, "", "")
+            else -> panel(label, null, "Belum ada jadwal hari ini", "", "Jadwal untuk hari lain langsung disetujui saat disimpan. Jadwal hari ini perlu Anda setujui dulu.")
+        }
+        missingPermission()?.let { missing -> todayPanel.addView(ScheduleViews.banner(this, "warning", "alert", missing.button, missing.note, missing.request).apply { tag = "permission" }) }
+    }
+
+    /** The template's name, else the first words of the text. */
+    private fun titleOf(report: DatedReport): String = report.source.ifBlank {
+        val text = report.activity.replace('\n', ' ')
+        if (text.length > MAX_TITLE) text.take(MAX_TITLE).substringBeforeLast(' ').trimEnd(' ', ',', '.') + "…" else text
     }
 
     private fun renderSchedules() {
@@ -535,98 +598,159 @@ class AutoSubmitActivity : ThemedActivity() {
         val minute = DatedReportPolicy.minuteOf(server)
         val default = AutoSubmitTime(this).get()
         val plan = scheduled
-        scheduleRows.removeAllViews()
-        // An approval without a stored report: already sent, or approved straight from a template in an older version.
-        if (plan != null && plan.state != "CANCELLED" && (plan.date >= today || plan.state == "UNCERTAIN") &&
-            datedList.none { it.id == plan.templateId && it.date == plan.date }) {
-            val status = DatedReportPolicy.planStatus(plan.state) ?: plan.message
-            scheduleRows.addView(listRow(whenLabel(plan.date, plan.sendMinute), status, true) { openPlan(plan) })
+        val rows = mutableListOf<View>()
+        val readable = account != Account.LOGIN && account != Account.PROBLEM
+        loosePlan(today)?.takeIf { !readable || it.date != today }?.let { own ->
+            rows += ScheduleViews.row(this, ScheduleViews.dateTile(this, LocalDate.parse(own.date)), "Laporan terkirim otomatis", whenLabel(own.date, own.sendMinute), DatedReportPolicy.planState(own.state)) { openPlan(own) }
         }
-        datedList.sortedWith(compareBy({ it.date < today }, { it.date })).forEach { report ->
-            val status = DatedReportPolicy.status(report, today, plan, default, minute)
-            val result = plan?.takeIf { it.templateId == report.id && it.date == report.date && it.state in setOf("FAILED", "UNCERTAIN", "SKIPPED") }?.message
-            val detail = listOfNotNull(report.source, status.replaceFirstChar { it.uppercase() }, result).filter { it.isNotBlank() }.joinToString("\n")
-            scheduleRows.addView(listRow(whenLabel(report.date, DatedReportPolicy.sendMinute(report, plan, default)), detail, report.date == today,
-                DatedReportPolicy.NEEDS_APPROVAL.replaceFirstChar { it.uppercase() }) { openDated(report.date) })
+        val shownAbove = todayReport(today)
+        datedList.filter { it !== shownAbove }.sortedWith(compareBy({ it.date < today }, { it.date })).forEach { report ->
+            rows += ScheduleViews.row(this, ScheduleViews.dateTile(this, LocalDate.parse(report.date)), titleOf(report),
+                whenLabel(report.date, DatedReportPolicy.sendMinute(report, plan, default)), DatedReportPolicy.state(report, today, plan, default, minute)) { openDated(report.date) }
         }
-        if (scheduleRows.childCount == 0) scheduleRows.addView(emptyText("Belum ada jadwal. Ketuk Tambah jadwal, lalu pilih laporan, tanggal, dan jamnya."))
+        if (rows.isEmpty()) rows += ScheduleViews.hint(this, if (shownAbove == null) "Belum ada jadwal." else "Belum ada jadwal lain.")
+        ScheduleViews.rows(scheduleRows, rows)
     }
 
     private fun renderTemplates() {
-        templateRows.removeAllViews()
-        templateList.forEach { template ->
-            val text = template.activity.replace('\n', ' ')
-            val preview = if (text.length > MAX_PREVIEW) text.take(MAX_PREVIEW).substringBeforeLast(' ').trimEnd(' ', ',', '.') + "…" else text
-            val days = if (template.weekdays.isEmpty()) "" else AutoSubmitPolicy.weekdayLabel(template.weekdays) + "\n"
-            templateRows.addView(listRow(template.name, days + preview, false) { openTemplate(template) })
+        val rows: List<View> = templateList.map { template ->
+            val days = if (template.weekdays.isEmpty()) "" else AutoSubmitPolicy.weekdayLabel(template.weekdays)
+            ScheduleViews.row(this, ScheduleViews.glyph(this, "document"), template.name, days) { openTemplate(template) }
         }
-        if (templateList.isEmpty()) templateRows.addView(emptyText("Belum ada template. Buat satu untuk kegiatan yang sering Anda lakukan, lalu pakai berulang kali."))
+        ScheduleViews.rows(templateRows, rows.ifEmpty { listOf(ScheduleViews.hint(this, "Belum ada template. Buat untuk kegiatan yang sering Anda lakukan.")) })
     }
 
-    private fun emptyText(value: String): TextView = NativeUi.text(this, value, 15, NativeUi.INK).apply { setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 14), 0, 0) }
+    private fun renderSettings() = ScheduleViews.rows(settingRows, listOf(
+        ScheduleViews.row(this, ScheduleViews.glyph(this, "clock"), "Jam kirim bawaan", trail = AutoSubmitPolicy.timeLabel(AutoSubmitTime(this).get())) { chooseSendTime() }.apply { tag = "default_time" },
+        ScheduleViews.row(this, ScheduleViews.glyph(this, "upload"), "Ekspor template") { confirmTemplateExport() }.apply { tag = "template_backup_export" },
+        ScheduleViews.row(this, ScheduleViews.glyph(this, "download"), "Impor template") { openTemplateDocument(REQUEST_TEMPLATE_IMPORT) }.apply { tag = "template_backup_import" }))
 
-    private fun whenLabel(date: String, minute: Int) = "${DatedReportPolicy.label(date)}, pukul ${AutoSubmitPolicy.timeLabel(minute)}"
+    private fun whenLabel(date: String, minute: Int) = "${LocalDate.parse(date).format(shortFormat)}, pukul ${AutoSubmitPolicy.timeLabel(minute)}"
 
-    /** A tappable list entry: bold title, smaller detail below it. [strong] marks today's entry, [call] the words in it that ask for a tap. */
-    private fun listRow(title: String, detail: String, strong: Boolean, call: String = "", action: () -> Unit): Button = NativeUi.button(this, "", false, action).apply {
-        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-        val span = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        val end = title.length
-        text = android.text.SpannableString("$title\n$detail").apply {
-            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, end, span)
-            setSpan(android.text.style.ForegroundColorSpan(NativeUi.INK), 0, end, span)
-            setSpan(android.text.style.RelativeSizeSpan(0.88f), end, length, span)
-            setSpan(android.text.style.ForegroundColorSpan(if (strong) NativeUi.INK else NativeUi.MUTED), end, length, span)
-            val at = if (strong && call.isNotEmpty()) indexOf(call, end) else -1
-            if (at >= 0) {
-                setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), at, at + call.length, span)
-                if (!NativeUi.mono) setSpan(android.text.style.ForegroundColorSpan(NativeUi.BLUE), at, at + call.length, span)
+    /** Report, date and time on one page, in the order they are decided. */
+    private fun renderPlanner() {
+        planPage.removeAllViews()
+        if (!planOpen) return
+        editorTitle.text = "Jadwal baru"
+        val server = AppState(this).serverClock()
+        val today = server?.optString("today").orEmpty()
+        if (!AutoSubmitPolicy.validDate(today)) { planPage.addView(ScheduleViews.banner(this, "warning", "alert", "Tanggal server belum tersedia", "Periksa koneksi atau login resmi, lalu coba lagi.")); return }
+        // Rebuilding would drop the focus of the choice just made, so it returns to the same tag.
+        fun choose(tag: Any?, change: () -> Unit) {
+            change(); render()
+            planPage.findViewWithTag<View>(tag)?.let {
+                if (getSystemService(android.view.accessibility.AccessibilityManager::class.java).isTouchExplorationEnabled) it.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+                else if (!it.isInTouchMode) it.requestFocus()
             }
         }
+        val template = templateList.firstOrNull { it.id == planReport }
+        if (planReport != WRITE_NEW && template == null) planReport = null
+        if (templateList.isEmpty()) planReport = WRITE_NEW
+        else {
+            planPage.addView(ScheduleViews.section(this, "Laporan"))
+            val choices = templateList.map { it.id to it.name } + (WRITE_NEW to "Tulis laporan baru")
+            planPage.addView(ScheduleViews.list(this).also { list ->
+                ScheduleViews.rows(list, choices.map { (id, name) ->
+                    ScheduleViews.row(this, null, name, selected = planReport == id) { choose("plan_report_$id") { planReport = id } }.apply { tag = "plan_report_$id" }
+                })
+            })
+        }
+        val first = LocalDate.parse(today)
+        val days = (0L..6L).map { first.plusDays(it) }
+        val date = LocalDate.parse(planDate)
+        planPage.addView(ScheduleViews.section(this, "Tanggal"))
+        planPage.addView(NativeUi.column(this).also { grid ->
+            ScheduleViews.grid(grid, days.map { day ->
+                val spoken = DatedReportPolicy.label(day.toString())
+                ScheduleViews.cell(this, if (day == first) "Hari ini" else day.format(dayFormat), day.dayOfMonth.toString(), day == date, true, spoken) { choose(spoken) { planDate = day.toString() } }
+            } + date.takeIf { it !in days }.let { far ->
+                ScheduleViews.cell(this, if (far == null) "Tanggal" else far.format(DateTimeFormatter.ofPattern("MMM", Locale.forLanguageTag("id-ID"))), far?.dayOfMonth?.toString() ?: "Lain", far != null, true, "Pilih tanggal lain") { pickDate { choose("Pilih tanggal lain") { planDate = it } } }
+            })
+        })
+        val now = if (planDate == today) DatedReportPolicy.minuteOf(server) ?: 0 else -1
+        val times = (listOf(AutoSubmitTime(this).get()) + USUAL_TIMES).distinct().take(7).sorted()
+        planPage.addView(ScheduleViews.section(this, "Jam kirim"))
+        planPage.addView(NativeUi.column(this).also { grid ->
+            ScheduleViews.grid(grid, times.map { minute ->
+                val name = AutoSubmitPolicy.timeLabel(minute)
+                ScheduleViews.cell(this, "", name, minute == planMinute, minute > now, "Pukul $name") { choose("Pukul $name") { planMinute = minute } }
+            } + ScheduleViews.cell(this, "", if (planMinute in times) "Lain" else AutoSubmitPolicy.timeLabel(planMinute), planMinute !in times, true, "Pilih jam lain") {
+                pickMinute(planMinute) { choose("Pilih jam lain") { planMinute = it } }
+            })
+        })
+        val replaced = datedList.firstOrNull { it.date == planDate }
+        val late = planMinute <= now
+        planPage.addView(NativeUi.text(this, whenLabel(planDate, planMinute), 18, NativeUi.INK, true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+        planPage.addView(NativeUi.text(this, when {
+            late -> "Jam ini sudah lewat hari ini. Pilih jam lain."
+            planReport == null -> "Pilih laporan yang akan dikirim."
+            replaced != null -> "Tanggal ini sudah punya jadwal: ${titleOf(replaced)}."
+            planDate == today -> "Setelah ini Anda diminta memeriksa dan menyetujuinya."
+            approver() == null -> "Masuk dulu supaya jadwal ini bisa disetujui. Tanpa persetujuan, laporan tidak dikirim."
+            planReport == WRITE_NEW -> "Berikutnya, tulis isi laporannya."
+            else -> CONSENT
+        }, 14, if (late) NativeUi.DANGER else NativeUi.MUTED), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        planPage.addView(NativeUi.button(this, if (planReport == WRITE_NEW) "Lanjut tulis laporan" else "Simpan jadwal", true) {
+            if (template != null) placeTemplate(template, planDate, planMinute) else writeDated(planDate, planMinute)
+        }.apply { tag = "plan_save"; isEnabled = !busy && !late && planReport != null; alpha = if (isEnabled) 1f else .5f; (layoutParams as LinearLayout.LayoutParams).topMargin = dp(16) })
     }
 
     /** Shows only what can be done with this template or date right now. */
     private fun renderEditor() {
         editorActions.removeAllViews()
+        editorNote.removeAllViews()
+        if (!editorOpen) return
         fun action(label: String, primary: Boolean, enabled: Boolean = true, run: () -> Unit) {
-            editorActions.addView(actionButton(label, primary, run).apply { isEnabled = enabled && !busy; alpha = if (isEnabled) 1f else 0.52f })
+            editorActions.addView(NativeUi.button(this, label, primary, run).apply { isEnabled = enabled && !busy; alpha = if (isEnabled) 1f else 0.52f })
+        }
+        fun remove(label: String, run: () -> Unit) {
+            editorActions.addView(ScheduleViews.textButton(this, label, NativeUi.DANGER, run).apply { isEnabled = !busy; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) } })
         }
         val date = datedDate
         templateIdentity.visibility = if (date == null) View.VISIBLE else View.GONE
-        datedTimeButton.visibility = if (date == null) View.GONE else View.VISIBLE
-        copyButton.visibility = if (date == null || templateList.isEmpty()) View.GONE else View.VISIBLE
-        val fields = listOf(activityText, lessonText, obstaclesText, datedTimeButton, copyButton)
+        editorSettings.visibility = if (date == null) View.GONE else View.VISIBLE
+        val fields = listOf(activityText, lessonText, obstaclesText)
         if (date == null) {
             fields.forEach { it.isEnabled = true }
             val saved = selectedTemplateId != null
             editorTitle.text = if (saved) "Edit template" else "Template baru"
-            editorNote.text = "Isi sekali, lalu pakai untuk tanggal mana pun."
             action("Simpan template", true) { saveTemplate(false) }
             action("Simpan dan jadwalkan", false) { saveTemplate(true) }
             if (saved) {
                 action("Gunakan di form presensi", false) { useInAttendanceForm() }
-                action("Hapus template", false) { confirmDeleteTemplate() }
+                remove("Hapus template") { confirmDeleteTemplate() }
             }
             return
         }
         val today = AppState(this).today()
         val plan = scheduled?.takeIf { it.date == date && it.templateId == datedId }
-        val approved = plan?.state in APPROVED
+        val stored = datedList.firstOrNull { it.date == date }
+        val saved = stored != null
+        // Today's approved text is locked; a later date can still be changed, and saving approves the new text.
+        val approved = plan?.state in APPROVED || date == today && todaysApproval()
         val past = today.isNotEmpty() && date < today
-        val saved = datedList.any { it.date == date }
-        val time = AutoSubmitPolicy.timeLabel(if (approved) plan!!.sendMinute else currentSendMinute())
+        val time = AutoSubmitPolicy.timeLabel(plan?.takeIf { it.state in APPROVED }?.sendMinute ?: currentSendMinute())
         val blocked = date == today && !approved && DatedReportPolicy.blocksNewPlan(scheduled, today)
-        fields.forEach { it.isEnabled = !approved && !past }
+        val editable = !approved && !past
+        fields.forEach { it.isEnabled = editable }
         editorTitle.text = DatedReportPolicy.label(date)
-        datedTimeButton.text = "Jam kirim: $time"
-        editorNote.text = (if (datedSource.isEmpty()) "" else "Dari template $datedSource.\n") + when {
-            approved -> "Sudah disetujui. Dikirim otomatis hari ini sekitar pukul $time. Batalkan dulu kalau ingin mengubah isinya."
-            past -> "Tanggal ini sudah lewat. Laporan tidak dikirim."
-            blocked -> "Hari ini sudah ada kiriman yang disetujui atau hasilnya belum pasti."
-            date == today -> "Periksa isinya, sesuaikan dengan kegiatan hari ini, lalu setujui."
-            else -> "Pada hari itu Anda diingatkan untuk menyetujui. Isinya masih bisa diubah sampai saat itu."
+        fun note(tone: String, icon: String, title: String, detail: String) = editorNote.addView(ScheduleViews.banner(this, tone, icon, title, detail))
+        when {
+            approved -> note("success", "check-circle", "Sudah disetujui", "Dikirim otomatis sekitar pukul $time. Batalkan dulu kalau ingin mengubah isinya.")
+            past -> note("neutral", "calendar", "Tanggal ini sudah lewat", "Laporan ini tidak dikirim lagi. Hasil pengiriman ada di riwayat.")
+            blocked -> note("warning", "alert", "Belum bisa disetujui", "Hari ini sudah ada kiriman yang disetujui atau hasilnya belum pasti.")
+            date == today -> note("warning", "edit", "Perlu disetujui", "Sesuaikan isinya dengan kegiatan hari ini, lalu setujui.")
+            approver() == null -> note("warning", "alert", "Belum bisa disetujui", "Masuk dulu, lalu simpan jadwal ini. Tanpa persetujuan, laporan tidak dikirim.")
+            stored?.approved == true -> note("success", "check-circle", "Sudah disetujui", "Dikirim otomatis pada tanggal ini sekitar pukul $time. Perubahan yang Anda simpan ikut disetujui.")
+            saved -> note("warning", "alert", "Belum disetujui", CONSENT)
+            else -> note("info", "clock", "Dikirim otomatis pukul $time", CONSENT)
         }
+        val settings = mutableListOf<View>(ScheduleViews.row(this, ScheduleViews.glyph(this, "clock"), "Jam kirim", trail = time) { pickMinute(currentSendMinute()) { datedMinute = it; render() } }.apply { tag = "dated_time" })
+        if (templateList.isNotEmpty() || datedSource.isNotEmpty()) settings += ScheduleViews.row(this, ScheduleViews.glyph(this, "document"), "Isi dari template", datedSource) {
+            if (templateList.isEmpty()) showError("Belum ada template.") else chooseTemplate { whenSaved { copyTemplate(it) } }
+        }.apply { tag = "dated_template" }
+        settings.forEach { it.isEnabled = editable && !busy }
+        ScheduleViews.rows(editorSettings, settings)
         when {
             approved -> action("Batalkan pengiriman", false) { confirmCancelSchedule() }
             past -> Unit
@@ -637,7 +761,7 @@ class AutoSubmitActivity : ThemedActivity() {
             }
             else -> action("Simpan jadwal", true) { saveDated() }
         }
-        if (saved && !approved) action("Hapus jadwal", false) { confirmDeleteDated() }
+        if (saved && !approved) remove("Hapus jadwal") { confirmDeleteDated() }
     }
 
     private fun refreshDated() {
@@ -663,23 +787,34 @@ class AutoSubmitActivity : ThemedActivity() {
         whenSaved { openDated(today) }
     }
 
-    /** What to send, then the date, then the time. */
-    private fun addSchedule() {
-        if (templateList.isEmpty()) chooseWhen(null) else chooseTemplate("Laporan mana yang dikirim?", "Tulis laporan baru") { chooseWhen(it) }
-    }
+    private fun addSchedule() = openPlanner(null)
 
-    /** [other] adds a last entry that chooses no template. */
-    private fun chooseTemplate(title: String, other: String?, chosen: (ReportTemplate?) -> Unit) {
-        val items = templateList
-        AlertDialog.Builder(this).setTitle(title)
-            .setItems((items.map { it.name } + listOfNotNull(other)).toTypedArray()) { _, index -> chosen(items.getOrNull(index)) }
-            .setNegativeButton("Batal", null).show()
-    }
-
-    private fun chooseWhen(template: ReportTemplate?) = pickDate { date ->
-        pickMinute(AutoSubmitTime(this).get()) { minute ->
-            if (template != null) placeTemplate(template, date, minute) else writeDated(date, minute)
+    /** Starts on the first date without a schedule whose usual time has not passed. */
+    private fun openPlanner(report: String?) {
+        val server = AppState(this).serverClock()
+        val today = server?.optString("today").orEmpty()
+        if (!AutoSubmitPolicy.validDate(today)) {
+            showError("Tanggal server belum tersedia. Periksa koneksi atau login resmi, lalu coba lagi.")
+            refreshAccountState()
+            return
         }
+        planReport = report
+        planMinute = AutoSubmitTime(this).get()
+        val late = (DatedReportPolicy.minuteOf(server) ?: 0) >= planMinute
+        val first = LocalDate.parse(today)
+        val free = (0L..DatedReportPolicy.MAX_DAYS_AHEAD).map { first.plusDays(it).toString() }
+            .firstOrNull { day -> datedList.none { it.date == day } && !(day == today && (late || account == Account.CLOSED || loosePlan(today)?.date == today)) }
+        planDate = free ?: today
+        clearDated()
+        selectedTemplateId = null
+        showPage(false, "", "", "", "", emptySet(), planner = true)
+    }
+
+    private fun chooseTemplate(chosen: (ReportTemplate) -> Unit) {
+        val items = templateList
+        AlertDialog.Builder(this).setTitle("Salin isi dari template mana?")
+            .setItems(items.map { it.name }.toTypedArray()) { _, index -> chosen(items[index]) }
+            .setNegativeButton("Batal", null).show()
     }
 
     /** Server dates only: today through the limit. */
@@ -714,11 +849,11 @@ class AutoSubmitActivity : ThemedActivity() {
     private fun placeTemplate(template: ReportTemplate, date: String, minute: Int) {
         if (alreadyPassed(date, minute)) return
         val existing = datedList.firstOrNull { it.date == date }
-        val report = DatedReport(existing?.id ?: UUID.randomUUID().toString(), date, template.activity, template.lesson, template.obstacles, minute, template.name)
+        val report = DatedReport(existing?.id ?: UUID.randomUUID().toString(), date, template.activity, template.lesson, template.obstacles, minute, template.name, approvalFor(date))
         val save = {
             changeDated({ AutoSubmitStore(this).saveDated(report) }) {
                 if (date == AppState(this).today()) { openDated(date); beginSchedule() }
-                else { showHome(); showStatus(savedMessage(report), NativeUi.GREEN) }
+                else { showHome(); showStatus(savedMessage(report), "success") }
             }
         }
         if (existing == null) { save(); return }
@@ -730,11 +865,20 @@ class AutoSubmitActivity : ThemedActivity() {
             .show()
     }
 
+    /** The signed-in account that can approve, or null. */
+    private fun approver(): String? = SessionVault(this).ownerId()?.takeIf(AutoSubmitPolicy::validUuid)
+
+    /** Saving approves a later date only; today always asks separately. */
+    private fun approvalFor(date: String): String {
+        val today = AppState(this).today()
+        return if (today.isEmpty() || date <= today) "" else approver().orEmpty()
+    }
+
     private fun writeDated(date: String, minute: Int) {
         if (alreadyPassed(date, minute)) return
         val exists = datedList.any { it.date == date }
         openDated(date)
-        if (exists) { showStatus("Tanggal ini sudah punya jadwal. Ubah isinya di sini.", NativeUi.MUTED); return }
+        if (exists) { showStatus("Tanggal ini sudah punya jadwal. Ubah isinya di sini.", "neutral"); return }
         datedMinute = minute
         render()
     }
@@ -779,12 +923,13 @@ class AutoSubmitActivity : ThemedActivity() {
         datedSource = ""
     }
 
-    private fun showPage(editor: Boolean, name: String?, activity: String?, lesson: String?, obstacles: String?, weekdays: Set<Int>) {
+    private fun showPage(editor: Boolean, name: String?, activity: String?, lesson: String?, obstacles: String?, weekdays: Set<Int>, planner: Boolean = false) {
         currentFocus?.let {
             it.clearFocus()
             getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0)
         }
         editorOpen = editor
+        planOpen = planner
         validationAttempted = false
         interactedFields.clear()
         touchedFields.clear()
@@ -795,9 +940,7 @@ class AutoSubmitActivity : ThemedActivity() {
         showWeekdays(weekdays)
         weekdayPanel.visibility = if (weekdays.isEmpty()) View.GONE else View.VISIBLE
         errorView.visibility = View.GONE
-        statusView.text = accountMessage
-        statusView.setTextColor(accountColor)
-        statusView.visibility = if (editor) View.GONE else View.VISIBLE
+        statusView.visibility = View.GONE
         render()
         scrollView.post { if (alive) scrollView.scrollTo(0, 0) }
     }
@@ -828,8 +971,10 @@ class AutoSubmitActivity : ThemedActivity() {
     private fun editedReport(): DatedReport? {
         val date = datedDate ?: return null
         val id = datedId ?: return null
+        val approval = approvalFor(date)
+        // What is approved is this time, not whatever the default becomes later.
         return DatedReport(id, date, activityText.text.toString().trim(), lessonText.text.toString().trim(), obstaclesText.text.toString().trim(),
-            datedMinute, datedSource)
+            if (approval.isEmpty()) datedMinute else currentSendMinute(), datedSource, approval)
     }
 
     private fun saveDated() {
@@ -844,15 +989,18 @@ class AutoSubmitActivity : ThemedActivity() {
         if (errors.isNotEmpty()) { showError(errors.joinToString("\n")); return }
         changeDated({ AutoSubmitStore(this).saveDated(report) }) {
             showHome()
-            showStatus(savedMessage(report), NativeUi.GREEN)
+            showStatus(savedMessage(report), "success")
         }
     }
 
     private fun savedMessage(report: DatedReport): String {
         val minute = report.sendMinute ?: AutoSubmitTime(this).get()
-        val saved = "Tersimpan: ${whenLabel(report.date, minute)}."
-        return if (report.date == AppState(this).today()) "$saved Belum disetujui; ketuk jadwalnya untuk menyetujui."
-            else "$saved Sekitar pukul ${AutoSubmitPolicy.timeLabel(DatedReportPolicy.remindFrom(minute))} pada hari itu Anda diingatkan untuk menyetujui."
+        val at = whenLabel(report.date, minute)
+        return when {
+            report.approved -> "Dijadwalkan: $at. Laporan dikirim otomatis saat itu; Anda diberi tahu pada harinya."
+            report.date == AppState(this).today() -> "Tersimpan: $at. Belum disetujui; setujui sebelum jam itu."
+            else -> "Tersimpan: $at. Belum disetujui; masuk dulu, lalu simpan lagi jadwal ini."
+        }
     }
 
     private fun confirmDeleteDated() {
@@ -869,7 +1017,7 @@ class AutoSubmitActivity : ThemedActivity() {
                 }) {
                     showHome()
                     refreshScheduled()
-                    showStatus("Jadwal ${DatedReportPolicy.label(report.date)} dihapus.", NativeUi.MUTED)
+                    showStatus("Jadwal ${DatedReportPolicy.label(report.date)} dihapus.", "neutral")
                 }
             }
             .show()
@@ -920,6 +1068,8 @@ class AutoSubmitActivity : ThemedActivity() {
 
     private fun refreshScheduled() {
         executor.execute {
+            // Sets today's schedule when it was approved beforehand, for example right after a permission was given.
+            try { DatedReportReminder(this).schedule() } catch (_: Exception) { /* Best effort; the 30 minute check tries again. */ }
             val value = try { AutoSubmitStore(this).scheduled() } catch (_: Exception) { null }
             if (!alive) return@execute
             runOnUiThread {
@@ -943,7 +1093,10 @@ class AutoSubmitActivity : ThemedActivity() {
         datedId = state.getString(KEY_DATED_ID)
         datedMinute = state.getInt(KEY_DATED_MINUTE, -1).takeIf(AutoSubmitPolicy::validSendMinute)
         datedSource = state.getString(KEY_DATED_SOURCE).orEmpty()
-        if (editorOpen) statusView.visibility = View.GONE
+        planReport = state.getString(KEY_PLAN_REPORT)
+        planDate = state.getString(KEY_PLAN_DATE).orEmpty()
+        planMinute = state.getInt(KEY_PLAN_MINUTE)
+        planOpen = state.getBoolean(KEY_PLAN) && AutoSubmitPolicy.validDate(planDate) && AutoSubmitPolicy.validSendMinute(planMinute)
     }
 
     /** Updates the opened template, or creates one; [schedule] continues with its date and time. */
@@ -975,9 +1128,8 @@ class AutoSubmitActivity : ThemedActivity() {
                 if (failure == null) selectedTemplateId = value.id
                 setBusy(false)
                 if (failure != null) { showError(failure); return@runOnUiThread }
-                if (!schedule) showHome()
-                showStatus("Template tersimpan.", NativeUi.GREEN)
-                if (schedule) chooseWhen(value)
+                if (schedule) openPlanner(value.id) else showHome()
+                showStatus("Template tersimpan.", "success")
             }
         }
     }
@@ -1009,7 +1161,7 @@ class AutoSubmitActivity : ThemedActivity() {
                 setBusy(false)
                 if (failure != null) showError(failure) else {
                     showHome()
-                    showStatus("Template dihapus.", NativeUi.MUTED)
+                    showStatus("Template dihapus.", "neutral")
                     refreshTemplates()
                     refreshScheduled()
                 }
@@ -1027,7 +1179,7 @@ class AutoSubmitActivity : ThemedActivity() {
             return
         }
         if (date != today) {
-            showError("Laporan ini hanya dapat disetujui pada ${DatedReportPolicy.label(date)}.")
+            showError("Simpan jadwal ini untuk menyetujuinya.")
             return
         }
         val errors = templateErrors()
@@ -1098,7 +1250,7 @@ class AutoSubmitActivity : ThemedActivity() {
         val date = DatedReportPolicy.label(value.date)
         val time = "pukul ${AutoSubmitPolicy.timeLabel(pendingSendMinute)} ${zoneLabel(zone)}"
         val review = NativeUi.column(this).apply {
-            setPadding(NativeUi.dp(this@AutoSubmitActivity, 4), 0, NativeUi.dp(this@AutoSubmitActivity, 4), 0)
+            setPadding(dp(24), dp(8), dp(24), 0)
         }
         review.addView(NativeUi.text(this, "$date, $time", 16, NativeUi.INK, true))
         review.addView(NativeUi.space(this, 12))
@@ -1114,8 +1266,8 @@ class AutoSubmitActivity : ThemedActivity() {
             text = "Kegiatan ini benar untuk $date. Saya mengizinkan laporan ini dikirim otomatis $time."
             textSize = 15f
             setTextColor(NativeUi.INK)
-            minHeight = NativeUi.dp(this@AutoSubmitActivity, 60)
-            setPadding(0, NativeUi.dp(this@AutoSubmitActivity, 12), 0, NativeUi.dp(this@AutoSubmitActivity, 6))
+            minHeight = dp(60)
+            setPadding(0, dp(12), 0, dp(6))
         }
         review.addView(consent)
         val reviewScroll = ScrollView(this).apply { addView(review) }
@@ -1163,6 +1315,7 @@ class AutoSubmitActivity : ThemedActivity() {
                 store.arm(report)
                 try {
                     AutoSubmitScheduler(this).schedule(report)
+                    DatedReportReminder(this).mark(report.date)
                     try { SessionHealthScheduler(this).schedule() } catch (_: Exception) { /* Best effort. */ }
                     null
                 } catch (error: Exception) {
@@ -1179,7 +1332,7 @@ class AutoSubmitActivity : ThemedActivity() {
                 if (failure != null) showError(failure) else {
                     scheduled = report
                     showHome()
-                    showStatus("Disetujui. Laporan dikirim otomatis hari ini sekitar pukul ${AutoSubmitPolicy.timeLabel(report.sendMinute)}. Pastikan GPS menyala saat itu.", NativeUi.GREEN)
+                    showStatus("Disetujui. Laporan dikirim otomatis hari ini sekitar pukul ${AutoSubmitPolicy.timeLabel(report.sendMinute)}. Pastikan GPS menyala saat itu.", "success")
                     refreshDated()
                 }
             }
@@ -1191,8 +1344,16 @@ class AutoSubmitActivity : ThemedActivity() {
         AlertDialog.Builder(this).setTitle(whenLabel(plan.date, plan.sendMinute)).setMessage(plan.message).setPositiveButton("Tutup", null).show()
     }
 
+    /** Today's report was approved beforehand and is not set for sending yet, for example while a permission is missing. */
+    private fun todaysApproval(): Boolean {
+        val server = AppState(this).serverClock()
+        val today = server?.optString("today").orEmpty()
+        val report = datedList.firstOrNull { it.date == today } ?: return false
+        return DatedReportPolicy.state(report, today, scheduled, AutoSubmitTime(this).get(), DatedReportPolicy.minuteOf(server)) == DatedState.APPROVED
+    }
+
     private fun confirmCancelSchedule() {
-        if (scheduled?.state !in APPROVED) return
+        if (scheduled?.state !in APPROVED && !todaysApproval()) return
         AlertDialog.Builder(this)
             .setTitle("Batalkan pengiriman?")
             .setMessage("Laporan tidak akan dikirim otomatis hari ini. Permintaan yang sudah terkirim tidak bisa dibatalkan.")
@@ -1205,8 +1366,13 @@ class AutoSubmitActivity : ThemedActivity() {
         setBusy(true)
         executor.execute {
             val failure = try {
-                AutoSubmitStore(this).cancel()
+                val store = AutoSubmitStore(this)
+                val today = AppState(this).today()
+                store.dated().firstOrNull { it.date == today }?.let { store.withdraw(it.id) }
+                store.cancel()
                 AutoSubmitScheduler(this).cancel()
+                DatedReportReminder(this).mark(today)
+                Notifications(this).cancelDatedReport()
                 null
             } catch (_: Exception) {
                 "Jadwal tidak dapat dibatalkan; periksa status sebelum mencoba lagi."
@@ -1215,7 +1381,8 @@ class AutoSubmitActivity : ThemedActivity() {
             runOnUiThread {
                 setBusy(false)
                 if (failure != null) showError(failure) else {
-                    showStatus("Pengiriman hari ini dibatalkan.", NativeUi.MUTED)
+                    showStatus("Pengiriman hari ini dibatalkan.", "neutral")
+                    refreshDated()
                     refreshScheduled()
                 }
             }
@@ -1224,7 +1391,7 @@ class AutoSubmitActivity : ThemedActivity() {
 
     private fun requestForegroundLocation() {
         if (hasForegroundLocation()) {
-            showStatus("Izin lokasi presisi sudah tersedia.", NativeUi.GREEN)
+            showStatus("Izin lokasi presisi sudah tersedia.", "success")
             return
         }
         AlertDialog.Builder(this)
@@ -1243,7 +1410,7 @@ class AutoSubmitActivity : ThemedActivity() {
             return
         }
         if (Build.VERSION.SDK_INT < 29 || AutoSubmitScheduler.backgroundLocationAllowed(this)) {
-            showStatus("Izin lokasi latar sudah tersedia.", NativeUi.GREEN)
+            showStatus("Izin lokasi latar sudah tersedia.", "success")
             return
         }
         AlertDialog.Builder(this)
@@ -1267,7 +1434,7 @@ class AutoSubmitActivity : ThemedActivity() {
 
     private fun openExactAlarmSettings() {
         if (Build.VERSION.SDK_INT < 31) {
-            showStatus("Versi Android ini tidak memerlukan izin alarm khusus.", NativeUi.MUTED)
+            showStatus("Versi Android ini tidak memerlukan izin alarm khusus.", "neutral")
             return
         }
         openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
@@ -1285,9 +1452,9 @@ class AutoSubmitActivity : ThemedActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (!alive) return
         when (requestCode) {
-            REQUEST_FOREGROUND_LOCATION -> if (hasForegroundLocation()) showStatus("Izin lokasi presisi tersedia. Berikutnya, izinkan lokasi sepanjang waktu.", NativeUi.GREEN) else showError("Izin lokasi presisi ditolak. Presensi manual tetap tersedia.")
-            REQUEST_BACKGROUND_LOCATION -> if (AutoSubmitScheduler.backgroundLocationAllowed(this)) showStatus("Izin lokasi latar tersedia.", NativeUi.GREEN) else showError("Izin lokasi latar ditolak. Presensi manual tetap tersedia.")
-            REQUEST_NOTIFICATIONS -> if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) showStatus("Izin notifikasi tersedia.", NativeUi.GREEN) else showError("Notifikasi ditolak; jadwal tetap tidak boleh dianggap tepat waktu.")
+            REQUEST_FOREGROUND_LOCATION -> if (hasForegroundLocation()) showStatus("Izin lokasi presisi tersedia. Berikutnya, izinkan lokasi sepanjang waktu.", "success") else showError("Izin lokasi presisi ditolak. Presensi manual tetap tersedia.")
+            REQUEST_BACKGROUND_LOCATION -> if (AutoSubmitScheduler.backgroundLocationAllowed(this)) showStatus("Izin lokasi latar tersedia.", "success") else showError("Izin lokasi latar ditolak. Presensi manual tetap tersedia.")
+            REQUEST_NOTIFICATIONS -> if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) showStatus("Izin notifikasi tersedia.", "success") else showError("Notifikasi ditolak; jadwal tetap tidak boleh dianggap tepat waktu.")
         }
     }
 
@@ -1299,18 +1466,10 @@ class AutoSubmitActivity : ThemedActivity() {
         !AutoSubmitScheduler.backgroundLocationAllowed(this) ->
             MissingPermission("Lokasi belum diizinkan sepanjang waktu, jadi kirim otomatis belum bisa berjalan.", "Izinkan lokasi sepanjang waktu") { requestBackgroundLocation() }
         !getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled() ->
-            MissingPermission("Notifikasi belum aktif, jadi Anda tidak akan diingatkan untuk menyetujui.", "Izinkan notifikasi") { requestNotificationPermission() }
+            MissingPermission("Notifikasi belum aktif, jadi pengingat dan hasil kiriman tidak muncul.", "Izinkan notifikasi") { requestNotificationPermission() }
         Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms() ->
             MissingPermission("Alarm tepat waktu belum aktif, jadi pengiriman bisa terlambat.", "Izinkan alarm tepat waktu") { openExactAlarmSettings() }
         else -> null
-    }
-
-    private fun renderPermission() {
-        val missing = missingPermission()
-        permissionNote.visibility = if (missing == null) View.GONE else View.VISIBLE
-        permissionButton.visibility = permissionNote.visibility
-        permissionNote.text = missing?.note.orEmpty()
-        permissionButton.text = missing?.button.orEmpty()
     }
 
     private fun hasForegroundLocation(): Boolean = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -1334,7 +1493,7 @@ class AutoSubmitActivity : ThemedActivity() {
             val length = field.text.toString().trim().length
             val invalid = length !in minimum..maximum
             field.error = if (invalid) "Isian harus $minimum-$maximum karakter." else null
-            helper.text = "$length / $maximum karakter · Minimal $minimum karakter"
+            helper.text = lengthLabel(length, minimum, maximum)
             helper.setTextColor(if (invalid) NativeUi.DANGER else NativeUi.MUTED)
         }
         fieldHelpers.keys.firstOrNull { it.error != null }?.apply {
@@ -1363,22 +1522,25 @@ class AutoSubmitActivity : ThemedActivity() {
         if (!AutoSubmitTime(this).set(chosen)) showError("Jam kirim belum tersimpan. Coba lagi.")
         else {
             render()
-            showStatus("Jam kirim bawaan sekarang ${AutoSubmitPolicy.timeLabel(chosen)}. Jadwal yang sudah punya jam sendiri tidak berubah.", NativeUi.MUTED)
+            showStatus("Jam kirim bawaan sekarang ${AutoSubmitPolicy.timeLabel(chosen)}. Jadwal yang sudah punya jam sendiri tidak berubah.", "neutral")
         }
     }
 
     private fun showError(message: String) {
         if (!::errorView.isInitialized) return
+        statusView.visibility = View.GONE
         errorView.text = message.take(512)
         errorView.visibility = View.VISIBLE
         errorView.announceForAccessibility(errorView.text)
         if (fieldHelpers.keys.none { it.hasFocus() && it.error != null }) errorView.post { errorView.requestRectangleOnScreen(android.graphics.Rect(0, 0, errorView.width, errorView.height), false) }
     }
 
-    private fun showStatus(message: String, color: Int) {
+    /** [tone] is success or neutral. */
+    private fun showStatus(message: String, tone: String) {
         errorView.visibility = View.GONE
         statusView.text = message
-        statusView.setTextColor(color)
+        statusView.setTextColor(if (tone == "success") NativeUi.GREEN else NativeUi.INK)
+        statusView.background = ScheduleViews.message(this, tone)
         statusView.visibility = View.VISIBLE
         statusView.announceForAccessibility(message)
         // Editor actions sit at the bottom of the page, the message at the top.
