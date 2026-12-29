@@ -28,12 +28,13 @@ object PlacementTimePolicy {
 
     fun convert(raw: String, profile: JSONObject): String? {
         val placementZone = zone(profile) ?: return null
-        // Validate provider time/zone before changing its display zone. The instant is untouched.
-        if (ServerClockPolicy.resolve(raw, 0, 0, true) == null) return null
+        if (raw.length > 4096) return null
+        // Only the provider instant is used, untouched. Its own zone label is ignored: the official API stopped
+        // sending it (observed 2026-12-29) and the display zone is always the verified placement zone.
         return try {
-            val data = JSONObject(raw).getJSONObject("data")
-            JSONObject().put("data", JSONObject().put("datetime", data.getString("datetime"))
-                .put("timezone", placementZone)).toString()
+            val datetime = JSONObject(raw).getJSONObject("data").get("datetime") as? String ?: return null
+            JSONObject().put("data", JSONObject().put("datetime", datetime).put("timezone", placementZone)).toString()
+                .takeIf { ServerClockPolicy.resolve(it, 0, 0, true) != null }
         } catch (_: Exception) { null }
     }
 }

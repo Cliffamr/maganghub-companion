@@ -62,6 +62,26 @@ class PlacementTimeInstrumentationTest {
         assertPlacementClock("81", "Asia/Jayapura")
     }
 
+    /** Official shape since 2026-12: no provider timezone. The old schedule must survive the sync. */
+    @Test fun officialTimeWithoutTimezonePersistsPlacementClockAndKeepsArmedPlan() {
+        val timeOnly = """{"data":{"datetime":"2026-12-10T15:00:00.292112881Z"}}"""
+        assertTrue(record(profile("33"), timeOnly))
+        val clock = state.serverClock()
+        assertNotNull(clock)
+        assertEquals("Asia/Jakarta", clock!!.getString("timezone"))
+        assertEquals("2026-12-10", state.today())
+        SessionVault(context).save("fixture-placement-token", "")
+        val template = ReportTemplate("22222222-2222-4222-8222-222222222222", "Fixture",
+            "a".repeat(100), "b".repeat(100), "c".repeat(100))
+        store.save(template)
+        // Persist consent only: never enqueue a worker or register a dispatch alarm.
+        store.arm(ScheduledReport("33333333-3333-4333-8333-333333333333", state.today(),
+            "11111111-1111-4111-8111-111111111111", state.sessionVersion, template.id,
+            template.activity, template.lesson, template.obstacles, "ARMED", ""))
+        assertTrue(record(profile("33"), timeOnly))
+        assertEquals("ARMED", store.scheduled()?.state)
+    }
+
     @Test fun placementClockKeepsServerInstantAtReceptionNotRequestStart() {
         val received = SystemClock.elapsedRealtime()
         assertTrue(state.recordPlacementClock(raw, received - 3000L, received, profile("33")))

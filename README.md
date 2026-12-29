@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.20.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.20.0-test).
+**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.20.1](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.20.1-test).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -59,6 +59,12 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.20.1 — perbaikan jam server
+
+Server MagangHub tidak lagi mengirim zona waktu bersama `/system/time` (teramati 29 Desember 2026), sehingga versi sebelumnya menolak jamnya: Beranda dan ringkasan gagal dimuat, form laporan terblokir, alarm 23.29 dan kirim otomatis tidak terjadwal. Sekarang hanya jamnya yang dipakai; zona tetap dari lokasi magang di profil resmi. Jadwal kirim otomatis yang sempat dibatalkan harus dibuat ulang.
+
+[Unduh 0.20.1 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.20.1-test). Source `9c9abc9`, versi 0.20.1/code39: 287 JVM + 247 native, 57 tes APK release, upgrade 0.16.0 ke 0.20.1 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
 
 ### 0.20.0 — cek dan pasang pembaruan dari dalam aplikasi
 
