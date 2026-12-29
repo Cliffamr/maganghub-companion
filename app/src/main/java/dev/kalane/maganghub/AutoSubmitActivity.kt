@@ -546,7 +546,8 @@ class AutoSubmitActivity : ThemedActivity() {
             val status = DatedReportPolicy.status(report, today, plan, default, minute)
             val result = plan?.takeIf { it.templateId == report.id && it.date == report.date && it.state in setOf("FAILED", "UNCERTAIN", "SKIPPED") }?.message
             val detail = listOfNotNull(report.source, status.replaceFirstChar { it.uppercase() }, result).filter { it.isNotBlank() }.joinToString("\n")
-            scheduleRows.addView(listRow(whenLabel(report.date, DatedReportPolicy.sendMinute(report, plan, default)), detail, report.date == today) { openDated(report.date) })
+            scheduleRows.addView(listRow(whenLabel(report.date, DatedReportPolicy.sendMinute(report, plan, default)), detail, report.date == today,
+                DatedReportPolicy.NEEDS_APPROVAL.replaceFirstChar { it.uppercase() }) { openDated(report.date) })
         }
         if (scheduleRows.childCount == 0) scheduleRows.addView(emptyText("Belum ada jadwal. Ketuk Tambah jadwal, lalu pilih laporan, tanggal, dan jamnya."))
     }
@@ -555,7 +556,7 @@ class AutoSubmitActivity : ThemedActivity() {
         templateRows.removeAllViews()
         templateList.forEach { template ->
             val text = template.activity.replace('\n', ' ')
-            val preview = if (text.length > MAX_PREVIEW) text.take(MAX_PREVIEW).trimEnd() + "…" else text
+            val preview = if (text.length > MAX_PREVIEW) text.take(MAX_PREVIEW).substringBeforeLast(' ').trimEnd(' ', ',', '.') + "…" else text
             val days = if (template.weekdays.isEmpty()) "" else AutoSubmitPolicy.weekdayLabel(template.weekdays) + "\n"
             templateRows.addView(listRow(template.name, days + preview, false) { openTemplate(template) })
         }
@@ -566,8 +567,8 @@ class AutoSubmitActivity : ThemedActivity() {
 
     private fun whenLabel(date: String, minute: Int) = "${DatedReportPolicy.label(date)}, pukul ${AutoSubmitPolicy.timeLabel(minute)}"
 
-    /** A tappable list entry: bold title, smaller detail below it. [strong] marks an entry that matters today. */
-    private fun listRow(title: String, detail: String, strong: Boolean, action: () -> Unit): Button = NativeUi.button(this, "", false, action).apply {
+    /** A tappable list entry: bold title, smaller detail below it. [strong] marks today's entry, [call] the words in it that ask for a tap. */
+    private fun listRow(title: String, detail: String, strong: Boolean, call: String = "", action: () -> Unit): Button = NativeUi.button(this, "", false, action).apply {
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
         val span = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -577,6 +578,11 @@ class AutoSubmitActivity : ThemedActivity() {
             setSpan(android.text.style.ForegroundColorSpan(NativeUi.INK), 0, end, span)
             setSpan(android.text.style.RelativeSizeSpan(0.88f), end, length, span)
             setSpan(android.text.style.ForegroundColorSpan(if (strong) NativeUi.INK else NativeUi.MUTED), end, length, span)
+            val at = if (strong && call.isNotEmpty()) indexOf(call, end) else -1
+            if (at >= 0) {
+                setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), at, at + call.length, span)
+                if (!NativeUi.mono) setSpan(android.text.style.ForegroundColorSpan(NativeUi.BLUE), at, at + call.length, span)
+            }
         }
     }
 

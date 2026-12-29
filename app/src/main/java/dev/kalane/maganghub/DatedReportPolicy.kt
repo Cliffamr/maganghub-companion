@@ -23,6 +23,7 @@ data class DatedReport(
 internal object DatedReportPolicy {
     const val MAX_REPORTS = 31
     const val MAX_DAYS_AHEAD = 60L
+    const val NEEDS_APPROVAL = "ketuk untuk menyetujui"
     private const val MAX_SOURCE = 80
     private const val REMIND_BEFORE = 6 * 60
     private const val MORNING = 7 * 60
@@ -66,7 +67,7 @@ internal object DatedReportPolicy {
             chosen.isBefore(server) -> "sudah lewat, tidak terkirim"
             chosen.isAfter(server) -> "diingatkan pada harinya"
             minuteNow != null && minuteNow >= sendMinute(report, plan, defaultMinute) -> "jam kirim sudah lewat"
-            else -> "ketuk untuk menyetujui"
+            else -> NEEDS_APPROVAL
         }
     }
 
