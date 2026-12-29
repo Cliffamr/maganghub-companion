@@ -53,6 +53,8 @@ class FormUiPolishInstrumentationTest {
     @Test fun templateValidationShowsFieldErrorsAndFocusesFirstInvalidWithoutSaving() {
         ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { a -> openTemplate(a, null) }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             scenario.onActivity { a ->
                 val root = a.window.decorView
                 val edits = views(root).filterIsInstance<EditText>()
@@ -72,6 +74,8 @@ class FormUiPolishInstrumentationTest {
     @Test fun templateControlsFit320DpAtFont2WithoutGlobalConfigurationChanges() {
         ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { a -> openTemplate(a, ReportTemplate("22222222-2222-4222-8222-222222222222", "Fixture", "a".repeat(100), "b".repeat(100), "c".repeat(100))) }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             scenario.onActivity { a ->
                 val before = a.resources.configuration.fontScale
                 val config = Configuration(a.resources.configuration).apply { fontScale = 2f; screenWidthDp = 320 }
@@ -84,8 +88,8 @@ class FormUiPolishInstrumentationTest {
                 val width = NativeUi.dp(a, 320)
                 root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(NativeUi.dp(a, 800), View.MeasureSpec.EXACTLY))
                 root.layout(0, 0, width, root.measuredHeight)
-                val buttons = views(root).filterIsInstance<Button>().filter { it.text.toString() in listOf("Simpan template", "Edit template", "Hapus template") }
-                assertEquals(3, buttons.size)
+                val buttons = views(root).filterIsInstance<Button>().filter { it.text.toString() in listOf("Simpan template", "Simpan dan jadwalkan", "Gunakan di form presensi", "Hapus template") }
+                assertEquals(4, buttons.size)
                 buttons.forEach { button ->
                     assertTrue("Template actions must stack at narrow large font", button.width >= width / 2)
                     assertTrue("Button text must fit vertically", button.height >= button.layout.height + button.compoundPaddingTop + button.compoundPaddingBottom)
@@ -98,6 +102,9 @@ class FormUiPolishInstrumentationTest {
             screenshot("forms-template-large")
         }
     }
+
+    private fun openTemplate(activity: AutoSubmitActivity, template: ReportTemplate?) =
+        AutoSubmitActivity::class.java.getDeclaredMethod("openTemplate", ReportTemplate::class.java).apply { isAccessible = true }.invoke(activity, template)
 
     private fun views(view: View): List<View> = listOf(view) + if (view is ViewGroup) (0 until view.childCount).flatMap { views(view.getChildAt(it)) } else emptyList()
     private fun screenshot(name: String) { UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).executeShellCommand("screencap -p /sdcard/Download/$name.png") }

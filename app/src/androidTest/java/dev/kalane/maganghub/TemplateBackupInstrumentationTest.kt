@@ -101,11 +101,11 @@ class TemplateBackupInstrumentationTest {
             val deadline = SystemClock.elapsedRealtime() + 5000
             var ready = false
             while (!ready && SystemClock.elapsedRealtime() < deadline) {
-                scenario.onActivity { ready = (field(it, "templateSpinner") as android.widget.Spinner).count == 2 }
+                scenario.onActivity { ready = (field(it, "templateRows") as ViewGroup).getChildAt(0) is Button }
                 if (!ready) SystemClock.sleep(50)
             }
             assertTrue("Initial templates loaded", ready)
-            scenario.onActivity { (field(it, "templateSpinner") as android.widget.Spinner).setSelection(1) }
+            scenario.onActivity { (field(it, "templateRows") as ViewGroup).getChildAt(0).performClick() }
             instrumentation.waitForIdleSync()
             val edits = listOf("Unsaved B", "B".repeat(120), "L".repeat(130), "O".repeat(140))
             val names = listOf("nameText", "activityText", "lessonText", "obstaclesText")
@@ -123,7 +123,7 @@ class TemplateBackupInstrumentationTest {
             val refreshed = SystemClock.elapsedRealtime() + 5000
             var complete = false
             while (!complete && SystemClock.elapsedRealtime() < refreshed) {
-                scenario.onActivity { complete = (field(it, "templateSpinner") as android.widget.Spinner).count == 3 }
+                scenario.onActivity { complete = (field(it, "templateRows") as ViewGroup).childCount == 2 }
                 if (!complete) SystemClock.sleep(50)
             }
             assertTrue("Import refresh read back", complete)
@@ -135,7 +135,7 @@ class TemplateBackupInstrumentationTest {
                     assertEquals(2, editor.selectionStart); assertEquals(5, editor.selectionEnd)
                 }
                 assertEquals(template.id, field(activity, "selectedTemplateId"))
-                assertEquals(1, (field(activity, "templateSpinner") as android.widget.Spinner).selectedItemPosition)
+                assertEquals("The editor stays open", true, field(activity, "editorOpen"))
             }
             assertEquals(listOf(template.name, "Imported C"), store().templates().map { it.name })
             assertNull("Import cannot authorize a schedule", store().scheduled())

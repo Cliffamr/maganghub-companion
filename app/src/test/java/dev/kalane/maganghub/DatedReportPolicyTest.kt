@@ -46,17 +46,17 @@ class DatedReportPolicyTest {
     }
 
     @Test fun statusSaysWhatStillHasToHappen() {
-        assertEquals("perlu disetujui hari ini", DatedReportPolicy.status(dated(today), today, null, send))
-        assertEquals("disetujui pada harinya", DatedReportPolicy.status(dated("2026-12-31"), today, null, send))
+        assertEquals("ketuk untuk menyetujui", DatedReportPolicy.status(dated(today), today, null, send))
+        assertEquals("diingatkan pada harinya", DatedReportPolicy.status(dated("2026-12-31"), today, null, send))
         assertEquals("sudah lewat, tidak terkirim", DatedReportPolicy.status(dated("2026-12-29"), today, null, send))
         assertEquals("menunggu waktu server", DatedReportPolicy.status(dated(today), "", null, send))
-        assertEquals("sudah disetujui", DatedReportPolicy.status(dated(today), today, plan("ARMED"), send))
+        assertEquals("sudah disetujui, dikirim otomatis", DatedReportPolicy.status(dated(today), today, plan("ARMED"), send))
         assertEquals("hasil belum pasti, periksa riwayat", DatedReportPolicy.status(dated("2026-12-29"), today, plan("UNCERTAIN", "2026-12-29"), send))
         assertEquals("Too late to approve is never shown as still possible", "jam kirim sudah lewat",
             DatedReportPolicy.status(dated(today), today, null, send, minuteNow = send))
-        assertEquals("A cancelled approval can be given again", "perlu disetujui hari ini",
+        assertEquals("A cancelled approval can be given again", "ketuk untuk menyetujui",
             DatedReportPolicy.status(dated(today), today, plan("CANCELLED"), send))
-        assertEquals("Another source's plan says nothing about this report", "perlu disetujui hari ini",
+        assertEquals("Another source's plan says nothing about this report", "ketuk untuk menyetujui",
             DatedReportPolicy.status(dated(today), today, plan("ARMED", source = "22222222-2222-4222-8222-222222222222"), send))
     }
 
@@ -92,7 +92,7 @@ class DatedReportPolicyTest {
         assertEquals("No own time follows the default", send, DatedReportPolicy.sendMinute(dated(today), null, send))
         assertEquals("The approved time is the one sent", send, DatedReportPolicy.sendMinute(evening, plan("ARMED"), 8 * 60))
         assertEquals("jam kirim sudah lewat", DatedReportPolicy.status(evening, today, null, send, minuteNow = 20 * 60))
-        assertEquals("perlu disetujui hari ini", DatedReportPolicy.status(evening, today, null, 8 * 60, minuteNow = 19 * 60))
+        assertEquals("ketuk untuk menyetujui", DatedReportPolicy.status(evening, today, null, 8 * 60, minuteNow = 19 * 60))
         assertFalse(DatedReportPolicy.remindNow(listOf(evening), null, clock(13, 59), send, ""))
         assertTrue("Reminder follows the report's own time", DatedReportPolicy.remindNow(listOf(evening), null, clock(14), send, ""))
         assertFalse(DatedReportPolicy.remindNow(listOf(evening), null, clock(20), send, ""))

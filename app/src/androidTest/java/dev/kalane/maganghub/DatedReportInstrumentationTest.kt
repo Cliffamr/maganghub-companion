@@ -124,40 +124,58 @@ class DatedReportInstrumentationTest {
         clock()
         val template = ReportTemplate("22222222-2222-4222-8222-222222222222", "Rapat mingguan", activity, lesson, obstacles)
         store.save(template)
-        fun select(a: AutoSubmitActivity) = spinner(a).setSelection(1)
         ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
-            scenario.waitFor("Template is listed") { a -> spinner(a).count == 2 }
-            scenario.onActivity { a -> select(a) }
-            scenario.waitFor("Template is open") { a -> field(a, "nameText").text.toString() == template.name }
+            scenario.waitFor("Template is listed") { a -> button(a) { it.text.startsWith(template.name) } != null }
             scenario.onActivity { a ->
-                assertTrue(button(a) { it.text.toString() == "Kirim template pada tanggal dan jam" }!!.isShown)
-                AutoSubmitActivity::class.java.getDeclaredMethod("placeTemplate", String::class.java, Int::class.javaPrimitiveType)
-                    .apply { isAccessible = true }.invoke(a, tomorrow, 20 * 60)
+                assertTrue(button(a) { it.text.toString() == "Tambah jadwal" }!!.isShown)
+                AutoSubmitActivity::class.java.getDeclaredMethod("placeTemplate", ReportTemplate::class.java, String::class.java, Int::class.javaPrimitiveType)
+                    .apply { isAccessible = true }.invoke(a, template, tomorrow, 20 * 60)
             }
-            scenario.waitFor("Template is placed on its date") { a ->
-                button(a) { it.text.contains("Jumat, 11 Des 2026, 20.00") && it.text.contains(template.name) } != null
-            }
+            scenario.waitFor("Template is placed on its date") { a -> row(a, "Jumat, 11 Des 2026, pukul 20.00")?.text?.contains(template.name) == true }
             val placed = store.dated().single()
             assertEquals(DatedReport(placed.id, tomorrow, activity, lesson, obstacles, 20 * 60, template.name), placed)
             assertEquals("The template itself stays", listOf(template), store.templates())
             assertNull("A date and time is not an approval", store.scheduled())
-            scenario.onActivity { a -> button(a) { it.text.contains("Jumat, 11 Des 2026, 20.00") }!!.performClick() }
             scenario.onActivity { a ->
-                assertTrue("Templates stay visible in a dated report", spinner(a).isShown)
-                assertNotNull(button(a) { it.text.toString() == "Jam kirim laporan ini: 20.00" })
-                AutoSubmitActivity::class.java.getDeclaredMethod("openDated", String::class.java).apply { isAccessible = true }.invoke(a, "2026-12-12")
-                assertEquals("", field(a, "activityText").text.toString())
-                select(a)
+                assertTrue("Schedules and templates share one list", button(a) { it.text.startsWith(template.name) }!!.isShown)
+                row(a, "Jumat, 11 Des 2026")!!.performClick()
             }
-            scenario.waitFor("A template can be copied into a new date") { a -> field(a, "activityText").text.toString() == activity }
-            scenario.waitFor("The list returns to its prompt") { a -> spinner(a).selectedItemPosition == 0 }
-            scenario.onActivity { a -> assertFalse("Still a dated report, not the template editor", field(a, "nameText").isShown) }
+            scenario.onActivity { a ->
+                assertTrue(button(a) { it.text.toString() == "Jam kirim: 20.00" }!!.isShown)
+                assertTrue(button(a) { it.text.toString() == "Isi dari template" }!!.isShown)
+                AutoSubmitActivity::class.java.getDeclaredMethod("writeDated", String::class.java, Int::class.javaPrimitiveType)
+                    .apply { isAccessible = true }.invoke(a, "2026-12-12", 21 * 60)
+                assertEquals("", field(a, "activityText").text.toString())
+                assertNotNull("A new date starts with the chosen time", button(a) { it.text.toString() == "Jam kirim: 21.00" })
+                AutoSubmitActivity::class.java.getDeclaredMethod("copyTemplate", ReportTemplate::class.java).apply { isAccessible = true }.invoke(a, template)
+                assertEquals(activity, field(a, "activityText").text.toString())
+                assertFalse("Still a dated report, not the template editor", field(a, "nameText").isShown)
+            }
             assertEquals("Copying saves nothing by itself", 1, store.dated().size)
         }
     }
 
-    private fun spinner(activity: AutoSubmitActivity) =
-        AutoSubmitActivity::class.java.getDeclaredField("templateSpinner").apply { isAccessible = true }.get(activity) as android.widget.Spinner
+    @Test fun approvedDateOnlyOffersToCancelAndTheListSaysSo() {
+        session()
+        val evening = report().copy(sendMinute = 22 * 60 + 30)
+        store.saveDated(evening)
+        store.arm(plan(evening).copy(sendMinute = 22 * 60 + 30))
+        // Without a session the screen stays offline; the stored approval is what is shown.
+        SessionVault(context).clear()
+        ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
+            scenario.waitFor("Approved date is listed") { a -> row(a, "Kamis, 10 Des 2026, pukul 22.30")?.text?.contains("Sudah disetujui") == true }
+            scenario.onActivity { a -> row(a, "Kamis, 10 Des 2026")!!.performClick() }
+            scenario.onActivity { a ->
+                assertTrue(button(a) { it.text.toString() == "Batalkan pengiriman" }!!.isShown)
+                assertFalse("Approved text is locked", field(a, "activityText").isEnabled)
+                for (label in listOf("Setujui kirim pukul 22.30", "Simpan, setujui nanti", "Simpan jadwal", "Hapus jadwal"))
+                    assertNull(label, button(a) { it.text.toString() == label })
+            }
+        }
+        assertEquals("ARMED", store.scheduled()?.state)
+    }
+
+    private fun row(activity: AutoSubmitActivity, start: String) = button(activity) { it.text.startsWith(start) }
 
     @Test fun otherChangesKeepPreparedReportsAndConfirmedOneIsFinished() {
         session()
@@ -212,15 +230,13 @@ class DatedReportInstrumentationTest {
         clock()
         store.saveDated(report(tomorrow, otherId))
         ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
-            scenario.waitFor("Saved date is listed") { a -> button(a) { it.text.contains("Jumat, 11 Des 2026") } != null }
-            scenario.onActivity { a -> button(a) { it.text.contains("Jumat, 11 Des 2026") }!!.performClick() }
+            scenario.waitFor("Saved date is listed") { a -> row(a, "Jumat, 11 Des 2026, pukul 23.00") != null }
+            scenario.onActivity { a -> row(a, "Jumat, 11 Des 2026")!!.performClick() }
             scenario.onActivity { a ->
                 assertEquals(activity, field(a, "activityText").text.toString())
                 assertFalse("A dated report has no name", field(a, "nameText").isShown)
-                assertFalse(button(a) { it.text.toString() == "Simpan template" }!!.isShown)
-                val schedule = AutoSubmitActivity::class.java.getDeclaredField("scheduleButton").apply { isAccessible = true }.get(a) as Button
-                assertFalse("A future report cannot be approved yet", schedule.isEnabled)
-                assertEquals("Disetujui pada Jumat, 11 Des 2026", schedule.text.toString())
+                assertNull(button(a) { it.text.toString() == "Simpan template" })
+                assertNull("A future report cannot be approved yet", button(a) { it.text.startsWith("Setujui") })
                 field(a, "activityText").setText("isi yang sudah disesuaikan ".repeat(5).trim())
             }
             UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -229,13 +245,12 @@ class DatedReportInstrumentationTest {
             scenario.onActivity { a ->
                 assertEquals("Unsaved text survives recreation", "isi yang sudah disesuaikan ".repeat(5).trim(), field(a, "activityText").text.toString())
                 assertFalse(field(a, "nameText").isShown)
-                button(a) { it.text.toString() == "Simpan laporan tanggal ini" }!!.performClick()
+                button(a) { it.text.toString() == "Simpan jadwal" }!!.performClick()
             }
             scenario.waitFor("Edited text is saved") { store.dated().single().activity.startsWith("isi yang sudah") }
-            scenario.waitFor("Editor is ready again") { a -> button(a) { it.text.toString() == "Kembali ke template" }?.isEnabled == true }
-            scenario.onActivity { a -> button(a) { it.text.toString() == "Kembali ke template" }!!.performClick() }
+            scenario.waitFor("Saving returns to the list") { a -> button(a) { it.text.toString() == "Tambah jadwal" }!!.isShown }
             scenario.onActivity { a ->
-                assertTrue(field(a, "nameText").isShown)
+                assertTrue(row(a, "Jumat, 11 Des 2026")!!.isShown)
                 assertEquals("", field(a, "activityText").text.toString())
             }
         }
@@ -251,7 +266,7 @@ class DatedReportInstrumentationTest {
         ActivityScenario.launch<AutoSubmitActivity>(intent).use { scenario ->
             scenario.waitFor("Today's report opens for review") { a -> field(a, "activityText").text.startsWith("laporan khusus hari ini") }
             scenario.onActivity { a ->
-                assertTrue("Today can be reviewed", button(a) { it.text.toString() == "Jadwalkan 23.00 Hari Ini" }!!.isEnabled)
+                assertTrue("Today can be reviewed", button(a) { it.text.toString() == "Setujui kirim pukul 23.00" }!!.isEnabled)
             }
         }
         assertNull("Opening never approves", store.scheduled())

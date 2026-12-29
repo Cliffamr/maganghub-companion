@@ -46,23 +46,27 @@ internal object DatedReportPolicy {
     fun sendMinute(report: DatedReport, plan: ScheduledReport?, defaultMinute: Int): Int =
         own(report, plan)?.takeIf { it.state in setOf("ARMED", "CLAIMED") }?.sendMinute ?: report.sendMinute ?: defaultMinute
 
+    /** Words for an approval's own state; null when the report's date decides instead. */
+    fun planStatus(state: String?): String? = when (state) {
+        "ARMED" -> "sudah disetujui, dikirim otomatis"
+        "CLAIMED" -> "sedang dikirim"
+        "SENT" -> "sudah terkirim"
+        "UNCERTAIN" -> "hasil belum pasti, periksa riwayat"
+        "SKIPPED" -> "dilewati, sudah ada catatan"
+        else -> null
+    }
+
     /** [minuteNow] is the server minute of the day, or null when only the date matters. */
     fun status(report: DatedReport, today: String, plan: ScheduledReport?, defaultMinute: Int, minuteNow: Int? = null): String {
-        when (own(report, plan)?.state) {
-            "ARMED" -> return "sudah disetujui"
-            "CLAIMED" -> return "sedang dikirim"
-            "SENT" -> return "terkirim"
-            "UNCERTAIN" -> return "hasil belum pasti, periksa riwayat"
-            "SKIPPED" -> return "dilewati, sudah ada catatan"
-        }
+        planStatus(own(report, plan)?.state)?.let { return it }
         val chosen = parse(report.date)
         val server = parse(today)
         return when {
             chosen == null || server == null -> "menunggu waktu server"
             chosen.isBefore(server) -> "sudah lewat, tidak terkirim"
-            chosen.isAfter(server) -> "disetujui pada harinya"
+            chosen.isAfter(server) -> "diingatkan pada harinya"
             minuteNow != null && minuteNow >= sendMinute(report, plan, defaultMinute) -> "jam kirim sudah lewat"
-            else -> "perlu disetujui hari ini"
+            else -> "ketuk untuk menyetujui"
         }
     }
 

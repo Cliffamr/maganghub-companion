@@ -31,7 +31,7 @@ Panduan teks, gambar dan PDF yang disertakan berasal dari publikasi panduan pese
 
 Hanya fitur kirim otomatis yang meminta lokasi presisi sepanjang waktu setelah pengguna membuka fitur itu. Izin foreground diminta dahulu; Android11+ memerlukan pilihan pada Pengaturan. Pengguna boleh menolak dan tetap memakai presensi manual. GPS asli dicoba pada satu pekerjaan terjadwal, maksimal12detik, bukan pelacakan terus-menerus. Tidak tersedia, mock atau terlalu lama berarti tidak dikirim. Android dapat menunda pekerjaan; keberhasilan23.00 tidak dijamin. Batal tidak dapat menarik kembali permintaan yang sudah dikirim; hasil tak pasti harus diperiksa pada riwayat.
 
-## Laporan khusus tanggal
+## Jadwal kirim
 
 Laporan yang ditulis untuk tanggal tertentu disimpan terenkripsi di perangkat bersama template dan tidak ikut ekspor template. Isinya tidak dikirim sebelum pengguna meninjau dan menyetujuinya pada tanggal itu. Notifikasi pengingat tidak memuat isi laporan. Putus tautan membatalkan persetujuan tetapi mempertahankan teks, sama seperti template; pengguna dapat menghapus tiap laporan.
 
