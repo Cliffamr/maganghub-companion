@@ -92,9 +92,11 @@ class AutoSubmitStore(context: Context) {
         val root = readLocked()
         val prepared = root.dated.firstOrNull { it.id == report.templateId }
         require(prepared != null || root.templates.any { it.id == report.templateId }) { "Template tidak ditemukan." }
-        // A prepared report is approved for its own date with exactly the text that was saved.
-        require(prepared == null || prepared == DatedReport(prepared.id, report.date, report.activity, report.lesson, report.obstacles)) {
-            "Laporan ini khusus untuk tanggal lain atau isinya sudah berubah."
+        // A prepared report is approved for its own date and time with exactly the text that was saved.
+        require(prepared == null || (prepared.date == report.date && prepared.activity == report.activity &&
+            prepared.lesson == report.lesson && prepared.obstacles == report.obstacles &&
+            (prepared.sendMinute == null || prepared.sendMinute == report.sendMinute))) {
+            "Laporan ini khusus untuk tanggal lain, atau isi atau jamnya sudah berubah."
         }
         val existing = root.scheduled
         if (existing != null) {
@@ -215,8 +217,11 @@ class AutoSubmitStore(context: Context) {
         val result = JSONObject().put("version", 1).put("templates", templates)
         if (root.dated.isNotEmpty()) result.put("dated", JSONArray().apply {
             root.dated.forEach {
-                put(JSONObject().put("id", it.id).put("date", it.date).put("activity", it.activity)
-                    .put("lesson", it.lesson).put("obstacles", it.obstacles))
+                val item = JSONObject().put("id", it.id).put("date", it.date).put("activity", it.activity)
+                    .put("lesson", it.lesson).put("obstacles", it.obstacles)
+                if (it.sendMinute != null) item.put("send_minute", it.sendMinute)
+                if (it.source.isNotEmpty()) item.put("source", it.source)
+                put(item)
             }
         })
         root.scheduled?.let { result.put("scheduled", encodeReport(it)) }
@@ -265,7 +270,14 @@ class AutoSubmitStore(context: Context) {
         val reports = (0 until value.length()).map { index ->
             val item = value.optJSONObject(index) ?: throw IllegalStateException("Penyimpanan otomatis rusak")
             DatedReport(requiredString(item, "id"), requiredString(item, "date"), requiredString(item, "activity"),
-                requiredString(item, "lesson"), requiredString(item, "obstacles"))
+                requiredString(item, "lesson"), requiredString(item, "obstacles"),
+                // Reports saved by 0.21.0 have neither key: they follow the default time and have no template.
+                when (val raw = item.opt("send_minute")) {
+                    null -> null
+                    is Int -> raw
+                    else -> throw IllegalStateException("Penyimpanan otomatis rusak")
+                },
+                if (item.has("source")) requiredString(item, "source") else "")
         }
         if (!reports.all(DatedReportPolicy::valid) || reports.distinctBy { it.id }.size != reports.size ||
             reports.distinctBy { it.date }.size != reports.size) throw IllegalStateException("Penyimpanan otomatis rusak")

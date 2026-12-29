@@ -26,6 +26,14 @@ class DatedReportReminder(context: Context) {
         DatedReportPolicy.remindNow(store.dated(), store.scheduled(), AppState(app).serverClock(), AutoSubmitTime(app).get(), lastDate())
     } catch (_: Exception) { false }
 
+    /** Send time of today's prepared report, for the notification text. */
+    internal fun todaysSendMinute(): Int {
+        val store = AutoSubmitStore(app)
+        val fallback = AutoSubmitTime(app).get()
+        val today = AppState(app).today()
+        return store.dated().firstOrNull { it.date == today }?.let { DatedReportPolicy.sendMinute(it, store.scheduled(), fallback) } ?: fallback
+    }
+
     internal fun lastDate(): String = prefs.getString(KEY_LAST, "").orEmpty()
     internal fun mark(date: String) { prefs.edit().putString(KEY_LAST, date).apply() }
     internal fun forget() { prefs.edit().clear().apply() }
@@ -59,7 +67,7 @@ class DatedReportWorker(context: Context, params: WorkerParameters) : Worker(con
         synchronized(SessionVault.SESSION_LOCK) {
             if (isStopped || state.sessionVersion != version || !reminder.due()) return Result.success()
             if (state.evaluate().optString("status") !in setOf("complete", "off_day"))
-                Notifications(app).showDatedReport(AutoSubmitTime(app).get())
+                Notifications(app).showDatedReport(reminder.todaysSendMinute())
             reminder.mark(state.today())
         }
         return Result.success()

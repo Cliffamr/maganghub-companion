@@ -154,6 +154,9 @@ class UiLayoutEvidenceInstrumentationTest {
                     }
                 }
             }
+            val datedText = "Isi sintetis untuk pengujian tampilan laporan bertanggal. ".repeat(3).trim()
+            AutoSubmitStore(context).saveDated(DatedReport("44444444-4444-4444-8444-444444444444", "2026-12-30", datedText, datedText, datedText,
+                20 * 60, "Template sintetis dengan nama panjang untuk rapat dan dokumentasi layanan"))
             ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
                 scenario.onActivity { a -> assertActivityTheme(a, theme) }
                 settle()

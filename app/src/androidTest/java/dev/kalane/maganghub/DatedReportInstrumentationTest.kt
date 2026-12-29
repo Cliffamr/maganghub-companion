@@ -109,6 +109,56 @@ class DatedReportInstrumentationTest {
         assertEquals("CANCELLED", store.scheduled()?.state)
     }
 
+    @Test fun ownSendTimeIsKeptAndIsTheOnlyTimeThatCanBeApproved() {
+        session()
+        val evening = report().copy(sendMinute = 22 * 60 + 30, source = "Rapat mingguan")
+        store.saveDated(evening)
+        assertEquals("Time and template name survive storage", evening, store.dated().single())
+        refused("Default 23.00 is not this report's time") { store.arm(plan(evening)) }
+        store.arm(plan(evening).copy(sendMinute = 22 * 60 + 30))
+        assertEquals(22 * 60 + 30, store.scheduled()?.sendMinute)
+        refused("An approved time must not change silently") { store.saveDated(evening.copy(sendMinute = 23 * 60)) }
+    }
+
+    @Test fun templateGetsItsOwnDateAndTimeAndStaysAvailable() {
+        clock()
+        val template = ReportTemplate("22222222-2222-4222-8222-222222222222", "Rapat mingguan", activity, lesson, obstacles)
+        store.save(template)
+        fun select(a: AutoSubmitActivity) = spinner(a).setSelection(1)
+        ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
+            scenario.waitFor("Template is listed") { a -> spinner(a).count == 2 }
+            scenario.onActivity { a -> select(a) }
+            scenario.waitFor("Template is open") { a -> field(a, "nameText").text.toString() == template.name }
+            scenario.onActivity { a ->
+                assertTrue(button(a) { it.text.toString() == "Kirim template pada tanggal dan jam" }!!.isShown)
+                AutoSubmitActivity::class.java.getDeclaredMethod("placeTemplate", String::class.java, Int::class.javaPrimitiveType)
+                    .apply { isAccessible = true }.invoke(a, tomorrow, 20 * 60)
+            }
+            scenario.waitFor("Template is placed on its date") { a ->
+                button(a) { it.text.contains("Jumat, 11 Des 2026, 20.00") && it.text.contains(template.name) } != null
+            }
+            val placed = store.dated().single()
+            assertEquals(DatedReport(placed.id, tomorrow, activity, lesson, obstacles, 20 * 60, template.name), placed)
+            assertEquals("The template itself stays", listOf(template), store.templates())
+            assertNull("A date and time is not an approval", store.scheduled())
+            scenario.onActivity { a -> button(a) { it.text.contains("Jumat, 11 Des 2026, 20.00") }!!.performClick() }
+            scenario.onActivity { a ->
+                assertTrue("Templates stay visible in a dated report", spinner(a).isShown)
+                assertNotNull(button(a) { it.text.toString() == "Jam kirim laporan ini: 20.00" })
+                AutoSubmitActivity::class.java.getDeclaredMethod("openDated", String::class.java).apply { isAccessible = true }.invoke(a, "2026-12-12")
+                assertEquals("", field(a, "activityText").text.toString())
+                select(a)
+            }
+            scenario.waitFor("A template can be copied into a new date") { a -> field(a, "activityText").text.toString() == activity }
+            scenario.waitFor("The list returns to its prompt") { a -> spinner(a).selectedItemPosition == 0 }
+            scenario.onActivity { a -> assertFalse("Still a dated report, not the template editor", field(a, "nameText").isShown) }
+            assertEquals("Copying saves nothing by itself", 1, store.dated().size)
+        }
+    }
+
+    private fun spinner(activity: AutoSubmitActivity) =
+        AutoSubmitActivity::class.java.getDeclaredField("templateSpinner").apply { isAccessible = true }.get(activity) as android.widget.Spinner
+
     @Test fun otherChangesKeepPreparedReportsAndConfirmedOneIsFinished() {
         session()
         store.saveDated(report())
