@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.21.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.21.0-test).
+**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.22.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.22.0-test).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -64,6 +64,8 @@ Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan an
 ### 0.22.0 — tanggal dan jam kirim untuk tiap template
 
 Pilih template lalu ketuk **Kirim template pada tanggal dan jam**: tiap template dapat diberi tanggal dan jam kirim sendiri, juga untuk beberapa tanggal. Isi template disalin ke laporan tanggal itu; template aslinya tetap ada, dan perubahan template sesudahnya tidak mengubah laporan yang sudah dibuat. Daftar template kini tetap tampil saat menulis laporan khusus tanggal dan dapat disalin ke dalamnya. Persetujuan pada harinya tetap diperlukan.
+
+[Unduh 0.22.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.22.0-test). Source `ce878ab`, versi 0.22.0/code41: 295 JVM + 256 native, 57 tes APK release, upgrade 0.16.0 ke 0.22.0 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
 
 ### 0.21.0 — laporan khusus tanggal
 
