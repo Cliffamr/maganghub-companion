@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.20.1](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.20.1-test).
+**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.21.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.21.0-test).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -64,6 +64,8 @@ Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan an
 ### 0.21.0 — laporan khusus tanggal
 
 Di **Kegiatan & Kirim Otomatis**, pilih tanggal lalu tulis laporan hanya untuk tanggal itu, tanpa membuat template. Beberapa tanggal dapat disiapkan sekaligus. Pada harinya muncul notifikasi untuk meninjau dan menyetujui (bawaan mulai sekitar 17.00, enam jam sebelum jam kirim); setelah disetujui, laporan terkirim lewat jalur kirim otomatis yang sama. Tanpa persetujuan tidak ada yang dikirim. Hasil "belum pasti" kini hanya menutup penjadwalan untuk tanggalnya sendiri, bukan tanggal berikutnya.
+
+[Unduh 0.21.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.21.0-test). Source `bba13ea`, versi 0.21.0/code40: 294 JVM + 254 native, 57 tes APK release, upgrade 0.16.0 ke 0.21.0 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
 
 ### 0.20.1 — perbaikan jam server
 
