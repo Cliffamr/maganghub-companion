@@ -1,9 +1,11 @@
-Tanggal dan jam kirim untuk tiap template: pilih template, tentukan tanggal dan jamnya, lalu setujui pada harinya. Satu APK final.
+Layar Kegiatan & Kirim Otomatis yang lebih sederhana: dua daftar, satu tombol Tambah jadwal, dan halaman isi yang hanya menampilkan tombol yang berlaku. Satu APK final.
 
 ## Perubahan
 
-- **Kirim template pada tanggal dan jam.** Di Kegiatan & Kirim Otomatis, pilih template lalu ketuk tombol itu. Tiap template dapat diberi tanggal dan jam kirim sendiri (hari ini sampai 60 hari ke depan, 00.00–23.50), juga untuk beberapa tanggal. Satu laporan per tanggal; aplikasi bertanya dulu sebelum mengganti laporan yang sudah ada.
-- **Template tetap tampil** saat menulis laporan khusus tanggal, dan isinya dapat disalin ke laporan itu. Di 0.21.0 daftar template tersembunyi selama laporan khusus tanggal dibuka.
-- Laporan khusus tanggal kini punya jam kirim sendiri. Tanpa jam sendiri, laporan memakai Jam kirim bawaan, termasuk laporan yang dibuat di 0.21.0.
-- Isi template disalin saat dijadwalkan. Template aslinya tetap ada, dan mengubah atau menghapusnya sesudah itu tidak mengubah laporan yang sudah dibuat.
-- Persetujuan pada harinya tetap diperlukan: notifikasi muncul sekitar enam jam sebelum jam kirim laporan itu. Tanpa persetujuan, laporan tidak dikirim. Bila memilih hari ini, tinjauan langsung dibuka.
+- **Dua daftar saja:** **Jadwal kirim** (laporan, tanggal, jam) dan **Template saya**.
+- **Tambah jadwal** menanyakan laporannya, tanggalnya, lalu jamnya. Laporan bisa diambil dari template atau ditulis baru.
+- **Halaman isi hanya menampilkan tombol yang bisa dipakai saat itu:** simpan untuk tanggal mendatang, setujui pada harinya, batalkan setelah disetujui. Kembali bertanya dulu bila ada tulisan yang belum disimpan.
+- Jadwal hari ini yang menunggu persetujuan bertuliskan **Ketuk untuk menyetujui**.
+- Izin yang belum aktif diminta satu per satu. Jam kirim bawaan serta ekspor dan impor template ada di **Pengaturan lain**.
+- **Simpan template** memperbarui template yang dibuka, tidak lagi membuat salinan. Penanda hari hanya tampil pada template yang sudah memakainya.
+- Aturan pengiriman tidak berubah: persetujuan pada harinya tetap diperlukan, satu laporan per tanggal, dan tanpa persetujuan laporan tidak dikirim. Template dan jadwal dari versi sebelumnya tetap ada.
