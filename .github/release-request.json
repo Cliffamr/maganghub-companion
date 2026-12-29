@@ -1,5 +1,5 @@
 {
-  "tag": "v0.21.0-test",
-  "summary": "Laporan khusus tanggal",
-  "built_sha": "bba13ead92c63108c8f0ccf4073230c0dd9bd7be"
+  "tag": "v0.22.0-test",
+  "summary": "Tanggal dan jam kirim untuk tiap template",
+  "built_sha": "ce878ab73e3fa0762a0f3c676d0c2eef64990296"
 }
