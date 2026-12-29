@@ -72,6 +72,19 @@ class AttendanceRepositoryTest {
         assertFalse(transport.requests.any { it.method != "GET" })
     }
 
+    @Test fun formAndHistoryLoadWhenOfficialTimeHasNoTimezone() {
+        val transport = seededTransport()
+        transport.bodies["/system/time"] = 200 to "{\"data\":{\"datetime\":\"2026-12-10T08:00:00.292112881Z\"}}"
+        val snapshot = load(repository(transport), null)
+        assertEquals("", snapshot.javaClass.getMethod("getBlockReason").invoke(snapshot))
+        assertEquals("2026-12-10", snapshot.javaClass.getMethod("getDate").invoke(snapshot))
+        assertTrue(snapshot.javaClass.getMethod("getEditable").invoke(snapshot) as Boolean)
+        val repo = repository(transport)
+        val history = repo.javaClass.methods.first { it.name == "historySnapshot" && it.parameterCount == 1 }.invoke(repo, null)
+        assertEquals("2026-12-10", history.javaClass.getMethod("getToday").invoke(history))
+        assertFalse(transport.requests.any { it.method != "GET" })
+    }
+
     @Test fun submittedTodayKeepsItsTextAndExplainsReadOnlyInsteadOfShowingGenericError() {
         val transport = seededTransport()
         transport.bodies["/users/me/home"] = 200 to """{"data":{"date":"2026-12-10","has_attendance":true,"is_holiday":false,"is_scheduled_off_day":false}}"""

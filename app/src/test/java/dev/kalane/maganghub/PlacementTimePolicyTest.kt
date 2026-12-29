@@ -14,9 +14,10 @@ class PlacementTimePolicyTest {
         val target = policy()
         return target.javaClass.getMethod("zone", JSONObject::class.java).invoke(target, profile) as String?
     }
-    private fun convert(profile: JSONObject): JSONObject? {
+    private fun convert(
+        profile: JSONObject, raw: String = "{\"data\":{\"datetime\":\"2026-12-10T16:00:00Z\",\"timezone\":\"Asia/Jakarta\"}}"
+    ): JSONObject? {
         val target = policy()
-        val raw = "{\"data\":{\"datetime\":\"2026-12-10T16:00:00Z\",\"timezone\":\"Asia/Jakarta\"}}"
         return (target.javaClass.getMethod("convert", String::class.java, JSONObject::class.java).invoke(target, raw, profile) as String?)?.let { JSONObject(it) }
     }
 
@@ -48,5 +49,44 @@ class PlacementTimePolicyTest {
         assertEquals("2026-12-11", clock.getString("today"))
         assertEquals(60, clock.getInt("minute_of_day"))
         assertNull(convert(JSONObject()))
+    }
+
+    /** Official shape observed 2026-12-29: `/system/time` returns only `datetime`. */
+    private val withoutTimezone = "{\"data\":{\"datetime\":\"2026-12-29T04:45:15.292112881Z\"}}"
+
+    @Test fun missingProviderTimezoneStillYieldsPlacementClock() {
+        for ((province, zone, minute) in listOf(
+            Triple("33", "Asia/Jakarta", 11 * 60 + 45), Triple("51", "Asia/Makassar", 12 * 60 + 45), Triple("81", "Asia/Jayapura", 13 * 60 + 45)
+        )) {
+            val converted = convert(JSONObject().put("internship_location_province_code", province), withoutTimezone)
+            assertNotNull("Placement $province must not depend on the provider zone label", converted)
+            assertEquals("2026-12-29T04:45:15.292112881Z", converted!!.getJSONObject("data").getString("datetime"))
+            assertEquals(zone, converted.getJSONObject("data").getString("timezone"))
+            val clock = ServerClockPolicy.resolve(converted.toString(), 1000, 1000, true)!!
+            assertEquals("2026-12-29", clock.getString("today"))
+            assertEquals(minute, clock.getInt("minute_of_day"))
+        }
+    }
+
+    @Test fun unusedProviderTimezoneLabelNeverBlocksOrChangesPlacementZone() {
+        val profile = JSONObject().put("internship_location_province_code", "33")
+        for (label in listOf("null", "\"\"", "\"Local\"", "\"Mars/Unknown\"", "7")) {
+            val converted = convert(profile, "{\"data\":{\"datetime\":\"2026-12-29T04:45:15Z\",\"timezone\":$label}}")
+            assertNotNull(label, converted)
+            assertEquals(label, "Asia/Jakarta", converted!!.getJSONObject("data").getString("timezone"))
+        }
+    }
+
+    @Test fun untrustedInstantOrPlacementStillFailsClosedWithoutProviderTimezone() {
+        val profile = JSONObject().put("internship_location_province_code", "33")
+        for (raw in listOf(
+            "{\"data\":{\"datetime\":\"2026-12-29T11:45:15\"}}", "{\"data\":{\"datetime\":\"2026-12-29 11:45:15\"}}",
+            "{\"data\":{\"datetime\":1798519515}}", "{\"data\":{\"datetime\":null}}", "{\"data\":{\"datetime\":\"1969-12-31T23:59:59Z\"}}",
+            "{\"data\":{}}", "{\"data\":null}", "{\"datetime\":\"2026-12-29T04:45:15Z\"}", "{}", "", "<html></html>",
+            "{\"data\":{\"datetime\":\"2026-12-29T04:45:15Z\",\"pad\":\"${"x".repeat(4096)}\"}}"
+        )) assertNull(raw.take(80), convert(profile, raw))
+        assertNull(convert(JSONObject(), withoutTimezone))
+        assertNull(convert(JSONObject().put("internship_location_province_code", "99"), withoutTimezone))
+        assertNull(convert(JSONObject().put("internship_location_province_code", "33").put("internship_location_regency_code", "64.71"), withoutTimezone))
     }
 }

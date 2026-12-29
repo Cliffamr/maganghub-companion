@@ -15,6 +15,7 @@ class ResignationRepositoryTest {
     private var uploadStatus = 201
     private var homeResponse = JSONObject("""{"date":"2026-12-10","has_attendance":false}""")
     private var role = "peserta"
+    private var time = JSONObject("""{"datetime":"2026-12-10T08:00:00+07:00","timezone":"Asia/Jakarta"}""")
     private var currentWrapper: ((JSONObject?) -> Any)? = null
     private var uploadOverride: ((Any, Any?) -> AttendanceResponse)? = null
     private val transport = object : AttendanceTransport {
@@ -31,7 +32,7 @@ class ResignationRepositoryTest {
             }
             val data: Any = when (request.path) {
                 "/users/me" -> JSONObject("""{"id":"fixture-own","user_type":"peserta","internship_start_date":"2026-01-01","internship_end_date":"2027-01-01","internship_location_province_code":"31","participant_status":{"active_internship":true}}""").put("user_type", role)
-                "/system/time" -> JSONObject("""{"datetime":"2026-12-10T08:00:00+07:00","timezone":"Asia/Jakarta"}""")
+                "/system/time" -> time
                 "/users/me/home" -> homeResponse
                 "/resignations/current" -> currentWrapper?.invoke(current) ?: current ?: JSONObject.NULL
                 "/resignations/fixture-resignation/letter" -> JSONObject().put("url", "https://storage.example.org/letter.pdf?signature=abc")
@@ -172,6 +173,12 @@ class ResignationRepositoryTest {
         assertFalse(result(repo, snapshot).getBoolean("success"))
         assertEquals(0, uploads)
         assertTrue(calls.all { it.method == "GET" })
+    }
+    @Test fun officialTimeWithoutTimezoneStillVerifiesToday() {
+        time = JSONObject("""{"datetime":"2026-12-10T01:00:00.292112881Z"}""")
+        val snapshot = invoke(repository(), "load") as JSONObject
+        assertEquals("2026-12-10", snapshot.getString("today"))
+        assertFalse(snapshot.has("block_reason"))
     }
     @Test fun wrongRoleAndCrossAccountCurrentNeverReachMutations() {
         role = "mentor"
