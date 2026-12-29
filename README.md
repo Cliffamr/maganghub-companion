@@ -17,7 +17,7 @@
 </div>
 
 > [!IMPORTANT]
-> Aplikasi ini **tidak resmi** dan **tidak berafiliasi dengan Kemnaker**. Backend dan data presensi tetap pada layanan resmi. Kirim otomatis hanya berjalan untuk **laporan bertanggal** yang isinya dipilih dan disetujui pengguna pada hari itu.
+> Aplikasi ini **tidak resmi** dan **tidak berafiliasi dengan Kemnaker**. Backend dan data presensi tetap pada layanan resmi. Kirim otomatis hanya berjalan untuk **laporan bertanggal** yang isinya ditulis dan dijadwalkan sendiri oleh pengguna.
 
 ---
 
@@ -40,11 +40,12 @@
 - ✅ **Berhenti untuk hari itu** setelah API resmi mengonfirmasi sudah presensi atau hari libur/off-day. Pemeriksaan hari berikutnya tetap dijadwalkan.
 - 😴 **Snooze 10 menit**, matikan alarm, atau buka form presensi native.
 - 📝 **Template kegiatan sendiri**, disimpan terenkripsi. Dapat diberi hari kerja (Sen–Min) dan dicadangkan/dipulihkan lewat SAF.
-- 🗓️ **Jadwal kirim**: pilih template atau tulis laporan baru, lalu tentukan **tanggal dan jamnya**. Satu laporan per tanggal, paling jauh 60 hari ke depan. Pada harinya aplikasi mengingatkan untuk meninjau dan menyetujui; tanpa persetujuan, laporan tidak dikirim.
+- 🗓️ **Jadwal kirim**: pilih template atau tulis laporan baru, lalu tentukan **tanggal dan jamnya**. Satu laporan per tanggal, paling jauh 60 hari ke depan. Menyimpan jadwal untuk tanggal mendatang berarti menyetujui laporan itu dikirim pada harinya; jadwal untuk hari yang sedang berjalan tetap diminta persetujuannya.
 - 📤 **Kirim otomatis terjadwal** pada **jam yang dipilih pengguna** (00.00–23.50, bawaan 23.00), hanya untuk tanggal yang disetujui pengguna. Jendela kirim 10 menit dari jam itu; bukan pengisian harian tanpa persetujuan.
 - 📅 **Kalender dan riwayat** memakai periode magang dan legenda status resmi. Status persetujuan kehadiran dibedakan dari status laporan. Laporan terkirim dibaca sebagai detail teks.
 - 🔔 **Notifikasi laporan** disetujui / perlu revisi / ditolak dan pengumuman resmi, dapat diaktifkan terpisah.
 - 📊 **Ringkasan periode ini** di Akun dan Perkembangan, dihitung hanya dari riwayat resmi sampai hari ini.
+- 💰 **Simulasi uang saku** per periode dari presensi yang tercatat, dengan potongan per alasan. Perkiraan, bukan angka resmi.
 - 🔐 **Sesi tahan lama**: pembaruan token, pemulihan sesi, dan alasan kegagalan tercatat (lihat [Login dan privasi](#login-dan-privasi)).
 
 ## Batas yang perlu diketahui

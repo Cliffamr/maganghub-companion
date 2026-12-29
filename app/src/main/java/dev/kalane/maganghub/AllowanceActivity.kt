@@ -1,14 +1,19 @@
 package dev.kalane.maganghub
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
+import android.text.InputFilter
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.widget.EditText
 import android.widget.LinearLayout
 
 class AllowanceActivity : ParticipantScreenActivity() {
     override val screenTitle = "Uang Saku"
     private var selectedStart: String? = null
+    private var amountDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -21,7 +26,23 @@ class AllowanceActivity : ParticipantScreenActivity() {
     }
     override fun reload() {
         val period = selectedStart
-        loadData({ AllowanceRepository(this).load(period) }, ::renderAllowance)
+        loadData({ AllowanceRepository(this).load(period).let { it.withBasis(it.sessionVersion) } }, ::renderAllowance)
+    }
+    override fun onDestroy() { amountDialog?.dismiss(); amountDialog = null; super.onDestroy() }
+
+    /** Adds the working days: official counts once the mentor has submitted, otherwise the account's own attendance. */
+    private fun AllowanceSnapshot.withBasis(version: Long): AllowanceSnapshot {
+        val period = periods.getOrNull(selectedIndex) ?: return this
+        if (AllowanceClaimView.isClaim(rows)) return AllowanceSimulationPolicy.basis(AllowanceClaimView.of(rows))
+            ?.let { copy(basis = it) } ?: copy(basisNote = "Rincian hari dari Mentor belum lengkap, jadi simulasi belum dapat dihitung.")
+        return try {
+            val history = AttendanceRepository(this@AllowanceActivity).historySnapshot(selectedIndex)
+            val same = history.sessionVersion == version && history.periods.getOrNull(history.periodIndex)?.let { it.start == period.start && it.end == period.end } == true
+            val basis = if (same) AllowanceSimulationPolicy.basis(history) else null
+            basis?.let { copy(basis = it) } ?: copy(basisNote = "Hari kerja periode ini belum dapat dipastikan, jadi simulasi belum dihitung.")
+        } catch (error: AttendanceRepositoryException) {
+            copy(basisNote = "Presensi periode ini belum dapat dimuat, jadi simulasi belum dihitung. Ketuk Muat ulang untuk mencoba lagi.")
+        }
     }
     fun renderAllowance(snapshot: AllowanceSnapshot) {
         heading()
@@ -35,8 +56,7 @@ class AllowanceActivity : ParticipantScreenActivity() {
                 }
             })
             body.addView(NativeUi.space(this, 14))
-            message("Pemilihan periode default memakai tanggal perangkat zona Asia/Jakarta (WIB), bukan waktu server.")
-            body.addView(NativeUi.space(this, 14))
+            renderSimulation(snapshot, period)
         }
         if (AllowanceClaimView.isClaim(snapshot.rows)) {
             renderClaim(snapshot.message, AllowanceClaimView.of(snapshot.rows), period)
@@ -60,11 +80,77 @@ class AllowanceActivity : ParticipantScreenActivity() {
         body.addView(NativeUi.button(this, "Muat ulang", false) { reload() })
     }
 
+    private fun renderSimulation(snapshot: AllowanceSnapshot, period: AllowancePeriod) {
+        if (snapshot.basis == null && snapshot.basisNote.isEmpty()) return
+        body.addView(AllowanceSimulationView.section(this) { explain() })
+        body.addView(NativeUi.space(this, 4))
+        val basis = snapshot.basis
+        if (basis == null) message(snapshot.basisNote) else {
+            val own = AllowanceAmountStore(this).amount(snapshot.participantId)
+            val source = when {
+                own != null -> "Besaran yang Anda isi"
+                snapshot.city == null -> ""
+                period.end >= "2027" -> "${snapshot.city.name}, besaran 2026. Angka 2027 bisa berbeda"
+                else -> "${snapshot.city.name}, Kepmenaker 252/2026"
+            }
+            body.addView(AllowanceSimulationView.card(this, basis, own ?: snapshot.city?.amount, source, period.end) { editAmount(snapshot) })
+            body.addView(NativeUi.space(this, 8))
+            message("Ini perkiraan aplikasi, bukan angka resmi. Kemnaker menetapkan jumlah akhirnya.")
+        }
+        body.addView(NativeUi.space(this, 20))
+    }
+
+    private fun editAmount(snapshot: AllowanceSnapshot) {
+        val store = AllowanceAmountStore(this)
+        val own = store.amount(snapshot.participantId)
+        val box = NativeUi.column(this).apply { setPadding(dp(20), dp(8), dp(20), 0) }
+        val label = NativeUi.text(this, "Besaran per bulan (rupiah)", 15, NativeUi.INK, true)
+        val field = EditText(this).apply {
+            id = View.generateViewId()
+            hint = "Contoh: 3.701.709"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789.")
+            filters = arrayOf(InputFilter.LengthFilter(12))
+            isSingleLine = true
+            textSize = 18f; minHeight = dp(52)
+            setTextColor(NativeUi.INK); setHintTextColor(NativeUi.MUTED)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = NativeUi.background(NativeUi.SURFACE, NativeUi.CONTROL_RADIUS, this@AllowanceActivity, NativeUi.CONTROL_BORDER)
+            tag = "allowance-amount-field"
+            setText((own ?: snapshot.city?.amount)?.let { AllowanceSimulationPolicy.rupiah(it).removePrefix("Rp") }.orEmpty())
+            setSelection(text.length)
+        }
+        label.labelFor = field.id
+        box.addView(label)
+        box.addView(field, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        box.addView(NativeUi.text(this, "Pakai besaran kabupaten/kota tempat magang di lampiran Kepmenaker 252/2026. Angka ini hanya disimpan di perangkat.", 14, NativeUi.MUTED),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        val builder = AlertDialog.Builder(this).setTitle("Besaran uang saku").setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setNegativeButton("Batal", null).setPositiveButton("Simpan", null)
+        if (own != null) builder.setNeutralButton(if (snapshot.city != null) "Pakai angka kota" else "Hapus") { _, _ -> store.clear(); renderAllowance(snapshot) }
+        amountDialog?.dismiss()
+        val shown = builder.show()
+        amountDialog = shown
+        shown.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val amount = AllowanceSimulationPolicy.parse(field.text.toString())
+            when {
+                amount == null -> field.error = "Isi angka antara Rp500.000 dan Rp20.000.000."
+                !store.save(snapshot.participantId, amount) -> field.error = "Besaran belum tersimpan. Coba lagi."
+                else -> { shown.dismiss(); renderAllowance(snapshot) }
+            }
+        }
+    }
+
+    private fun explain() {
+        amountDialog?.dismiss()
+        amountDialog = AlertDialog.Builder(this).setTitle("Cara menghitung").setMessage(EXPLANATION).setPositiveButton("Tutup", null).show()
+    }
+
     /** Submitted claim, grouped like the official page: banner, calculation, per-date categories, account. */
     private fun renderClaim(message: String, claim: AllowanceClaim, period: AllowancePeriod?) {
         fun text(value: String, size: Int, color: Int = NativeUi.INK, bold: Boolean = false) = NativeUi.text(this, value, size, color, bold)
-        fun box(fill: Int, border: Int, radius: Int = NativeUi.CARD_RADIUS) = NativeUi.column(this).apply {
-            background = NativeUi.background(fill, radius, this@AllowanceActivity, border)
+        fun box(fill: Int, border: Int) = NativeUi.column(this).apply {
+            background = NativeUi.background(fill, NativeUi.CARD_RADIUS, this@AllowanceActivity, border)
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         fun lp(top: Int = 0) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) }
@@ -86,7 +172,7 @@ class AllowanceActivity : ParticipantScreenActivity() {
         fun days(n: Long?) = n?.let { "$it hari" } ?: "–"
 
         // Status banner.
-        body.addView(box(NativeUi.GREEN_TINT, NativeUi.GREEN, 20).apply {
+        body.addView(box(NativeUi.GREEN_TINT, NativeUi.GREEN).apply {
             addView(LinearLayout(this@AllowanceActivity).apply {
                 addView(text(message, 19, NativeUi.GREEN, true), LinearLayout.LayoutParams(0, -2, 1f))
                 addView(NativeUi.icon(this@AllowanceActivity, "check-circle", NativeUi.GREEN, 28), LinearLayout.LayoutParams(dp(28), dp(28)).apply { leftMargin = dp(12) })
@@ -189,5 +275,29 @@ class AllowanceActivity : ParticipantScreenActivity() {
         body.addView(bank); body.addView(NativeUi.space(this, 14))
         body.addView(text("Perhitungan dan rekening mengikuti data saat Mentor mengajukan uang saku.", 14, NativeUi.MUTED))
         body.addView(NativeUi.space(this, 14))
+    }
+
+    internal companion object {
+        val EXPLANATION = """
+            Hari dibayar ÷ hari kerja dalam periode × besaran uang saku kota penempatan.
+
+            Dibayar
+            Kehadiran yang disetujui Mentor, serta izin atau sakit yang disetujui sampai ${AllowanceSimulationPolicy.PAID_LEAVE_DAYS} hari per periode.
+
+            Memotong uang saku
+            Tidak hadir, kehadiran ditolak, hari kerja yang tidak diisi, dan izin mulai hari ke-${AllowanceSimulationPolicy.PAID_LEAVE_DAYS + 1}.
+
+            Bukan hari kerja
+            Hari libur resmi dan jadwal libur posisi Anda. Keduanya tidak memotong.
+
+            BPJS dan pajak
+            Iuran JKK dan JKM dibayar Kemnaker. PPh 21 ditanggung pemerintah untuk uang saku yang dibayar sampai Desember 2026. Pajak setelah itu belum dihitung.
+
+            Mundur sebelum genap sebulan
+            Uang saku bulan itu tidak dibayar.
+
+            Sumber
+            Petunjuk teknis Kemnaker 2/4071/HK.05/X/2025, Kepmenaker 252/2026, PMK 6/2026, dan penjelasan Kemnaker tentang izin ${AllowanceSimulationPolicy.PAID_LEAVE_DAYS} hari.
+        """.trimIndent()
     }
 }

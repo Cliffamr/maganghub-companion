@@ -13,7 +13,7 @@ Magang Pengingat adalah pendamping tidak resmi. Bukan aplikasi Kemnaker, bukan l
 
 Permintaan hanya ke HTTPS layanan resmi MagangHub/SIAPKerja untuk login, pembaruan token yang diizinkan, membaca akun/riwayat sendiri dan pengiriman laporan yang dikonfirmasi pengguna. Pembaruan token memakai POST /auth/refresh di API resmi dan GET /users/me untuk memverifikasi pemilik peserta sebelum rotasi; tidak mengulang transaksi laporan, survei, pengunduran diri, unggahan atau logout. Diagnosis tetap GET-only tanpa pembaruan sesi. Situs resmi dapat memuat resource miliknya. Tidak ada server tambahan penerima password, token, isi laporan, data bank atau lokasi. Tidak ada analytics tambahan.
 
-Form presensi native meminta izin GPS hanya setelah tindakan pengguna. Koordinat asli diperiksa kesegaran dan indikasi mock; pemeriksaan ini bukan jaminan anti-manipulasi perangkat. Laporan, alasan izin dan koordinat hanya dikirim ke API resmi setelah tinjauan dan konfirmasi eksplisit. Kirim otomatis opsional23.00 memerlukan persetujuan laporan per tanggal dan sesi akun yang sama; bukan deklarasi kehadiran berulang otomatis. Input form sementara berada dalam memori/saved instance state untuk rotasi. Template yang sengaja disimpan dan laporan terjadwal disimpan terenkripsi AndroidKeyStore/AES-GCM, tidak masuk backup dan dihapus saat putus tautan. Profil, riwayat dan isi laporan tidak dicatat ke log atau cache profil permanen.
+Form presensi native meminta izin GPS hanya setelah tindakan pengguna. Koordinat asli diperiksa kesegaran dan indikasi mock; pemeriksaan ini bukan jaminan anti-manipulasi perangkat. Laporan, alasan izin dan koordinat hanya dikirim ke API resmi setelah tinjauan dan konfirmasi eksplisit. Kirim otomatis opsional23.00 memerlukan laporan yang disetujui untuk tanggal itu dan sesi akun yang sama; bukan deklarasi kehadiran berulang otomatis. Input form sementara berada dalam memori/saved instance state untuk rotasi. Template yang sengaja disimpan dan laporan terjadwal disimpan terenkripsi AndroidKeyStore/AES-GCM, tidak masuk backup dan dihapus saat putus tautan. Profil, riwayat dan isi laporan tidak dicatat ke log atau cache profil permanen.
 
 ## Modul peserta native dan data lokal tambahan
 
@@ -33,7 +33,11 @@ Hanya fitur kirim otomatis yang meminta lokasi presisi sepanjang waktu setelah p
 
 ## Jadwal kirim
 
-Laporan yang ditulis untuk tanggal tertentu disimpan terenkripsi di perangkat bersama template dan tidak ikut ekspor template. Isinya tidak dikirim sebelum pengguna meninjau dan menyetujuinya pada tanggal itu. Notifikasi pengingat tidak memuat isi laporan. Putus tautan membatalkan persetujuan tetapi mempertahankan teks, sama seperti template; pengguna dapat menghapus tiap laporan.
+Laporan yang ditulis untuk tanggal tertentu disimpan terenkripsi di perangkat bersama template dan tidak ikut ekspor template. Menyimpan jadwal untuk tanggal mendatang adalah persetujuan mengirim laporan itu sekali pada tanggal tersebut; jadwal untuk hari yang sedang berjalan tetap meminta persetujuan. Persetujuan terikat pada akun yang menyimpannya, dan dapat ditarik dengan membatalkan atau menghapus jadwal. Notifikasi pengingat tidak memuat isi laporan. Putus tautan membatalkan persetujuan tetapi mempertahankan teks, sama seperti template; pengguna dapat menghapus tiap laporan.
+
+## Simulasi uang saku
+
+Simulasi dihitung di perangkat dari riwayat presensi dan data klaim akun sendiri; tidak ada data tambahan yang dikirim. Besaran yang diketik pengguna disimpan di preferensi lokal bersama ID peserta agar tidak dipakai akun lain, dan dapat dihapus dari dialog yang sama. Hasil simulasi tidak disimpan. Nominal resmi pada respons klaim tetap tidak ditampilkan.
 
 ## Persetujuan dan putus tautan
 

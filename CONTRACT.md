@@ -8,7 +8,7 @@ Latest user correction: WIB/WITA/WIT follows internship placement fields in own 
 
 ## Scheduled report addition
 
-User explicitly selected saved user-authored templates with daily confirmation for auto-send23.00 if no attendance exists. `docs/AUTO-SUBMIT.md` and `docs/AUTO-SUBMIT-INTERFACES.md` supersede historical no-auto rules only for that dated, explicitly armed report. No fake activity/location, no recurring unconfirmed claims, no live mutation during QA. Manual flow unchanged.
+User explicitly selected saved user-authored templates for auto-send if no attendance exists. Since 0.24.0 saving a schedule for a later date is the approval for that date; only a schedule for the running day asks for a separate confirmation. `docs/AUTO-SUBMIT.md` and `docs/AUTO-SUBMIT-INTERFACES.md` supersede historical no-auto rules only for that dated, explicitly armed report. No fake activity/location, no recurring unconfirmed claims, no live mutation during QA. Manual flow unchanged.
 
 ## Latest native revision
 

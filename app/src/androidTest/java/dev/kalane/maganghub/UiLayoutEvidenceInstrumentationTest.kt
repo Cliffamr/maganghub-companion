@@ -363,6 +363,21 @@ class UiLayoutEvidenceInstrumentationTest {
             revealAndCapture(scenario, rows[3].detail, "ui-allowance-status-$suffix")
             revealAndCapture(scenario, "Muat ulang", "ui-allowance-end-$suffix")
         }
+        // The estimate with every kind of line: long source text, waiting and remaining days, and cuts.
+        ActivityScenario.launch(AllowanceActivity::class.java).use { scenario ->
+            settle()
+            val basis = AllowanceBasis(20, 6, 2, 10, listOf(AllowanceCut("Kehadiran ditolak", 1), AllowanceCut(AllowanceSimulationPolicy.LEAVE_CUT, 1)))
+            scenario.onActivity { it.renderAllowance(AllowanceSnapshot("ui-layout-fixture", AppState(context).sessionVersion,
+                periods.map { period -> AllowancePeriod(period.start, period.end) }, 0, "Kesiapan sintetis", emptyList(), false,
+                AllowanceCity("Kota Sintetis", 4_000_000), basis)) }
+            settle()
+            scenario.onActivity { a ->
+                assertActivityTheme(a, theme); assertCompactHeader(a); assertReadOnly(a.window.decorView)
+                assertFullText(a.window.decorView, "Simulasi uang saku", "Rp3.600.000", "Rp4.000.000", "Rp1.200.000", "Kehadiran ditolak, 1 hari", "Izin lebih dari 3 hari, 1 hari")
+            }
+            capture("ui-allowance-simulation-$suffix")
+            revealAndCapture(scenario, "Potongan", "ui-allowance-simulation-cuts-$suffix")
+        }
         val claimRows = listOf(
             AllowanceRow("Diajukan Mentor", "2028-02-27 13:55 WIB"), AllowanceRow("Total hari kerja", "4"), AllowanceRow("Hari dibayar", "3"),
             AllowanceRow("Hadir", "2"), AllowanceRow("Izin dibayar", "1"), AllowanceRow("Kehadiran belum tercatat", "1"),

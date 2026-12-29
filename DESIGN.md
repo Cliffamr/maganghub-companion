@@ -120,3 +120,12 @@ User-approved: a selectable style inspired by a monochrome music-player look, "m
 - Liquid glass (`LiquidGlass`): on the tab screens the page scrolls full height under a floating dock. Android 12+ blurs the content behind it (RenderEffect, 24dp), then a 78% neutral tint, a bright top-left rim and a top sheen; older Android uses a 92% tint without blur. Dock labels are ink and the selected tab is a solid pill, so contrast never depends on the content behind. The scroll gets bottom padding equal to the dock, so the last row stays reachable. Tab targets stay >= 48dp; the slide gesture is unchanged.
 - Dialogs: MonoDialog / MonoDarkDialog (28dp, grey surfaces).
 - Widget and notifications are not styled by this choice.
+
+## Approved follow-up: 0.24.0 (flat and quiet)
+
+User feedback on 0.23.0: too rounded, and the floating dock is not clean. Direction taken with the UI/UX Pro Max guidance (flat design, one primary action per screen, state named in words, 48dp targets, 4/8dp rhythm). This section replaces the capsule, liquid-glass, pill and 20-30dp radius rules above, in both styles.
+
+- Radii: cards 14 (`CARD_RADIUS`), controls and rows 10 (`CONTROL_RADIUS`), tags 6 (`TAG_RADIUS`), dialogs 16. Circles only for avatars, the status icon and calendar days. Buttons are flat fills, no gradient or shadow. Page title 26sp (mono) / 24sp (classic).
+- Bottom bar (`TabBar`, `tabbedPage`): full width, solid surface, hairline on top, in the layout flow. Content never passes behind it. `LiquidGlass`, the status strip and the clock line above the tabs are gone; the server clock sits beside "Hari Ini" and today's schedule in the menu row "Kirim Otomatis".
+- Kirim Otomatis (`ScheduleViews`): a "today" panel with the one next action, then "Jadwal kirim", "Template saya" and "Pengaturan" as hairline lists. "Jadwal baru" is its own page: report, date, time, save.
+- Uang Saku (`AllowanceSimulationView`): one large estimate, the condition under it, then full amount, per day, approved so far, deductions, and who pays BPJS and tax. Deductions use the danger colour and a minus sign. The number is always labelled as an estimate. At narrow width or large text, values move below their labels.

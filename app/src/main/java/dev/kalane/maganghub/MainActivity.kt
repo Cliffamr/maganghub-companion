@@ -441,7 +441,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
     }
 
     private fun renderReminders() {
-        title("Pengingat", "Pengingat dan laporan terjadwal yang Anda setujui per tanggal.")
+        title("Pengingat", "Pengingat dan laporan yang sudah Anda jadwalkan.")
         autoView = addMenu(content, "Kirim Otomatis", "Jadwal dan template laporan.", "send") { openAutoSubmit() }
         // Some launcher pickers (HyperOS) may not list the widget; pinning asks the launcher directly, with its own confirmation.
         val widgets = android.appwidget.AppWidgetManager.getInstance(this)
@@ -780,7 +780,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             startActivity(Intent().setClassName(this, "$packageName.EvaluationActivity"))
         }
         content.addView(NativeUi.space(this, 14))
-        addMenu(content, "Uang Saku", "Rincian pembayaran per periode", "document", 4) {
+        addMenu(content, "Uang Saku", "Simulasi dan rincian pembayaran per periode", "document", 4) {
             startActivity(Intent().setClassName(this, "$packageName.AllowanceActivity"))
         }
         content.addView(NativeUi.space(this, 14))
@@ -1035,7 +1035,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
         else if (open) openSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
     }
-    private fun privacy() { AlertDialog.Builder(this).setTitle("Pendamping tidak resmi").setMessage("Tampilan mengikuti web MagangHub, tetapi aplikasi ini tidak berafiliasi dengan Kemnaker. Login tetap di situs SIAPKerja. Token disimpan terenkripsi hanya setelah persetujuan. Kirim otomatis opsional memerlukan template yang benar dan persetujuan per tanggal. Tidak ada koordinat palsu.\n\nPresensi native dikirim manual setelah tinjauan, atau terjadwal pada jam yang Anda pilih (bawaan 23.00) setelah Anda menyetujui laporan untuk tanggal itu. Server tetap memvalidasi data. Jangan mengulang otomatis ketika hasil pengiriman belum pasti.\n\nPengingat 30 menit dapat tertunda oleh Android. Alarm 23.29 mengikuti waktu server, zona lokasi magang, bukan jam HP. Token kedaluwarsa memerlukan login ulang. Putus tautan menghapus sesi lokal, bukan akun resmi.").setPositiveButton("Tutup", null).show() }
+    private fun privacy() { AlertDialog.Builder(this).setTitle("Pendamping tidak resmi").setMessage("Tampilan mengikuti web MagangHub, tetapi aplikasi ini tidak berafiliasi dengan Kemnaker. Login tetap di situs SIAPKerja. Token disimpan terenkripsi hanya setelah persetujuan. Kirim otomatis opsional hanya mengirim laporan yang Anda tulis dan jadwalkan sendiri. Tidak ada koordinat palsu.\n\nPresensi native dikirim manual setelah tinjauan, atau terjadwal pada jam yang Anda pilih (bawaan 23.00). Menyimpan jadwal untuk tanggal lain berarti Anda menyetujuinya; jadwal untuk hari yang sedang berjalan tetap meminta persetujuan. Server tetap memvalidasi data. Jangan mengulang otomatis ketika hasil pengiriman belum pasti.\n\nPengingat 30 menit dapat tertunda oleh Android. Alarm 23.29 mengikuti waktu server, zona lokasi magang, bukan jam HP. Token kedaluwarsa memerlukan login ulang. Putus tautan menghapus sesi lokal, bukan akun resmi.").setPositiveButton("Tutup", null).show() }
     private fun shortDate(value: String): String = try { LocalDate.parse(value).format(DateTimeFormatter.ofPattern("d MMM yyyy", locale)) } catch (_: Exception) { value }
     private fun clock(value: Int): String = "%02d.%02d".format(value / 60, value % 60)
     private fun zoneLabel(value: String) = when (value) { "Asia/Jakarta" -> "WIB"; "Asia/Makassar" -> "WITA"; "Asia/Jayapura" -> "WIT"; else -> value }

@@ -14,7 +14,11 @@ data class AllowancePeriod(val start: String, val end: String)
 data class AllowanceRow(val title: String, val detail: String)
 data class AllowanceSnapshot(
     val participantId: String, val sessionVersion: Long, val periods: List<AllowancePeriod>,
-    val selectedIndex: Int, val message: String, val rows: List<AllowanceRow>, val surveyPending: Boolean
+    val selectedIndex: Int, val message: String, val rows: List<AllowanceRow>, val surveyPending: Boolean,
+    /** Published amount of the placement city, when known. */
+    val city: AllowanceCity? = null,
+    /** Working days for the simulation; null hides every number and shows [basisNote]. */
+    val basis: AllowanceBasis? = null, val basisNote: String = ""
 )
 
 class AllowanceRepository private constructor(private val context: Context?, private val transport: AttendanceTransport) {
@@ -36,7 +40,7 @@ class AllowanceRepository private constructor(private val context: Context?, pri
         val id = api.participantId
         fun snapshot(periods: List<AllowancePeriod>, selected: Int, message: String, rows: List<AllowanceRow> = emptyList(), survey: Boolean = false): AllowanceSnapshot {
             api.guard()
-            return AllowanceSnapshot(id, api.sessionVersion, periods, selected, message, rows, survey)
+            return AllowanceSnapshot(id, api.sessionVersion, periods, selected, message, rows, survey, AllowanceCities.of(profile))
         }
         val start = optionalText(profile, "internship_start_date")
         val end = optionalText(profile, "internship_end_date")

@@ -237,3 +237,22 @@ Keluhan: layar Uang Saku gagal dimuat dengan pesan generik. Tidak ada rekaman re
 Laporan pengguna di akun nyata: `kode: klaim.halaman`, yaitu nilai `page` di respons daftar klaim tidak sama dengan nomor halaman yang diasumsikan aplikasi. Caller resmi peserta (tabel di atas) memanggil `GET /payment/claims` sekali dengan `period_start` saja dan hanya memakai `data[0].id`. Aplikasi kini melakukan hal yang sama: satu permintaan, field paginasi tidak ditafsirkan. Pemeriksaan kepemilikan tiap baris, ID ganda, dan ID klaim tetap fail-closed.
 
 Bukti akun nyata (HAR dari pengguna, dibaca lokal dan tidak disimpan; hanya bentuk, tanpa nilai): daftar klaim kosong dikembalikan sebagai `{"data":[],"page":0,"page_size":0,"total":0}`, yang dulu ditolak oleh pemeriksaan `page`/`page_size`. Respons readiness memuat `participant_id` = `id` profil, `schedule_id` = `internship_batch_id`, `period_start` = tanggal mulai magang, `submission_window` dengan `closes_at` berpresisi nanodetik dan field tambahan `source`, serta blocker `SUBMISSION_WINDOW_CLOSED`. Bentuk ini menjadi tes regresi `AllowanceToleranceTest.realEmptyListWithPageZeroFallsThroughToReadiness` (nilai sintetis).
+
+## Simulasi uang saku (0.24.0)
+
+Permintaan pengguna: simulasi berdasarkan presensi yang sudah tercatat, memakai perhitungan Kemnaker beserta potongannya. Kode: `AllowanceSimulation.kt`, `AllowanceSimulationView.kt`.
+
+| Aturan | Sumber | Pemakaian |
+|---|---|---|
+| Hari hadir ÷ hari pemagangan dalam satu bulan × besaran yang ditetapkan | Keputusan Dirjen 2/4071/HK.05/X/2025 (juknis) | `estimate = besaran × hari dibayar ÷ hari kerja periode`, dibulatkan ke bawah |
+| Izin atau sakit yang disetujui tetap dibayar sampai 3 hari; hari keempat dipotong | Penjelasan Kemnaker di media (Kompas, detik, CNBC Indonesia); selaras dengan `paid_leave_limit` dan `LEAVE_LIMIT_EXCEEDED` pada API resmi | `PAID_LEAVE_DAYS = 3` per periode |
+| Tidak hadir, ditolak, tidak tercatat | Kategori tidak dibayar pada klaim resmi | Potongan per hari dengan alasannya |
+| Hari libur resmi dan jadwal libur posisi | `working_day_calendar` pada klaim resmi | Tidak masuk hari kerja |
+| Besaran per kabupaten/kota | Kepmenaker 252/2026 | Terisi otomatis untuk 7 daerah yang angkanya terkonfirmasi di pemberitaan; selain itu diisi pengguna |
+| Iuran JKK dan JKM dibayar Kemnaker | Juknis 2025; contoh pada PMK 6/2026 | Tidak memotong |
+| PPh 21 ditanggung pemerintah, masa pajak Oktober 2025 sampai Desember 2026 | PMK 6/2026 | Setelah itu ditulis "Belum dihitung" |
+
+- Bila Mentor sudah mengajukan, `total_working_days` dan `payable_days` resmi menggantikan riwayat presensi. Kategori hanya dipakai bila jumlahnya menjelaskan seluruh hari yang tidak dibayar.
+- Riwayat, hari libur, atau `off_days` yang tidak tersedia berarti tidak ada angka, bukan angka perkiraan.
+- Batas bukti: teks juknis, Kepmenaker 252/2026 dan PMK 6/2026 dibaca lewat kutipan hasil pencarian, bukan PDF utuh. Batas 3 hari tidak ditemukan pada kutipan juknis. Besaran dan pajak untuk 2027 belum ditemukan.
+- Bidang `amount` pada respons klaim tetap tidak dibaca dan tidak ditampilkan.
