@@ -264,7 +264,7 @@ class UiLayoutEvidenceInstrumentationTest {
         val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
         for (attempt in 0 until 10) {
             var complete = false
-            var below = true
+            var missing = 0
             val viewport = Rect()
             scenario.onActivity { a ->
                 val label = text(a.window.decorView, value)
@@ -274,13 +274,15 @@ class UiLayoutEvidenceInstrumentationTest {
                 while (parent is View && parent !is android.widget.ScrollView) parent = parent.parent
                 assertTrue("Fixture belongs to a visible native scroll container", (parent as? View)?.getGlobalVisibleRect(viewport) == true)
                 val xy = IntArray(2); label.getLocationOnScreen(xy)
-                below = xy[1] + label.height > viewport.bottom
+                missing = xy[1] + label.height / 2 - viewport.centerY()
             }
             if (complete) break
             val x = viewport.centerX()
-            val top = viewport.top + viewport.height() / 4
-            val bottom = viewport.bottom - viewport.height() / 4
-            assertTrue("Native scroll gesture dispatch", device.swipe(x, if (below) bottom else top, x, if (below) top else bottom, 20))
+            // Drag by the distance that is still missing and hold before lifting. A fling jumps past the label on a long page
+            // (320dp at font 2.0) and can swing over it until the attempts run out.
+            val reach = (missing / 2).coerceIn(-viewport.height() / 4, viewport.height() / 4)
+            val end = android.graphics.Point(x, viewport.centerY() - reach)
+            assertTrue("Native scroll gesture dispatch", device.swipe(arrayOf(android.graphics.Point(x, viewport.centerY() + reach), end, end), 20))
             settle()
         }
         scenario.onActivity { a ->
