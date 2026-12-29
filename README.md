@@ -23,7 +23,7 @@
 
 ## Unduh dan pasang
 
-**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.23.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.23.0-test).
+**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.24.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.24.0-test).
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -61,6 +61,12 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.24.0 — tampilan datar, jadwal langsung disetujui, simulasi uang saku
+
+Sudut kecil yang sama di semua layar, bilah bawah datar yang menempel di tepi layar, dan **Kirim Otomatis** dengan panel hari ini serta halaman **Jadwal baru**. **Menyimpan jadwal untuk tanggal mendatang kini berarti menyetujuinya**; jadwal untuk hari yang sedang berjalan tetap meminta persetujuan, dan jadwal dari versi sebelumnya perlu dibuka dan disimpan sekali. Menu **Uang Saku** mendapat simulasi per periode dari presensi yang tercatat, dengan potongan per alasan; sumber dan batasnya ada di [PARITY-ALLOWANCE](docs/PARITY-ALLOWANCE.md). Angkanya perkiraan, bukan angka resmi.
+
+[Unduh 0.24.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.24.0-test). Source `442ac15`, versi 0.24.0/code43: 306 JVM + 265 native, 57 tes APK release, upgrade 0.16.0 ke 0.24.0 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
 
 ### 0.23.0 — layar kirim otomatis yang lebih sederhana
 
