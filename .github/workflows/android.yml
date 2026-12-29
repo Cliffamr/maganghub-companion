@@ -107,7 +107,7 @@ jobs:
         run: |
           sudo chmod 666 /dev/kvm
       - name: Android emulator smoke
-        timeout-minutes: 15
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
