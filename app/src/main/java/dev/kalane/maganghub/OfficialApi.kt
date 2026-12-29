@@ -84,6 +84,8 @@ class OfficialApi(context: Context) {
         }
         ReminderScheduler(appContext).cancel()
         AutoSubmitScheduler(appContext).cancel()
+        DatedReportReminder(appContext).cancel()
+        Notifications(appContext).cancelDatedReport()
         ReviewMonitorScheduler(appContext).cancel()
         val cleanup = Runnable {
             try {

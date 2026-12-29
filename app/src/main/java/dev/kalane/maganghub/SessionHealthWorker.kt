@@ -54,7 +54,8 @@ class SessionHealthScheduler(context: Context) {
 
     fun armed(): Boolean = try { AutoSubmitStore(app).scheduled()?.state == "ARMED" } catch (_: Exception) { false }
 
-    fun wanted(): Boolean = SessionHealthPolicy.wanted(AppState(app).enabled, ReviewMonitorScheduler(app).enabled, armed())
+    fun wanted(): Boolean = SessionHealthPolicy.wanted(AppState(app).enabled, ReviewMonitorScheduler(app).enabled,
+        armed() || DatedReportReminder(app).prepared())
 
     fun schedule() {
         if (!SessionVault(app).hasSession() || !wanted()) {

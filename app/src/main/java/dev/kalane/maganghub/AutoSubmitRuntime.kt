@@ -49,6 +49,7 @@ class AutoSubmitScheduler(context: Context) {
             if (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()) manager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
             else manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
         } catch (_: SecurityException) { manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending) }
+        Notifications(app).cancelDatedReport()
     }
     fun cancel() {
         WorkManager.getInstance(app).cancelUniqueWork(FALLBACK_WORK)

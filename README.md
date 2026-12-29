@@ -40,6 +40,7 @@
 - ✅ **Berhenti untuk hari itu** setelah API resmi mengonfirmasi sudah presensi atau hari libur/off-day. Pemeriksaan hari berikutnya tetap dijadwalkan.
 - 😴 **Snooze 10 menit**, matikan alarm, atau buka form presensi native.
 - 📝 **Template kegiatan sendiri**, disimpan terenkripsi. Dapat diberi hari kerja (Sen–Min) dan dicadangkan/dipulihkan lewat SAF.
+- 🗓️ **Laporan khusus tanggal**: tulis laporan untuk satu tanggal tanpa nama template, paling jauh 60 hari ke depan. Pada harinya aplikasi mengingatkan untuk meninjau dan menyetujui; tanpa persetujuan, laporan tidak dikirim.
 - 📤 **Kirim otomatis terjadwal** pada **jam yang dipilih pengguna** (00.00–23.50, bawaan 23.00), hanya untuk tanggal yang disetujui pengguna. Jendela kirim 10 menit dari jam itu; bukan pengisian harian tanpa persetujuan.
 - 📅 **Kalender dan riwayat** memakai periode magang dan legenda status resmi. Status persetujuan kehadiran dibedakan dari status laporan. Laporan terkirim dibaca sebagai detail teks.
 - 🔔 **Notifikasi laporan** disetujui / perlu revisi / ditolak dan pengumuman resmi, dapat diaktifkan terpisah.
@@ -59,6 +60,10 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.21.0 — laporan khusus tanggal
+
+Di **Kegiatan & Kirim Otomatis**, pilih tanggal lalu tulis laporan hanya untuk tanggal itu, tanpa membuat template. Beberapa tanggal dapat disiapkan sekaligus. Pada harinya muncul notifikasi untuk meninjau dan menyetujui (bawaan mulai sekitar 17.00, enam jam sebelum jam kirim); setelah disetujui, laporan terkirim lewat jalur kirim otomatis yang sama. Tanpa persetujuan tidak ada yang dikirim. Hasil "belum pasti" kini hanya menutup penjadwalan untuk tanggalnya sendiri, bukan tanggal berikutnya.
 
 ### 0.20.1 — perbaikan jam server
 

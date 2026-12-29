@@ -554,7 +554,11 @@ class AttendanceActivity : ThemedActivity() {
             val templateId = intent.getStringExtra("template_id")
             if (log == null && result.attendance == null && result.editable && templateId != null) {
                 try {
-                    AutoSubmitStore(this).templates().firstOrNull { it.id == templateId }?.let {
+                    val store = AutoSubmitStore(this)
+                    store.templates().firstOrNull { it.id == templateId }?.let {
+                        activityText.setText(it.activity); lessonText.setText(it.lesson); obstaclesText.setText(it.obstacles)
+                    }
+                    store.dated().firstOrNull { it.id == templateId && it.date == result.date }?.let {
                         activityText.setText(it.activity); lessonText.setText(it.lesson); obstaclesText.setText(it.obstacles)
                     }
                 } catch (_: Exception) { errorView.text = "Template tidak dapat dibuka; isi laporan secara manual."; errorView.visibility = View.VISIBLE }

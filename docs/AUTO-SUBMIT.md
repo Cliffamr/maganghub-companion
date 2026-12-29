@@ -6,6 +6,15 @@ User requested auto-send23.00 when no attendance exists, using their saved activ
 
 User request: choose when the automatic send happens. The send time is one default setting (Jam kirim, 00.00 to 23.50, default 23.00) kept in plain preferences. Each armed dated report snapshots the minute it was approved with (`sendMinute`, stored encrypted; records without it are 23.00). The review dialog and consent sentence show that exact time and zone. The dispatch window is that minute through minute+9 on the same server date in the placement zone; the 23.50 cap keeps it before 23.59. Changing the setting never alters an already armed report. Everything else stays: per-date approval, trusted server clock, real GPS, no retry of uncertain sends, server decides whether attendance is open.
 
+## Reports prepared for one date (0.21.0)
+
+User request: choose a specific date and write a report for that day only, without a named template. Chosen flow: write in advance, confirm on the day.
+
+- A `DatedReport` (id, date, three fields) is encrypted text in `AutoSubmitStore`, at most one per date, 31 in total, today through 60 days ahead by the server date. It is never an authorization, is not exported with templates, and survives logout as templates do.
+- Approval uses the existing review, consent and arm path, and only on the report's own server date. `arm()` refuses another date or text that differs from the saved report. An approved report cannot be edited until its schedule is cancelled; deleting it cancels the schedule. A confirmed send removes the prepared copy.
+- `DatedReportWorker` (every 30 minutes with a network, only while a report for today or later exists) posts one notification per date, from six hours before the send time (07.00 at the earliest for morning sends, one hour before for very early ones). It uses the server clock and refreshes it after a reboot or expiry; it never approves, arms or sends. Android may delay it.
+- An `UNCERTAIN` result blocks a new schedule only for its own date in the screen too, matching `arm()`. `ARMED` and `CLAIMED` still block everything.
+
 ## Latest timezone correction
 
 The trusted instant remains authenticated `/system/time.data.datetime`; deadlines and report date use the internship placement province/regency in `/users/me`, not provider default zone, device timezone, domicile, or current GPS. Mapping WIB/WITA/WIT follows BMKG regional coverage. Unknown/malformed/conflicting placement codes block scheduling. Cached pre-placement clocks are invalidated; detected zone changes cancel the old dated authorization and require a new review. A mismatch between the API home date and placement date remains unknown/fail-closed; this does not prove provider cutoff rules differ per province.

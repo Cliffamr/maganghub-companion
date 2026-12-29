@@ -159,6 +159,15 @@ class UiLayoutEvidenceInstrumentationTest {
                 settle()
                 capture("ui-templates-$suffix")
                 scenario.onActivity { a -> assertVisibleTextBounds(a.window.decorView) }
+                val mode = AutoSubmitActivity::class.java
+                scenario.onActivity { a -> mode.getDeclaredMethod("openDated", String::class.java).apply { isAccessible = true }.invoke(a, "2026-12-30") }
+                settle()
+                capture("ui-dated-report-$suffix")
+                scenario.onActivity { a ->
+                    assertVisibleTextBounds(a.window.decorView)
+                    mode.getDeclaredMethod("closeDated").apply { isAccessible = true }.invoke(a)
+                }
+                settle()
                 if (requested == 360 && scale == 1f) {
                     lateinit var field: EditText
                     scenario.onActivity { a ->

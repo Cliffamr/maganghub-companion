@@ -30,8 +30,7 @@ class StatusWidget : AppWidgetProvider() {
             }
             val line = WidgetPresentation.of(status, checked, WidgetPresentation.zoneLabel(state.zoneId))
             val today = state.today()
-            val auto = if (!signedIn || today.isEmpty()) null else runCatching { AutoSubmitStore(context).scheduled() }.getOrNull()
-                ?.takeIf { it.date == today }?.let { WidgetPresentation.autoLine(it.state, it.sendMinute, it.message) }
+            val auto = if (!signedIn || today.isEmpty()) null else WidgetPresentation.autoToday(context, today, status)
             val date = WidgetPresentation.dateLabel(today)
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -97,6 +96,15 @@ object WidgetPresentation {
         }
         return "Kirim ${AutoSubmitPolicy.timeLabel(sendMinute)} · $outcome"
     }
+
+    /** Shared by the widget and the home card: today's send, or a prepared report that still needs approval. */
+    fun autoToday(context: Context, today: String, status: String): String? = runCatching {
+        val store = AutoSubmitStore(context)
+        val plan = store.scheduled()?.takeIf { it.date == today }
+        if (status == "pending" && DatedReportPolicy.awaitingApproval(store.dated(), plan, AppState(context).serverClock(), AutoSubmitTime(context).get()))
+            "Laporan hari ini perlu disetujui"
+        else plan?.let { autoLine(it.state, it.sendMinute, it.message) }
+    }.getOrNull()
 
     fun reminderLine(enabled: Boolean, start: Int, end: Int, slots: List<Int> = emptyList()): String = when {
         !enabled -> "Pengingat mati"

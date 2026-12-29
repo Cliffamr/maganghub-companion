@@ -209,6 +209,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             "attendance" -> startActivity(Intent(this, AttendanceActivity::class.java))
             "ai" -> startActivity(Intent(this, AttendanceActivity::class.java).putExtra(AttendanceActivity.EXTRA_AI, true))
             "history" -> openHistory()
+            "dated" -> startActivity(Intent(this, AutoSubmitActivity::class.java).putExtra(AutoSubmitActivity.EXTRA_DATED_TODAY, true))
             "update" -> { select("Akun"); checkUpdate() }
         }
     }
@@ -225,7 +226,10 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         refreshMini()
         handler.post(tick)
         synchronizeAccountSession()
-        executor.execute { try { SessionHealthScheduler(this).schedule() } catch (_: Exception) { /* Best effort; foreground use still renews. */ } }
+        executor.execute {
+            try { SessionHealthScheduler(this).schedule() } catch (_: Exception) { /* Best effort; foreground use still renews. */ }
+            try { DatedReportReminder(this).schedule() } catch (_: Exception) { /* Best effort; the app still shows what needs approval. */ }
+        }
         try { UpdateScheduler(this).schedule() } catch (_: Exception) { /* Best effort; the button still checks. */ }
         if (SessionVault(this).hasSession()) {
             loadAccount()
@@ -259,8 +263,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         val status = if (signedIn) runCatching { state.evaluate().optString("status") }.getOrDefault("") else "signed_out"
         val line = WidgetPresentation.of(status, null, WidgetPresentation.zoneLabel(state.zoneId))
         val today = state.today()
-        val auto = if (!signedIn || today.isEmpty()) null else runCatching { AutoSubmitStore(this).scheduled() }.getOrNull()
-            ?.takeIf { it.date == today }?.let { WidgetPresentation.autoLine(it.state, it.sendMinute, it.message) }
+        val auto = if (!signedIn || today.isEmpty()) null else WidgetPresentation.autoToday(this, today, status)
         miniPending = status == "pending"
         miniStatus.text = listOfNotNull("${WidgetPresentation.badge(line.tone).glyph} ${line.title}", auto).joinToString(" · ")
         miniCard.contentDescription = "Status hari ini: ${line.title}${auto?.let { ". $it" } ?: ""}. Ketuk untuk ${if (miniPending) "mengisi laporan" else "membuka Beranda"}."
