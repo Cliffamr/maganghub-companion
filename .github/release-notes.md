@@ -1,14 +1,17 @@
-Beranda tidak lagi menampilkan "Mengecek laporan hari ini" setiap kali dibuka. Satu APK final.
+Presensi tidak lagi bergantung pada sinyal GPS saja. Satu APK final.
 
-## Beranda lebih cepat
+## Lokasi dari Wi-Fi dan seluler
 
-- **Status terakhir langsung tampil saat aplikasi dibuka**, lalu diperbarui di belakang layar. Di bawahnya tertulis kapan status itu dicek, misalnya "Dicek 13.05, sedang diperbarui…".
-- **Status hari ini diambil lebih dulu.** Sebelumnya kartu menunggu sekitar 8 permintaan ke server yang berjalan satu per satu; sekarang hanya data yang ditampilkan kartu itu, dan semuanya diminta bersamaan. Peringatan ketidakhadiran dan ringkasan aktivitas menyusul.
-- Permintaan yang sama tidak lagi dikirim dua kali.
-- Bila koneksi putus, laporan yang sudah tercatat hari ini tetap tampil dengan keterangan "belum bisa diperbarui".
+- **Saat GPS tidak mendapat sinyal, misalnya di dalam gedung, aplikasi memakai lokasi HP dari Wi-Fi atau jaringan seluler.** Berlaku untuk form presensi dan kirim otomatis. Sebelumnya laporan tidak terkirim tanpa GPS.
+- GPS tetap didahulukan: 6 detik di form, 30 detik saat kirim otomatis.
+- **Form menampilkan sumber dan akurasi lokasinya**, misalnya "Dari Wi-Fi atau jaringan seluler, akurasi sekitar 40 m", dan mengulangnya di dialog tinjauan sebelum dikirim.
+- Titik yang kasar (lebih dari 200 m) hanya dipakai bila sampai akhir pencarian tidak ada yang lebih tepat, dan di form diberi peringatan.
+- Hasil kirim otomatis menyebut lokasinya diambil dari mana.
+- Diagnosis menampilkan apakah lokasi Wi-Fi/seluler aktif.
 
 ## Yang tetap dijaga
 
-- "Belum diisi" hanya ditampilkan ulang bila pemeriksaan servernya belum lewat 45 menit. Di luar itu, "Mengecek" masih muncul sebentar, misalnya setelah aplikasi ditutup penuh atau HP dinyalakan ulang.
-- Status tidak diingat bila sesi ditolak server atau akunnya berganti.
-- Form presensi dan kirim otomatis tetap memeriksa server sendiri sebelum mengirim; aturan kirim tidak berubah.
+- Lokasi palsu (mock) ditolak. Bila terdeteksi, lokasi Wi-Fi dan seluler juga tidak dipakai.
+- Tanpa lokasi, laporan Hadir tidak dikirim.
+- Izin yang diminta tidak bertambah; lokasi presisi tetap diperlukan.
+- Lokasi Wi-Fi dan seluler bisa kurang tepat dibanding GPS. Periksa akurasinya sebelum mengirim.

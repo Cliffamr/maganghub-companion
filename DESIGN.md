@@ -138,3 +138,13 @@ User feedback: every opening showed "Mengecek laporan hari ini" for too long. Tw
 - A line under the status says how old it is: "Dicek 13.05", with "sedang diperbarui…" or "belum bisa diperbarui" when that applies. A refused session shows nothing remembered.
 - `HomeReads`: profile, home, survey gate and server clock are read side by side and shown first, only after the own profile is verified. Warnings and the monthly activity summary follow; until then the page says "Memuat informasi aktivitas…", not that they failed.
 - The same answers feed `OfficialApi.record`, so the separate check (three more reads) runs only when one of them is missing.
+
+## Approved follow-up: 0.25.0 (Wi-Fi and mobile position when GPS has no signal)
+
+The official web form asks the browser for a position (`enableHighAccuracy`, 12 s, up to 60 s old), which may come from Wi-Fi or the mobile network, and does not lock its send button on it. The app insisted on a GPS fix, so indoors a scheduled send could fail where the web form works. User-approved: accept the phone's own network position as well. This replaces "real GPS only" in the rules above; everything else about sending stays.
+
+- One `LocationSearch` serves the manual form and the scheduled send. It listens to GPS and the network provider together. A GPS fix is used the moment it arrives.
+- `LocationChoice` (pure): a network fix waits until GPS had its head start (6 of 12 s in the form; 30 s, at most half the budget, in the scheduled send). A fix rougher than 200 m is only used when the search ends. With GPS switched off there is no head start.
+- Still refused: mock fixes, fixes without accuracy, fixes older than 45 s when picked (60 s at the send). A mock fix during the search also blocks the network fallback, so faking GPS cannot be worked around. No position means nothing is sent, unlike the web form.
+- The form names the source and accuracy ("Dari Wi-Fi atau jaringan seluler, akurasi sekitar 40 m") and the review dialog repeats it before "Kirim". Rougher than 200 m is shown in the warning colour with advice to try again. A confirmed scheduled send names its source in the result.
+- Precise location permission is still required, for both sources. No new permission.

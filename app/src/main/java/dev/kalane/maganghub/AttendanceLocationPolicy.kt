@@ -1,6 +1,6 @@
 package dev.kalane.maganghub
 
-/** Foreground GPS state only; no Android, network, cached coordinates or clock access. */
+/** Foreground location state only; no Android, network, cached coordinates or clock access. */
 object AttendanceLocationPolicy {
     fun heading(
         preciseGranted: Boolean,
@@ -13,11 +13,18 @@ object AttendanceLocationPolicy {
     ): String = when {
         !preciseGranted && coarseGranted -> "Lokasi presisi diperlukan"
         !preciseGranted -> if (permissionRequested) "Akses lokasi belum diizinkan" else "Akses lokasi diperlukan"
-        !providerEnabled -> "GPS perangkat belum aktif"
-        requesting -> "Mencari lokasi GPS asli…"
-        fixElapsedMs == null || fixElapsedMs <= 0L || fixElapsedMs > nowElapsedMs -> "Lokasi GPS belum tersedia"
-        nowElapsedMs - fixElapsedMs > 60_000L -> "Lokasi GPS kedaluwarsa"
-        else -> "Lokasi GPS siap"
+        !providerEnabled -> "Lokasi HP belum aktif"
+        requesting -> "Mencari lokasi asli…"
+        fixElapsedMs == null || fixElapsedMs <= 0L || fixElapsedMs > nowElapsedMs -> "Lokasi belum tersedia"
+        nowElapsedMs - fixElapsedMs > 60_000L -> "Lokasi kedaluwarsa"
+        else -> "Lokasi siap"
+    }
+
+    /** Where the position came from and how precise it is, so it can be judged before sending. */
+    fun source(fix: RealFix): String {
+        val metres = Math.round(fix.accuracyM).coerceAtLeast(1)
+        val accuracy = if (metres < 1000) "$metres m" else String.format(java.util.Locale.ROOT, "%.1f km", fix.accuracyM / 1000f).replace('.', ',')
+        return "${if (fix.gps) "GPS" else "Wi-Fi atau jaringan seluler"}, akurasi sekitar $accuracy"
     }
 
     fun precisePermissionGranted(permissions: Array<out String>, results: IntArray): Boolean {

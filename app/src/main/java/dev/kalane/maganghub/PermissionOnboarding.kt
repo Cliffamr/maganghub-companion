@@ -5,7 +5,7 @@ import android.content.Context
 /** First-launch permission guide: what is still missing, and a one-time flag kept apart from AppState. */
 object PermissionOnboarding {
     const val NOTIFICATIONS = "Notifikasi: pengingat dan hasil kirim laporan."
-    const val LOCATION = "Lokasi presisi: GPS asli saat presensi."
+    const val LOCATION = "Lokasi presisi: lokasi asli HP saat presensi."
     const val BACKGROUND = "Lokasi sepanjang waktu: kirim otomatis saat aplikasi tertutup."
     const val EXACT_ALARM = "Alarm tepat waktu: pengingat pada jam yang dipilih."
     const val PREFS = "maganghub_onboarding"

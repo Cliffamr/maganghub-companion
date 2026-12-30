@@ -117,7 +117,7 @@ class AttendanceDetailInstrumentationTest {
             assertFalse("Read-only detail must not expose consent", views.any { it is CheckBox || it.id == AttendanceActivity.ID_CONFIRM })
             assertFalse("Editor hints/GPS/banner copy must not leak into static detail", views.filterIsInstance<TextView>().any {
                 val text = it.text.toString()
-                text.contains("Minimal 100 karakter") || text.contains("Akses lokasi") || text.contains("GPS") || text.contains("Tambahkan lokasi") || text.contains("Simpan dan Kirim")
+                text.contains("Minimal 100 karakter") || text.contains("Akses lokasi") || text.contains("GPS") || text.contains("Lokasi belum tersedia") || text.contains("Lokasi siap") || text.contains("Tambahkan lokasi") || text.contains("Simpan dan Kirim")
             })
             assertFalse(SessionVault(context).hasSession())
         }
@@ -145,12 +145,12 @@ class AttendanceDetailInstrumentationTest {
         withSnapshot(editable, "editable-location-state.png") { activity ->
             val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            val providerEnabled = context.getSystemService(LocationManager::class.java).isProviderEnabled(LocationManager.GPS_PROVIDER)
+            val providerEnabled = LocationSearch.providers(context.getSystemService(LocationManager::class.java)).isNotEmpty()
             val expected = when {
                 !fine && coarse -> "Lokasi presisi diperlukan"
                 !fine -> "Akses lokasi diperlukan"
-                !providerEnabled -> "GPS perangkat belum aktif"
-                else -> "Lokasi GPS belum tersedia"
+                !providerEnabled -> "Lokasi HP belum aktif"
+                else -> "Lokasi belum tersedia"
             }
             val labels = renderedViews(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
             assertTrue("Unrequested/fine/approximate/provider/no-fix heading must reflect actual state: $expected", expected in labels)

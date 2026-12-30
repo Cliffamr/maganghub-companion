@@ -96,11 +96,9 @@ class AttendanceLifecycleInstrumentationTest {
                 set(activity, "locationRequesting", true)
                 set(activity, "locationRequest", 41)
                 // Storage-only sentinel. Never injected into Android LocationManager or sent anywhere.
-                val fixClass = AttendanceActivity::class.java.declaredClasses.single { it.simpleName == "GpsFix" }
-                val constructor = fixClass.getDeclaredConstructor(java.lang.Double.TYPE, java.lang.Double.TYPE, java.lang.Long.TYPE).apply { isAccessible = true }
-                set(activity, "locationFix", constructor.newInstance(0.0, 0.0, 0L))
+                set(activity, "locationFix", RealFix(0.0, 0.0, 1f, 0L, true))
                 invoke(activity, "finishSubmit", SubmitResult(true, false, "Terverifikasi"))
-                assertFalse("Confirmed submission must cancel pending GPS work", get(activity, "locationRequesting") as Boolean)
+                assertFalse("Confirmed submission must cancel the pending location search", get(activity, "locationRequesting") as Boolean)
                 assertNull("Confirmed submission must discard the stored fix", get(activity, "locationFix"))
                 assertTrue("Cancellation must invalidate late callbacks", (get(activity, "locationRequest") as Int) > 41)
             }

@@ -189,7 +189,7 @@ class NativeAttendanceInstrumentationTest {
                     val expectedLocation = AttendanceLocationPolicy.heading(
                         context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED,
                         context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED,
-                        false, context.getSystemService(android.location.LocationManager::class.java).isProviderEnabled(android.location.LocationManager.GPS_PROVIDER),
+                        false, LocationSearch.providers(context.getSystemService(android.location.LocationManager::class.java)).isNotEmpty(),
                         false, null, android.os.SystemClock.elapsedRealtime()
                     )
                     assertNotNull("Location label must reflect actual permission/provider state", findText(activity.window.decorView, expectedLocation))

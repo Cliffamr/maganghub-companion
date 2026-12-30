@@ -570,7 +570,7 @@ class AutoSubmitActivity : ThemedActivity() {
                 val closed = if (account == Account.CLOSED) accountMessage else null
                 when (state) {
                     DatedState.PENDING -> panel(label, state, titleOf(report), "Dikirim pukul $time setelah disetujui", result ?: closed ?: "Tanpa persetujuan, laporan tidak dikirim.", "Periksa dan setujui", closed == null) { openDated(today) }
-                    DatedState.APPROVED -> panel(label, state, titleOf(report), "Dikirim otomatis sekitar pukul $time", closed ?: "Pastikan GPS dan internet menyala saat itu.", "Lihat laporan", false) { openDated(today) }
+                    DatedState.APPROVED -> panel(label, state, titleOf(report), "Dikirim otomatis sekitar pukul $time", closed ?: "Pastikan lokasi HP dan internet menyala saat itu.", "Lihat laporan", false) { openDated(today) }
                     DatedState.TOO_LATE -> panel(label, state, titleOf(report), "Jam kirimnya pukul $time", result ?: closed ?: "Ubah jam kirimnya, atau isi presensi sendiri.", "Ubah jam kirim", closed == null) { openDated(today) }
                     else -> panel(label, state, titleOf(report), "Pukul $time", result ?: closed.orEmpty(), "Lihat laporan", false) { openDated(today) }
                 }
@@ -1332,7 +1332,7 @@ class AutoSubmitActivity : ThemedActivity() {
                 if (failure != null) showError(failure) else {
                     scheduled = report
                     showHome()
-                    showStatus("Disetujui. Laporan dikirim otomatis hari ini sekitar pukul ${AutoSubmitPolicy.timeLabel(report.sendMinute)}. Pastikan GPS menyala saat itu.", "success")
+                    showStatus("Disetujui. Laporan dikirim otomatis hari ini sekitar pukul ${AutoSubmitPolicy.timeLabel(report.sendMinute)}. Pastikan lokasi HP menyala saat itu.", "success")
                     refreshDated()
                 }
             }
@@ -1396,7 +1396,7 @@ class AutoSubmitActivity : ThemedActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Izinkan lokasi presisi?")
-            .setMessage("Izin lokasi presisi diperlukan untuk memeriksa GPS asli saat jadwal diproses. Penolakan tidak mengubah presensi manual.")
+            .setMessage("Izin lokasi presisi diperlukan untuk mengambil lokasi asli HP saat jadwal diproses. Penolakan tidak mengubah presensi manual.")
             .setNegativeButton("Batal", null)
             .setPositiveButton("Lanjut") { _, _ ->
                 requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQUEST_FOREGROUND_LOCATION)

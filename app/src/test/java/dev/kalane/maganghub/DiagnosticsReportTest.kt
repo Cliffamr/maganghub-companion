@@ -36,7 +36,7 @@ class DiagnosticsReportTest {
         assertTrue(text, text.contains("Usia sinkronisasi status: Belum diketahui"))
         assertFalse(text, text.contains(secret))
         listOf("Jam penempatan", "Zona penempatan", "Jaringan internet", "Jaringan tervalidasi", "Transport jaringan",
-            "Lokasi presisi", "Lokasi perkiraan", "Lokasi latar", "Provider GPS", "Izin notifikasi", "Notifikasi aplikasi",
+            "Lokasi presisi", "Lokasi perkiraan", "Lokasi latar", "Provider GPS", "Lokasi Wi-Fi/seluler", "Izin notifikasi", "Notifikasi aplikasi",
             "Kanal pengingat", "Kanal alarm", "Kanal koneksi", "Kanal hasil laporan", "Kanal tinjauan", "Alarm tepat", "Optimasi baterai")
             .forEach { assertTrue("Label hilang: $it", text.contains("$it:")) }
     }
