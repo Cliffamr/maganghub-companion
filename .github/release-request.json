@@ -1,5 +1,5 @@
 {
-  "tag": "v0.24.0-test",
-  "summary": "Tampilan datar, jadwal langsung disetujui, simulasi uang saku",
-  "built_sha": "442ac15393851a492964b2e4b8330376b318e6e8"
+  "tag": "v0.24.1-test",
+  "summary": "Beranda langsung menampilkan status terakhir",
+  "built_sha": "6182af571a1531aa845f28dcd3c524f269fbc28d"
 }
