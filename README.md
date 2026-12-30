@@ -12,7 +12,9 @@
 ![Pre-release uji](https://img.shields.io/badge/status-pre--release%20uji-orange)
 ![Tidak resmi](https://img.shields.io/badge/Kemnaker-tidak%20berafiliasi-lightgrey)
 
-[Unduh](#unduh-dan-pasang) · [Fitur](#yang-dilakukan-aplikasi) · [Batas](#batas-yang-perlu-diketahui) · [Riwayat rilis](#riwayat-rilis) · [Privasi](#login-dan-privasi) · [Build](#build)
+[![Unduh APK 0.24.0](https://img.shields.io/badge/Unduh_APK-0.24.0-0759D8?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Cliffamr/maganghub-companion/releases/download/v0.24.0-test/magang-pengingat-0.24.0-test.apk)
+
+[Cara pasang](#unduh-dan-pasang) · [Fitur](#yang-dilakukan-aplikasi) · [Batas](#batas-yang-perlu-diketahui) · [Riwayat rilis](#riwayat-rilis) · [Privasi](#login-dan-privasi) · [Build](#build)
 
 </div>
 
@@ -23,7 +25,18 @@
 
 ## Unduh dan pasang
 
-**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.24.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.24.0-test).
+| Versi | Unduh | Keterangan |
+|---|---|---|
+| **0.24.0** (pre-release) | [**APK, 6,9 MB**](https://github.com/Cliffamr/maganghub-companion/releases/download/v0.24.0-test/magang-pengingat-0.24.0-test.apk) · [catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.24.0-test) | Terbaru: jadwal kirim per tanggal, simulasi uang saku, tampilan baru |
+| 0.16.0 (stabil) | [APK, 6,8 MB](https://github.com/Cliffamr/maganghub-companion/releases/download/v0.16.0-test/magang-pengingat-0.16.0-test.apk) · [catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test) | Versi stabil terakhir, tanpa fitur-fitur di atas |
+
+**Cara pasang** (Android 8.0 ke atas, HP 64-bit):
+
+1. Buka halaman ini di HP, lalu ketuk **APK** pada tabel di atas.
+2. Buka berkas yang terunduh. Jika Android menanyakan, izinkan pemasangan dari browser yang Anda pakai.
+3. Ketuk **Pasang**, buka **Magang Pengingat**, lalu masuk dengan akun MagangHub Anda.
+
+Unduh hanya dari repo ini. Untuk memeriksa keaslian berkas, cocokkan dengan `SHA256SUMS` di halaman catatan rilisnya.
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
