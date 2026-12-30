@@ -135,6 +135,7 @@ class DiagnosticsActivity : ThemedActivity() {
         inspect("coarse") { granted(Manifest.permission.ACCESS_COARSE_LOCATION) }
         inspect("background") { if (Build.VERSION.SDK_INT >= 29) granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION) }
         inspect("gps") { getSystemService(LocationManager::class.java).isProviderEnabled(LocationManager.GPS_PROVIDER) }
+        inspect("networkLocation") { getSystemService(LocationManager::class.java).isProviderEnabled(LocationManager.NETWORK_PROVIDER) }
         inspect("notificationPermission") { Build.VERSION.SDK_INT < 33 || granted(Manifest.permission.POST_NOTIFICATIONS) }
         inspect("notifications") { getSystemService(NotificationManager::class.java).areNotificationsEnabled() }
         mapOf("reminderChannel" to "attendance_reminder", "alarmChannel" to "attendance_alarm",

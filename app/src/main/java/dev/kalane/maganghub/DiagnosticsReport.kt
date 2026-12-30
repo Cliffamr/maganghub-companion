@@ -57,6 +57,7 @@ object DiagnosticsReport {
             "Lokasi perkiraan: ${flag("coarse")}",
             "Lokasi latar: ${flag("background")}",
             "Provider GPS: ${flag("gps", "Aktif", "Tidak aktif")}",
+            "Lokasi Wi-Fi/seluler: ${flag("networkLocation", "Aktif", "Tidak aktif")}",
             "Izin notifikasi: ${flag("notificationPermission")}",
             "Notifikasi aplikasi: ${flag("notifications", "Aktif", "Diblokir")}",
             "Kanal pengingat: ${channel("reminderChannel")}",
@@ -66,7 +67,7 @@ object DiagnosticsReport {
             "Kanal tinjauan: ${channel("reviewChannel")}",
             "Alarm tepat: ${flag("exactAlarm")}",
             "Optimasi baterai: ${flag("batteryExempt", "Dikecualikan", "Tidak dikecualikan")}",
-            "Catatan: Sesi lokal bukan bukti akun aktif. HTTP terakhir dapat berasal dari cache beranda, bukan permintaan profil terakhir. Profil gagal belum dapat dipastikan dari status ini. Jam penempatan tidak membuktikan GPS siap. Tidak ada data akun atau isi laporan disalin."
+            "Catatan: Sesi lokal bukan bukti akun aktif. HTTP terakhir dapat berasal dari cache beranda, bukan permintaan profil terakhir. Profil gagal belum dapat dipastikan dari status ini. Jam penempatan tidak membuktikan lokasi siap. Tidak ada data akun atau isi laporan disalin."
         ))
     }
 }

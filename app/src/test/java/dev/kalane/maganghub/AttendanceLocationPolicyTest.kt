@@ -78,7 +78,7 @@ class AttendanceLocationPolicyTest {
     }
 
     @Test fun providerOffOverridesPreviouslyAcquiredFix() {
-        assertEquals("GPS perangkat belum aktif", heading(providerEnabled = false, fixElapsedMs = 99_000L))
+        assertEquals("Lokasi HP belum aktif", heading(providerEnabled = false, fixElapsedMs = 99_000L))
     }
 
     @Test fun permissionRevokedOverridesPreviouslyAcquiredFix() {
@@ -86,21 +86,28 @@ class AttendanceLocationPolicyTest {
     }
 
     @Test fun activeRequestHasSearchingHeadingRatherThanDeniedHeading() {
-        assertEquals("Mencari lokasi GPS asli…", heading(requesting = true))
+        assertEquals("Mencari lokasi asli…", heading(requesting = true))
     }
 
     @Test fun nullCurrentLocationOrFinishedTimeoutHasNoFixHeading() {
-        assertEquals("Lokasi GPS belum tersedia", heading(requesting = false, fixElapsedMs = null))
+        assertEquals("Lokasi belum tersedia", heading(requesting = false, fixElapsedMs = null))
     }
 
     @Test fun acquiredFixUpdatesHeadingUntilTheInclusiveSixtySecondBoundary() {
-        assertEquals("Lokasi GPS siap", heading(fixElapsedMs = 40_000L))
-        assertEquals("Lokasi GPS kedaluwarsa", heading(fixElapsedMs = 40_000L, nowElapsedMs = 100_001L))
+        assertEquals("Lokasi siap", heading(fixElapsedMs = 40_000L))
+        assertEquals("Lokasi kedaluwarsa", heading(fixElapsedMs = 40_000L, nowElapsedMs = 100_001L))
     }
 
     @Test fun invalidFutureOrZeroTimestampNeverShowsReady() {
-        assertEquals("Lokasi GPS belum tersedia", heading(fixElapsedMs = 100_001L))
-        assertEquals("Lokasi GPS belum tersedia", heading(fixElapsedMs = 0L))
+        assertEquals("Lokasi belum tersedia", heading(fixElapsedMs = 100_001L))
+        assertEquals("Lokasi belum tersedia", heading(fixElapsedMs = 0L))
+    }
+
+    @Test fun sourceNamesWhereThePositionCameFromAndHowPreciseItIs() {
+        assertEquals("GPS, akurasi sekitar 8 m", AttendanceLocationPolicy.source(RealFix(-6.2, 106.8, 7.6f, 1L, true)))
+        assertEquals("Wi-Fi atau jaringan seluler, akurasi sekitar 40 m", AttendanceLocationPolicy.source(RealFix(-6.2, 106.8, 40f, 1L, false)))
+        assertEquals("Wi-Fi atau jaringan seluler, akurasi sekitar 1,8 km", AttendanceLocationPolicy.source(RealFix(-6.2, 106.8, 1_800f, 1L, false)))
+        assertEquals("GPS, akurasi sekitar 1 m", AttendanceLocationPolicy.source(RealFix(-6.2, 106.8, 0f, 1L, true)))
     }
 
     @Test fun onlyFreshNonmockFiniteInRangeGpsWithAccuracyIsAccepted() {

@@ -59,7 +59,7 @@ class DiagnosticsActivityInstrumentationTest {
                 val text = reportText(root)
                 listOf("Versi aplikasi", "Sesi lokal", "Verifikasi sesi", "HTTP terakhir", "Jam penempatan", "Zona penempatan",
                     "Usia sinkronisasi status", "Jaringan internet", "Jaringan tervalidasi", "Transport jaringan", "Lokasi presisi",
-                    "Lokasi perkiraan", "Lokasi latar", "Provider GPS", "Izin notifikasi", "Notifikasi aplikasi", "Kanal pengingat",
+                    "Lokasi perkiraan", "Lokasi latar", "Provider GPS", "Lokasi Wi-Fi/seluler", "Izin notifikasi", "Notifikasi aplikasi", "Kanal pengingat",
                     "Kanal alarm", "Kanal koneksi", "Kanal hasil laporan", "Kanal tinjauan", "Alarm tepat", "Optimasi baterai")
                     .forEach { assertTrue("Label hilang: $it", text.contains("$it:")) }
                 assertFalse(text.contains(sentinel))

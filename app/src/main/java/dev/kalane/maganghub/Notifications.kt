@@ -57,10 +57,10 @@ class Notifications(context: Context) {
     }
 
     /** [reason] is the stored outcome message, so a cancelled send says why without opening the app. */
-    /** Ongoing, silent; shown only while the scheduled send looks for GPS in the foreground. */
+    /** Ongoing, silent; shown only while the scheduled send looks for the location in the foreground. */
     fun scheduledProgress(): Notification = NotificationCompat.Builder(appContext, CHANNEL_STATUS)
         .setSmallIcon(R.drawable.ic_notification).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-        .setContentTitle("Mengirim laporan terjadwal").setContentText("Mencari GPS asli…")
+        .setContentTitle("Mengirim laporan terjadwal").setContentText("Mencari lokasi asli HP…")
         .setOngoing(true).setSilent(true).setPriority(NotificationCompat.PRIORITY_LOW).build()
 
     fun showScheduledResult(success: Boolean, reason: String = "") {
