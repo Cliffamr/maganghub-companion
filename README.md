@@ -12,7 +12,7 @@
 ![Pre-release uji](https://img.shields.io/badge/status-pre--release%20uji-orange)
 ![Tidak resmi](https://img.shields.io/badge/Kemnaker-tidak%20berafiliasi-lightgrey)
 
-[![Unduh APK 0.24.0](https://img.shields.io/badge/Unduh_APK-0.24.0-0759D8?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Cliffamr/maganghub-companion/releases/download/v0.24.0-test/magang-pengingat-0.24.0-test.apk)
+[![Unduh APK 0.24.1](https://img.shields.io/badge/Unduh_APK-0.24.1-0759D8?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Cliffamr/maganghub-companion/releases/download/v0.24.1-test/magang-pengingat-0.24.1-test.apk)
 
 [Cara pasang](#unduh-dan-pasang) · [Fitur](#yang-dilakukan-aplikasi) · [Batas](#batas-yang-perlu-diketahui) · [Riwayat rilis](#riwayat-rilis) · [Privasi](#login-dan-privasi) · [Build](#build)
 
@@ -27,7 +27,7 @@
 
 | Versi | Unduh | Keterangan |
 |---|---|---|
-| **0.24.0** (pre-release) | [**APK, 6,9 MB**](https://github.com/Cliffamr/maganghub-companion/releases/download/v0.24.0-test/magang-pengingat-0.24.0-test.apk) · [catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.24.0-test) | Terbaru: jadwal kirim per tanggal, simulasi uang saku, tampilan baru |
+| **0.24.1** (pre-release) | [**APK, 6,9 MB**](https://github.com/Cliffamr/maganghub-companion/releases/download/v0.24.1-test/magang-pengingat-0.24.1-test.apk) · [catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.24.1-test) | Terbaru: Beranda lebih cepat, jadwal kirim per tanggal, simulasi uang saku, tampilan baru |
 | 0.16.0 (stabil) | [APK, 6,8 MB](https://github.com/Cliffamr/maganghub-companion/releases/download/v0.16.0-test/magang-pengingat-0.16.0-test.apk) · [catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test) | Versi stabil terakhir, tanpa fitur-fitur di atas |
 
 **Cara pasang** (Android 8.0 ke atas, HP 64-bit):
@@ -75,6 +75,12 @@ Unduh hanya dari repo ini. Untuk memeriksa keaslian berkas, cocokkan dengan `SHA
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.24.1 — Beranda langsung menampilkan status terakhir
+
+Beranda tidak lagi menampilkan "Mengecek laporan hari ini" setiap kali dibuka. Status terakhir yang dikonfirmasi server tetap tampil beserta jamnya, lalu diperbarui di belakang layar. Data yang ditampilkan kartu itu diminta bersamaan dan lebih dulu; peringatan dan ringkasan aktivitas menyusul. "Belum diisi" hanya ditampilkan ulang bila pemeriksaannya belum lewat 45 menit.
+
+[Unduh 0.24.1 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.24.1-test). Source `6182af5`, versi 0.24.1/code44: 318 JVM + 273 native, 57 tes APK release, upgrade 0.16.0 ke 0.24.1 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
 
 ### 0.24.0 — tampilan datar, jadwal langsung disetujui, simulasi uang saku
 
