@@ -12,18 +12,31 @@
 ![Pre-release uji](https://img.shields.io/badge/status-pre--release%20uji-orange)
 ![Tidak resmi](https://img.shields.io/badge/Kemnaker-tidak%20berafiliasi-lightgrey)
 
-[Unduh](#unduh-dan-pasang) · [Fitur](#yang-dilakukan-aplikasi) · [Batas](#batas-yang-perlu-diketahui) · [Riwayat rilis](#riwayat-rilis) · [Privasi](#login-dan-privasi) · [Build](#build)
+[![Unduh APK 0.24.0](https://img.shields.io/badge/Unduh_APK-0.24.0-0759D8?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Cliffamr/maganghub-companion/releases/download/v0.24.0-test/magang-pengingat-0.24.0-test.apk)
+
+[Cara pasang](#unduh-dan-pasang) · [Fitur](#yang-dilakukan-aplikasi) · [Batas](#batas-yang-perlu-diketahui) · [Riwayat rilis](#riwayat-rilis) · [Privasi](#login-dan-privasi) · [Build](#build)
 
 </div>
 
 > [!IMPORTANT]
-> Aplikasi ini **tidak resmi** dan **tidak berafiliasi dengan Kemnaker**. Backend dan data presensi tetap pada layanan resmi. Kirim otomatis hanya berjalan untuk **laporan bertanggal** yang isinya dipilih dan disetujui pengguna pada hari itu.
+> Aplikasi ini **tidak resmi** dan **tidak berafiliasi dengan Kemnaker**. Backend dan data presensi tetap pada layanan resmi. Kirim otomatis hanya berjalan untuk **laporan bertanggal** yang isinya ditulis dan dijadwalkan sendiri oleh pengguna.
 
 ---
 
 ## Unduh dan pasang
 
-**Rilis stabil terbaru: [0.16.0](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test)** (untuk sideload; nama tag tetap berakhiran `-test`). Pre-release terbaru: [0.20.1](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.20.1-test).
+| Versi | Unduh | Keterangan |
+|---|---|---|
+| **0.24.0** (pre-release) | [**APK, 6,9 MB**](https://github.com/Cliffamr/maganghub-companion/releases/download/v0.24.0-test/magang-pengingat-0.24.0-test.apk) · [catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.24.0-test) | Terbaru: jadwal kirim per tanggal, simulasi uang saku, tampilan baru |
+| 0.16.0 (stabil) | [APK, 6,8 MB](https://github.com/Cliffamr/maganghub-companion/releases/download/v0.16.0-test/magang-pengingat-0.16.0-test.apk) · [catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.16.0-test) | Versi stabil terakhir, tanpa fitur-fitur di atas |
+
+**Cara pasang** (Android 8.0 ke atas, HP 64-bit):
+
+1. Buka halaman ini di HP, lalu ketuk **APK** pada tabel di atas.
+2. Buka berkas yang terunduh. Jika Android menanyakan, izinkan pemasangan dari browser yang Anda pakai.
+3. Ketuk **Pasang**, buka **Magang Pengingat**, lalu masuk dengan akun MagangHub Anda.
+
+Unduh hanya dari repo ini. Untuk memeriksa keaslian berkas, cocokkan dengan `SHA256SUMS` di halaman catatan rilisnya.
 
 - Pasang **menimpa** rilis sebelumnya tanpa uninstall; data lokal (sesi, template, draf terenkripsi) dipertahankan.
 - Sertifikat penanda tangan tetap sejak 0.6.0, SHA-256 `fa27489e5520f95eb4c5864f0eeb1c5db1c4ea8d9c3b9d05646901615fbe379c`.
@@ -40,10 +53,12 @@
 - ✅ **Berhenti untuk hari itu** setelah API resmi mengonfirmasi sudah presensi atau hari libur/off-day. Pemeriksaan hari berikutnya tetap dijadwalkan.
 - 😴 **Snooze 10 menit**, matikan alarm, atau buka form presensi native.
 - 📝 **Template kegiatan sendiri**, disimpan terenkripsi. Dapat diberi hari kerja (Sen–Min) dan dicadangkan/dipulihkan lewat SAF.
+- 🗓️ **Jadwal kirim**: pilih template atau tulis laporan baru, lalu tentukan **tanggal dan jamnya**. Satu laporan per tanggal, paling jauh 60 hari ke depan. Menyimpan jadwal untuk tanggal mendatang berarti menyetujui laporan itu dikirim pada harinya; jadwal untuk hari yang sedang berjalan tetap diminta persetujuannya.
 - 📤 **Kirim otomatis terjadwal** pada **jam yang dipilih pengguna** (00.00–23.50, bawaan 23.00), hanya untuk tanggal yang disetujui pengguna. Jendela kirim 10 menit dari jam itu; bukan pengisian harian tanpa persetujuan.
 - 📅 **Kalender dan riwayat** memakai periode magang dan legenda status resmi. Status persetujuan kehadiran dibedakan dari status laporan. Laporan terkirim dibaca sebagai detail teks.
 - 🔔 **Notifikasi laporan** disetujui / perlu revisi / ditolak dan pengumuman resmi, dapat diaktifkan terpisah.
 - 📊 **Ringkasan periode ini** di Akun dan Perkembangan, dihitung hanya dari riwayat resmi sampai hari ini.
+- 💰 **Simulasi uang saku** per periode dari presensi yang tercatat, dengan potongan per alasan. Perkiraan, bukan angka resmi.
 - 🔐 **Sesi tahan lama**: pembaruan token, pemulihan sesi, dan alasan kegagalan tercatat (lihat [Login dan privasi](#login-dan-privasi)).
 
 ## Batas yang perlu diketahui
@@ -59,6 +74,30 @@
 ## Riwayat rilis
 
 Setiap tautan membawa catatan, hash, dan bukti uji rilis tersebut. Sumber dan angka uji berasal dari CI, bukan klaim penerimaan di HP nyata.
+
+### 0.24.0 — tampilan datar, jadwal langsung disetujui, simulasi uang saku
+
+Sudut kecil yang sama di semua layar, bilah bawah datar yang menempel di tepi layar, dan **Kirim Otomatis** dengan panel hari ini serta halaman **Jadwal baru**. **Menyimpan jadwal untuk tanggal mendatang kini berarti menyetujuinya**; jadwal untuk hari yang sedang berjalan tetap meminta persetujuan, dan jadwal dari versi sebelumnya perlu dibuka dan disimpan sekali. Menu **Uang Saku** mendapat simulasi per periode dari presensi yang tercatat, dengan potongan per alasan; sumber dan batasnya ada di [PARITY-ALLOWANCE](docs/PARITY-ALLOWANCE.md). Angkanya perkiraan, bukan angka resmi.
+
+[Unduh 0.24.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.24.0-test). Source `442ac15`, versi 0.24.0/code43: 306 JVM + 265 native, 57 tes APK release, upgrade 0.16.0 ke 0.24.0 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
+
+### 0.23.0 — layar kirim otomatis yang lebih sederhana
+
+**Kegiatan & Kirim Otomatis** kini berupa dua daftar: **Jadwal kirim** dan **Template saya**. **Tambah jadwal** menanyakan laporannya, tanggalnya, lalu jamnya. Mengetuk satu jadwal atau template membuka halaman isinya, yang hanya menampilkan tombol yang bisa dipakai saat itu. Izin yang belum aktif diminta satu per satu; jam bawaan serta ekspor dan impor ada di **Pengaturan lain**. **Simpan template** memperbarui template yang dibuka, tidak lagi membuat salinan, dan penanda hari hanya tampil pada template yang sudah memakainya. Persetujuan pada harinya tetap diperlukan.
+
+[Unduh 0.23.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.23.0-test). Source `aa3113b`, versi 0.23.0/code42: 295 JVM + 258 native, 57 tes APK release, upgrade 0.16.0 ke 0.23.0 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
+
+### 0.22.0 — tanggal dan jam kirim untuk tiap template
+
+Pilih template lalu ketuk **Kirim template pada tanggal dan jam**: tiap template dapat diberi tanggal dan jam kirim sendiri, juga untuk beberapa tanggal. Isi template disalin ke laporan tanggal itu; template aslinya tetap ada, dan perubahan template sesudahnya tidak mengubah laporan yang sudah dibuat. Daftar template kini tetap tampil saat menulis laporan khusus tanggal dan dapat disalin ke dalamnya. Persetujuan pada harinya tetap diperlukan.
+
+[Unduh 0.22.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.22.0-test). Source `ce878ab`, versi 0.22.0/code41: 295 JVM + 256 native, 57 tes APK release, upgrade 0.16.0 ke 0.22.0 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
+
+### 0.21.0 — laporan khusus tanggal
+
+Di **Kegiatan & Kirim Otomatis**, pilih tanggal lalu tulis laporan hanya untuk tanggal itu, tanpa membuat template. Beberapa tanggal dapat disiapkan sekaligus. Pada harinya muncul notifikasi untuk meninjau dan menyetujui (bawaan mulai sekitar 17.00, enam jam sebelum jam kirim); setelah disetujui, laporan terkirim lewat jalur kirim otomatis yang sama. Tanpa persetujuan tidak ada yang dikirim. Hasil "belum pasti" kini hanya menutup penjadwalan untuk tanggalnya sendiri, bukan tanggal berikutnya.
+
+[Unduh 0.21.0 dan catatan](https://github.com/Cliffamr/maganghub-companion/releases/tag/v0.21.0-test). Source `bba13ea`, versi 0.21.0/code40: 294 JVM + 254 native, 57 tes APK release, upgrade 0.16.0 ke 0.21.0 tanpa uninstall, dan matriks layout lulus di CI. Pasang menimpa versi sebelumnya; signer sama. Pre-release: belum diuji di HP nyata.
 
 ### 0.20.1 — perbaikan jam server
 

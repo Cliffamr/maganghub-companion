@@ -3,7 +3,6 @@ package dev.kalane.maganghub
 import android.app.Activity
 import android.content.Context
 import android.graphics.drawable.ColorDrawable
-import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
@@ -17,7 +16,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** "Kaca monokrom" presentation only: no credentials, provider requests or business writes. */
+/** "Monokrom" presentation only: no credentials, provider requests or business writes. */
 @RunWith(AndroidJUnit4::class)
 class MonoThemeInstrumentationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -35,22 +34,7 @@ class MonoThemeInstrumentationTest {
                 instrumentation.waitForIdleSync(); instrumentation.waitForIdleSync()
                 scenario.onActivity { activity ->
                     assertEquals("$mode page", page, NativeUi.PAGE)
-                    val dock = activity.window.decorView.findViewWithTag<View>("glass-dock") as LiquidGlass?
-                    assertNotNull("${screen.simpleName} floats its tabs on liquid glass", dock)
-                    if (Build.VERSION.SDK_INT >= 31) assertTrue("Android 12+ blurs behind the dock", dock!!.blurring)
-                    val tabs = views(dock!!).filter { it.isClickable && it.contentDescription?.toString() in NativeUi.TABS.map { t -> t.first } }
-                    assertEquals(4, tabs.size)
-                    tabs.forEach { assertTrue("Tab target >= 48dp", it.height >= NativeUi.dp(activity, 48)) }
-                    val scroll = (dock.parent as ViewGroup).getChildAt(0) as ScrollView
-                    assertTrue("Last row can scroll above the dock", scroll.paddingBottom >= dock.height && !scroll.clipToPadding)
-                    if (activity is MainActivity) {
-                        val card = views(dock).firstOrNull { it.contentDescription?.startsWith("Status hari ini") == true }
-                        assertNotNull("Floating status card sits in the dock", card)
-                        assertTrue("Card target >= 48dp", card!!.height >= NativeUi.dp(activity, 48) && card.isClickable)
-                        assertTrue("Signed out: the widget's copy", views(card).any { (it as? android.widget.TextView)?.text?.contains("Belum login") == true })
-                        assertTrue(card.performClick())
-                        assertFalse("Signed out tap stays in the app", activity.isFinishing)
-                    }
+                    assertTabBar(activity, screen.simpleName)
                 }
             }
             // A detail menu: theme window and tokens follow mono too.
@@ -59,7 +43,7 @@ class MonoThemeInstrumentationTest {
                 scenario.onActivity { activity: Activity ->
                     assertEquals(page, (activity.window.decorView.background as? ColorDrawable)?.color)
                     assertEquals(page, NativeUi.PAGE_END)
-                    assertEquals(30, NativeUi.TITLE_SIZE)
+                    assertEquals(26, NativeUi.TITLE_SIZE)
                 }
             }
         }
@@ -81,11 +65,26 @@ class MonoThemeInstrumentationTest {
         } finally { state.widgetClear = false }
     }
 
-    @Test fun classicKeepsStackedNavigation() {
+    /** Only the four tabs, edge to edge at the bottom, and the page ends above them. */
+    private fun assertTabBar(activity: Activity, screen: String) {
+        val bar = activity.window.decorView.findViewWithTag<View>("tab-bar") as ViewGroup?
+        assertNotNull("$screen keeps its tabs at the bottom", bar)
+        val tabs = views(bar!!).filter { it.isClickable }
+        assertEquals("Nothing else sits in the bar", NativeUi.TABS.map { it.first }, tabs.map { it.contentDescription?.toString() })
+        tabs.forEach { assertTrue("Tab target >= 48dp", it.height >= NativeUi.dp(activity, 48)) }
+        val page = bar.parent as ViewGroup
+        assertEquals("The bar spans the page", page.width, bar.width)
+        assertEquals("The bar reaches the bottom edge", page.height, bar.bottom)
+        val scroll = views(page).first { it is ScrollView }
+        val spots = listOf(scroll, bar).map { view -> IntArray(2).also(view::getLocationInWindow)[1] }
+        assertTrue("Content never sits under the bar", spots[0] + scroll.height <= spots[1])
+    }
+
+    @Test fun classicUsesTheSameTabBar() {
         assertTrue(AppTheme.setStyle(context, "classic"))
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            instrumentation.waitForIdleSync()
-            scenario.onActivity { assertNull(it.window.decorView.findViewWithTag<View>("glass-dock")) }
+        for (screen in listOf(MainActivity::class.java, HistoryActivity::class.java)) ActivityScenario.launch(screen).use { scenario ->
+            instrumentation.waitForIdleSync(); instrumentation.waitForIdleSync()
+            scenario.onActivity { assertTabBar(it, screen.simpleName) }
         }
         context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putString("style", "not-a-style").commit()
         assertEquals("classic", AppTheme.style(context))

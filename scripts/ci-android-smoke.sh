@@ -3,10 +3,18 @@
 set -eu
 mkdir -p artifacts
 collect() {
+    # A failed window-focus test is only explainable if the log names the window that held focus.
+    timeout 15s adb shell "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'" || true
+    echo "Apps that stopped responding during the run:"
+    timeout 15s adb logcat -d -b events -s am_anr:I am_crash:I | grep -E "am_(anr|crash)" | cut -c1-200 || true
     timeout 15s adb pull /sdcard/Download/ artifacts/screenshots || true
     timeout 10s adb logcat -d -s AndroidRuntime > artifacts/android-runtime.log || true
 }
 trap collect EXIT
+# System "isn't responding" dialogs take window focus from the app under test. Hide them; an unresponsive app is still
+# killed, so a hang in this app still fails its test. The setting is read on the next configuration change.
+timeout 20s adb shell settings put global hide_error_dialogs 1
+timeout 20s adb shell "cmd uimode night yes; cmd uimode night no"
 if [ "${1:-false}" = true ]; then
     gradle --no-daemon connectedDebugAndroidTest
     exit

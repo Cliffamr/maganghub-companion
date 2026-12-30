@@ -109,6 +109,15 @@ object AutoSubmitPolicy {
         return (target - trusted.epoch).takeIf { it >= 0L }
     }
 
+    /** As [delay], but an approval given before this moment may still start inside the send window, for example after a late wake-up. */
+    fun startDelay(clock: JSONObject?, date: String, sendMinute: Int): Long? {
+        delay(clock, date, sendMinute)?.let { return it }
+        if (!validSendMinute(sendMinute)) return null
+        val trusted = trustedClock(clock) ?: return null
+        val minute = trusted.time.hour * 60 + trusted.time.minute
+        return 0L.takeIf { trusted.date.toString() == date && minute in sendMinute..(sendMinute + WINDOW_MINUTES) }
+    }
+
     fun permits(
         report: ScheduledReport,
         snapshot: AttendanceSnapshot,

@@ -1,7 +1,22 @@
-Perbaikan jam server: aplikasi kembali membaca waktu resmi MagangHub. Tampilan, label dan kebijakan kirim tidak berubah. Satu APK final.
+Tampilan baru yang datar dan tenang, jadwal yang langsung disetujui saat disimpan, dan simulasi uang saku. Satu APK final.
 
-## Perubahan
+## Tampilan
 
-- Server MagangHub tidak lagi mengirim keterangan zona waktu bersama jamnya. Versi lama menolak jam itu, sehingga muncul "Waktu lokasi magang belum tersinkron", "Status laporan belum dapat dimuat" dan "Ringkasan belum dapat diverifikasi", form laporan terblokir, serta alarm 23.29 dan kirim otomatis tidak terjadwal.
-- Aplikasi sekarang hanya memakai jam dari server. Zona WIB/WITA/WIT tetap diambil dari lokasi magang di profil resmi, bukan dari HP. Jam yang rusak atau lokasi magang yang tidak dikenal tetap ditolak.
-- Setelah memperbarui, buka aplikasi sekali agar jam tersinkron. Jadwal kirim otomatis yang sempat dibatalkan harus dibuat ulang.
+- **Sudut dan tombol tidak lagi membulat besar.** Kartu, tombol, kolom isian, dan dialog memakai sudut kecil yang sama di semua layar, tanpa gradasi pada tombol.
+- **Bilah bawah kini datar dan menempel di tepi layar**, bukan kapsul kaca yang melayang di atas isi halaman. Jam server pindah ke samping **Hari Ini**.
+- **Kirim Otomatis** dibuka dengan panel hari ini dan satu tombol yang perlu ditekan. Jadwal dan template menjadi daftar ringkas, dan **Jadwal baru** punya halaman sendiri.
+
+## Jadwal kirim
+
+- **Menyimpan jadwal untuk tanggal mendatang berarti menyetujuinya.** Laporan dikirim pada harinya tanpa ditanya lagi. Halamannya menuliskan hal ini di atas tombol simpan.
+- Jadwal untuk hari yang sedang berjalan tetap meminta persetujuan.
+- Jadwal dapat dibatalkan, diubah, atau dihapus sebelum jam kirim. Persetujuan hanya untuk akun yang menyimpannya dan hanya untuk satu kali percobaan.
+- **Jadwal yang dibuat di versi sebelumnya belum dianggap disetujui.** Buka dan simpan ulang sekali untuk menyetujuinya; jika tidak, aplikasi tetap bertanya pada harinya.
+- Pemeriksaan sebelum mengirim tidak berubah: sesi, waktu server, lokasi asli, hari libur, dan presensi yang sudah ada. Hasil yang tidak pasti tidak diulang otomatis.
+
+## Simulasi uang saku
+
+- Menu **Uang Saku** menampilkan perkiraan per periode dari presensi yang tercatat: hari dibayar ÷ hari kerja × besaran kota penempatan.
+- **Potongan dirinci per alasan**: tidak hadir, ditolak, tidak diisi, dan izin mulai hari keempat. Bila Mentor sudah mengajukan, angka harinya mengikuti pengajuan itu.
+- Besaran terisi otomatis untuk DKI Jakarta dan Kota Semarang, Bandung, Bekasi, Surabaya, Medan, dan Makassar (Kepmenaker 252/2026). Daerah lain diisi sendiri, dan semua angka dapat diubah.
+- **Ini perkiraan, bukan angka resmi.** Besaran 2027 dan pajak setelah Desember 2026 belum masuk hitungan.

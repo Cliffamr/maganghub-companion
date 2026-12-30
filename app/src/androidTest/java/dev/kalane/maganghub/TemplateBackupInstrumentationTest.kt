@@ -7,7 +7,6 @@ import android.content.Intent
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -101,11 +100,11 @@ class TemplateBackupInstrumentationTest {
             val deadline = SystemClock.elapsedRealtime() + 5000
             var ready = false
             while (!ready && SystemClock.elapsedRealtime() < deadline) {
-                scenario.onActivity { ready = (field(it, "templateSpinner") as android.widget.Spinner).count == 2 }
+                scenario.onActivity { ready = (field(it, "templateRows") as ViewGroup).getChildAt(0).isClickable }
                 if (!ready) SystemClock.sleep(50)
             }
             assertTrue("Initial templates loaded", ready)
-            scenario.onActivity { (field(it, "templateSpinner") as android.widget.Spinner).setSelection(1) }
+            scenario.onActivity { (field(it, "templateRows") as ViewGroup).getChildAt(0).performClick() }
             instrumentation.waitForIdleSync()
             val edits = listOf("Unsaved B", "B".repeat(120), "L".repeat(130), "O".repeat(140))
             val names = listOf("nameText", "activityText", "lessonText", "obstaclesText")
@@ -123,7 +122,7 @@ class TemplateBackupInstrumentationTest {
             val refreshed = SystemClock.elapsedRealtime() + 5000
             var complete = false
             while (!complete && SystemClock.elapsedRealtime() < refreshed) {
-                scenario.onActivity { complete = (field(it, "templateSpinner") as android.widget.Spinner).count == 3 }
+                scenario.onActivity { complete = (field(it, "templateRows") as ViewGroup).let { rows -> (0 until rows.childCount).count { i -> rows.getChildAt(i).isClickable } } == 2 }
                 if (!complete) SystemClock.sleep(50)
             }
             assertTrue("Import refresh read back", complete)
@@ -135,7 +134,7 @@ class TemplateBackupInstrumentationTest {
                     assertEquals(2, editor.selectionStart); assertEquals(5, editor.selectionEnd)
                 }
                 assertEquals(template.id, field(activity, "selectedTemplateId"))
-                assertEquals(1, (field(activity, "templateSpinner") as android.widget.Spinner).selectedItemPosition)
+                assertEquals("The editor stays open", true, field(activity, "editorOpen"))
             }
             assertEquals(listOf(template.name, "Imported C"), store().templates().map { it.name })
             assertNull("Import cannot authorize a schedule", store().scheduled())
@@ -161,13 +160,13 @@ class TemplateBackupInstrumentationTest {
         try {
             ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
-                    val button = find(activity.window.decorView, "template_backup_export") as? Button
+                    val button = find(activity.window.decorView, "template_backup_export")
                     assertNotNull("Native export button missing", button); button!!.performClick()
                 }
                 assertEquals(0, creates)
                 device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Batal", java.util.regex.Pattern.CASE_INSENSITIVE))), 3000).click()
                 assertEquals(0, creates)
-                scenario.onActivity { activity -> (find(activity.window.decorView, "template_backup_export") as Button).performClick() }
+                scenario.onActivity { activity -> find(activity.window.decorView, "template_backup_export")!!.performClick() }
                 device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Pilih berkas", java.util.regex.Pattern.CASE_INSENSITIVE))), 3000).click()
                 instrumentation.waitForIdleSync()
                 assertEquals(1, creates)
@@ -193,14 +192,14 @@ class TemplateBackupInstrumentationTest {
         instrumentation.addMonitor(monitor)
         try {
             ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
-                scenario.onActivity { activity -> (find(activity.window.decorView, "template_backup_export") as Button).performClick() }
+                scenario.onActivity { activity -> find(activity.window.decorView, "template_backup_export")!!.performClick() }
                 device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Pilih berkas", java.util.regex.Pattern.CASE_INSENSITIVE))), 3000).click()
                 val exported = device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("Template diekspor sebagai JSON")), 5000)
                 assertTrue("Export must complete", exported)
                 val bytes = resolver.openInputStream(uri)!!.use { it.readBytes() }
                 assertEquals(listOf(template), TemplateBackup.decode(bytes))
                 val before = context.getSharedPreferences("maganghub_auto_submit", Context.MODE_PRIVATE).all.toMap()
-                scenario.onActivity { activity -> (find(activity.window.decorView, "template_backup_import") as Button).performClick() }
+                scenario.onActivity { activity -> find(activity.window.decorView, "template_backup_import")!!.performClick() }
                 assertTrue(device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.text("Pratinjau impor template")), 5000))
                 assertEquals(before, context.getSharedPreferences("maganghub_auto_submit", Context.MODE_PRIVATE).all)
                 device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Impor template", java.util.regex.Pattern.CASE_INSENSITIVE))), 3000).click()
@@ -231,7 +230,7 @@ class TemplateBackupInstrumentationTest {
         try {
             ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
-                    val button = find(activity.window.decorView, "template_backup_import") as? Button
+                    val button = find(activity.window.decorView, "template_backup_import")
                     assertNotNull("Native import button missing", button)
                     button!!.performClick()
                 }

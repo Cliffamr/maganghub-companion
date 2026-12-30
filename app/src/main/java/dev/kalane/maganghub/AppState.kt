@@ -28,7 +28,7 @@ class AppState(context: Context) {
         if (converted == null || (oldZone != null && oldZone != newZone)) {
             prefs.edit().remove("clock_json").remove("clock_basis").apply()
             clearStatus()
-            try { AutoSubmitStore(appContext).cancel() } catch (_: Exception) { }
+            try { AutoSubmitStore(appContext).interrupt("Jadwal dihentikan karena waktu server atau zona lokasi berubah.") } catch (_: Exception) { }
             AutoSubmitScheduler(appContext).cancel()
             if (converted == null) {
                 if (enabled) ReminderScheduler(appContext).reschedule()

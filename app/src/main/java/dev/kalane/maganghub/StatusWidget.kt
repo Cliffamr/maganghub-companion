@@ -30,15 +30,14 @@ class StatusWidget : AppWidgetProvider() {
             }
             val line = WidgetPresentation.of(status, checked, WidgetPresentation.zoneLabel(state.zoneId))
             val today = state.today()
-            val auto = if (!signedIn || today.isEmpty()) null else runCatching { AutoSubmitStore(context).scheduled() }.getOrNull()
-                ?.takeIf { it.date == today }?.let { WidgetPresentation.autoLine(it.state, it.sendMinute, it.message) }
+            val auto = if (!signedIn || today.isEmpty()) null else WidgetPresentation.autoToday(context, today, status)
             val date = WidgetPresentation.dateLabel(today)
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val clear = state.widgetClear
             return RemoteViews(context.packageName, if (clear) R.layout.widget_status_clear else R.layout.widget_status).apply {
                 setTextViewText(R.id.widget_title, line.title)
-                // Follows the "Kaca monokrom" style; the transparent widget keeps its own look.
+                // Follows the "Monokrom" style; the transparent widget keeps its own look.
                 if (!clear && AppTheme.style(context) == "mono") setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_background_mono)
                 // The round badge carries the status colour; the title stays white in both styles.
                 val badge = WidgetPresentation.badge(line.tone)
@@ -97,6 +96,24 @@ object WidgetPresentation {
         }
         return "Kirim ${AutoSubmitPolicy.timeLabel(sendMinute)} · $outcome"
     }
+
+    /** Shared by the widget and the home page: today's send, or a report that needs approval or a permission first. */
+    fun autoToday(context: Context, today: String, status: String): String? = runCatching {
+        val store = AutoSubmitStore(context)
+        val plan = store.scheduled()?.takeIf { it.date == today }
+        val reports = store.dated()
+        if (status == "pending" && DatedReportPolicy.awaitingApproval(reports, plan, AppState(context).serverClock(), AutoSubmitTime(context).get()))
+            "Laporan hari ini perlu disetujui"
+        else {
+            // Approved beforehand, and not set for sending yet.
+            val waiting = reports.firstOrNull { it.date == today && it.approved }?.takeIf { status == "pending" && plan?.state !in setOf("ARMED", "CLAIMED") }
+            when {
+                waiting == null -> plan?.let { autoLine(it.state, it.sendMinute, it.message) }
+                AutoSubmitScheduler.backgroundLocationAllowed(context) -> autoLine("ARMED", waiting.sendMinute!!, "")
+                else -> "Kirim otomatis perlu izin lokasi"
+            }
+        }
+    }.getOrNull()
 
     fun reminderLine(enabled: Boolean, start: Int, end: Int, slots: List<Int> = emptyList()): String = when {
         !enabled -> "Pengingat mati"

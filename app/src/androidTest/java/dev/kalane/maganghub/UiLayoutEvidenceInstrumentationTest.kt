@@ -154,10 +154,33 @@ class UiLayoutEvidenceInstrumentationTest {
                     }
                 }
             }
+            val datedText = "Isi sintetis untuk pengujian tampilan laporan bertanggal. ".repeat(3).trim()
+            val sampled = android.os.SystemClock.elapsedRealtime()
+            assertTrue(AppState(context).recordServerClock("""{"data":{"datetime":"2026-12-29T03:00:00Z","timezone":"Asia/Jakarta"}}""", sampled, sampled))
+            AutoSubmitStore(context).saveDated(DatedReport("44444444-4444-4444-8444-444444444444", "2026-12-30", datedText, datedText, datedText,
+                20 * 60, "Template sintetis dengan nama panjang untuk rapat dan dokumentasi layanan"))
+            AutoSubmitStore(context).save(ReportTemplate("55555555-5555-4555-8555-555555555555", "Rapat mingguan", datedText, datedText, datedText))
             ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
                 scenario.onActivity { a -> assertActivityTheme(a, theme) }
                 settle()
                 capture("ui-templates-$suffix")
+                scenario.onActivity { a -> assertVisibleTextBounds(a.window.decorView) }
+                val mode = AutoSubmitActivity::class.java
+                scenario.onActivity { a -> mode.getDeclaredMethod("openDated", String::class.java).apply { isAccessible = true }.invoke(a, "2026-12-30") }
+                settle()
+                capture("ui-dated-report-$suffix")
+                scenario.onActivity { a ->
+                    assertVisibleTextBounds(a.window.decorView)
+                    mode.getDeclaredMethod("openPlanner", String::class.java).apply { isAccessible = true }.invoke(a, "55555555-5555-4555-8555-555555555555")
+                }
+                settle()
+                capture("ui-planner-$suffix")
+                scenario.onActivity { a ->
+                    assertVisibleTextBounds(a.window.decorView)
+                    mode.getDeclaredMethod("openTemplate", ReportTemplate::class.java).apply { isAccessible = true }.invoke(a, null as Any?)
+                }
+                settle()
+                capture("ui-template-editor-$suffix")
                 scenario.onActivity { a -> assertVisibleTextBounds(a.window.decorView) }
                 if (requested == 360 && scale == 1f) {
                     lateinit var field: EditText
@@ -241,7 +264,7 @@ class UiLayoutEvidenceInstrumentationTest {
         val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
         for (attempt in 0 until 10) {
             var complete = false
-            var below = true
+            var missing = 0
             val viewport = Rect()
             scenario.onActivity { a ->
                 val label = text(a.window.decorView, value)
@@ -251,13 +274,15 @@ class UiLayoutEvidenceInstrumentationTest {
                 while (parent is View && parent !is android.widget.ScrollView) parent = parent.parent
                 assertTrue("Fixture belongs to a visible native scroll container", (parent as? View)?.getGlobalVisibleRect(viewport) == true)
                 val xy = IntArray(2); label.getLocationOnScreen(xy)
-                below = xy[1] + label.height > viewport.bottom
+                missing = xy[1] + label.height / 2 - viewport.centerY()
             }
             if (complete) break
             val x = viewport.centerX()
-            val top = viewport.top + viewport.height() / 4
-            val bottom = viewport.bottom - viewport.height() / 4
-            assertTrue("Native scroll gesture dispatch", device.swipe(x, if (below) bottom else top, x, if (below) top else bottom, 20))
+            // Drag by the distance that is still missing and hold before lifting. A fling jumps past the label on a long page
+            // (320dp at font 2.0) and can swing over it until the attempts run out.
+            val reach = (missing / 2).coerceIn(-viewport.height() / 4, viewport.height() / 4)
+            val end = android.graphics.Point(x, viewport.centerY() - reach)
+            assertTrue("Native scroll gesture dispatch", device.swipe(arrayOf(android.graphics.Point(x, viewport.centerY() + reach), end, end), 20))
             settle()
         }
         scenario.onActivity { a ->
@@ -339,6 +364,21 @@ class UiLayoutEvidenceInstrumentationTest {
             capture("ui-allowance-$suffix")
             revealAndCapture(scenario, rows[3].detail, "ui-allowance-status-$suffix")
             revealAndCapture(scenario, "Muat ulang", "ui-allowance-end-$suffix")
+        }
+        // The estimate with every kind of line: long source text, waiting and remaining days, and cuts.
+        ActivityScenario.launch(AllowanceActivity::class.java).use { scenario ->
+            settle()
+            val basis = AllowanceBasis(20, 6, 2, 10, listOf(AllowanceCut("Kehadiran ditolak", 1), AllowanceCut(AllowanceSimulationPolicy.LEAVE_CUT, 1)))
+            scenario.onActivity { it.renderAllowance(AllowanceSnapshot("ui-layout-fixture", AppState(context).sessionVersion,
+                periods.map { period -> AllowancePeriod(period.start, period.end) }, 0, "Kesiapan sintetis", emptyList(), false,
+                AllowanceCity("Kota Sintetis", 4_000_000), basis)) }
+            settle()
+            scenario.onActivity { a ->
+                assertActivityTheme(a, theme); assertCompactHeader(a); assertReadOnly(a.window.decorView)
+                assertFullText(a.window.decorView, "Simulasi uang saku", "Rp3.600.000", "Rp4.000.000", "Rp1.200.000", "Kehadiran ditolak, 1 hari", "Izin lebih dari 3 hari, 1 hari")
+            }
+            capture("ui-allowance-simulation-$suffix")
+            revealAndCapture(scenario, "Potongan", "ui-allowance-simulation-cuts-$suffix")
         }
         val claimRows = listOf(
             AllowanceRow("Diajukan Mentor", "2028-02-27 13:55 WIB"), AllowanceRow("Total hari kerja", "4"), AllowanceRow("Hari dibayar", "3"),

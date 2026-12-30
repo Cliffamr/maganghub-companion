@@ -97,6 +97,7 @@ class NightModeInstrumentationTest {
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync()
                 val values = linkedMapOf("nameText" to "Fixture belum disimpan", "activityText" to "a".repeat(110),
                     "lessonText" to "b".repeat(120), "obstaclesText" to "c".repeat(130))
+                scenario.onActivity { activity -> activity.window.decorView.findViewWithTag<View>("template_add").performClick() }
                 scenario.onActivity { activity -> values.forEach { (field, value) ->
                     (activity.javaClass.getDeclaredField(field).apply { isAccessible = true }.get(activity) as EditText).setText(value)
                 } }
@@ -105,6 +106,7 @@ class NightModeInstrumentationTest {
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync()
                 scenario.onActivity { activity ->
                     assertEquals(Configuration.UI_MODE_NIGHT_YES, activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
+                    assertFalse("The editor stays open", activity.window.decorView.findViewWithTag<View>("template_add").isShown)
                     values.forEach { (field, value) ->
                         assertEquals("Unsaved editor survives theme recreation: $field", value,
                             (activity.javaClass.getDeclaredField(field).apply { isAccessible = true }.get(activity) as EditText).text.toString())

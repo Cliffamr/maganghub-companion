@@ -13,7 +13,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Small encrypted, process-safe store for templates and one dated report. */
+/** Small encrypted, process-safe store for templates, reports prepared for one date, and one approved send. */
 class AutoSubmitStore(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -29,26 +29,68 @@ class AutoSubmitStore(context: Context) {
         if (index < 0) require(root.templates.size < MAX_TEMPLATES) { "Maksimal 20 template." }
         val updated = root.templates.toMutableList()
         if (index < 0) updated += template.copy() else updated[index] = template.copy()
-        writeLocked(Root(updated, root.scheduled?.copy()))
+        writeLocked(root.copy(templates = updated))
     }
 
     /** One validated encrypted commit; an existing dated authorization is never changed. */
     fun importTemplates(incoming: List<ReportTemplate>) = synchronized(SessionVault.SESSION_LOCK) {
         val root = readLocked()
         val merged = TemplateBackup.merge(root.templates, incoming)
-        if (incoming.isNotEmpty()) writeLocked(Root(merged, root.scheduled?.copy()))
+        if (incoming.isNotEmpty()) writeLocked(root.copy(templates = merged))
     }
 
     fun delete(id: String) = synchronized(SessionVault.SESSION_LOCK) {
         require(AutoSubmitPolicy.validUuid(id)) { "ID template tidak valid." }
         val root = readLocked()
         val updated = root.templates.filterNot { it.id == id }
-        var plan = root.scheduled?.copy()
-        if (plan?.templateId == id && plan.state == "ARMED") {
-            plan = plan.copy(state = "CANCELLED", message = "Jadwal dibatalkan karena template dihapus.")
-        }
-        if (updated.size != root.templates.size || plan != root.scheduled) writeLocked(Root(updated, plan))
+        val plan = withoutApproval(root.scheduled, id, "Jadwal dibatalkan karena template dihapus.")
+        if (updated.size != root.templates.size || plan != root.scheduled) writeLocked(root.copy(templates = updated, scheduled = plan))
     }
+
+    /** Reports the user wrote for one date each, oldest date first. An approval by another account counts as none. */
+    fun dated(): List<DatedReport> = synchronized(SessionVault.SESSION_LOCK) {
+        val owner = SessionVault(app).ownerId()
+        readLocked().dated.map { if (owner != null && it.approvedBy != owner) it.copy(approvedBy = "") else it }.sortedBy { it.date }
+    }
+
+    /** One report per date, approved here only for a later date. Text set for sending today is locked until that is cancelled. */
+    fun saveDated(report: DatedReport) = synchronized(SessionVault.SESSION_LOCK) {
+        require(DatedReportPolicy.valid(report)) { "Laporan tanggal ini tidak valid." }
+        require(!report.approved || SessionVault(app).ownerId() == report.approvedBy &&
+            AppState(app).today().let { it.isNotEmpty() && report.date > it }) { "Persetujuan ini hanya untuk tanggal yang akan datang pada akun yang masuk." }
+        val root = readLocked()
+        require(root.dated.none { it.date == report.date && it.id != report.id }) { "Sudah ada laporan untuk tanggal ini." }
+        val previous = root.dated.firstOrNull { it.id == report.id }
+        if (previous == report) return@synchronized
+        require(root.scheduled?.let { it.templateId == report.id && it.state in setOf("ARMED", "CLAIMED") } != true) {
+            "Laporan ini sudah disetujui. Batalkan jadwal sebelum mengubah isinya."
+        }
+        require(previous != null || root.dated.size < DatedReportPolicy.MAX_REPORTS) {
+            "Maksimal ${DatedReportPolicy.MAX_REPORTS} laporan bertanggal. Hapus yang sudah lewat."
+        }
+        writeLocked(root.copy(dated = root.dated.filterNot { it.id == report.id } + report))
+    }
+
+    fun deleteDated(id: String) = synchronized(SessionVault.SESSION_LOCK) {
+        require(AutoSubmitPolicy.validUuid(id)) { "ID laporan tidak valid." }
+        val root = readLocked()
+        val updated = root.dated.filterNot { it.id == id }
+        val plan = withoutApproval(root.scheduled, id, "Jadwal dibatalkan karena laporan tanggal ini dihapus.")
+        if (updated.size != root.dated.size || plan != root.scheduled) writeLocked(root.copy(dated = updated, scheduled = plan))
+    }
+
+    /** The user takes back the approval of one report that is not set for sending yet. */
+    fun withdraw(id: String) = synchronized(SessionVault.SESSION_LOCK) {
+        val root = readLocked()
+        if (root.dated.any { it.id == id && it.approved }) writeLocked(root.copy(dated = unapproved(root.dated, id)))
+    }
+
+    /** [id] null takes every approval back. */
+    private fun unapproved(reports: List<DatedReport>, id: String? = null) =
+        reports.map { if (id == null || it.id == id) it.copy(approvedBy = "") else it }
+
+    private fun withoutApproval(plan: ScheduledReport?, source: String, message: String): ScheduledReport? =
+        if (plan?.templateId == source && plan.state == "ARMED") plan.copy(state = "CANCELLED", message = message) else plan
 
     fun scheduled(): ScheduledReport? = synchronized(SessionVault.SESSION_LOCK) {
         readLocked().scheduled?.copy()
@@ -59,11 +101,22 @@ class AutoSubmitStore(context: Context) {
         require(validReport(report)) { "Laporan terjadwal tidak valid." }
         require(SessionVault(app).hasSession()) { "Login resmi diperlukan." }
         require(AppState(app).sessionVersion == report.sessionVersion) { "Sesi laporan sudah berubah." }
-        require(AutoSubmitPolicy.delay(AppState(app).serverClock(), report.date, report.sendMinute) != null) {
+        val root = readLocked()
+        val prepared = root.dated.firstOrNull { it.id == report.templateId }
+        val clock = AppState(app).serverClock()
+        // Only an approval that already exists may still start after the send time, inside the window.
+        val start = if (prepared?.approvedBy == report.ownerId) AutoSubmitPolicy.startDelay(clock, report.date, report.sendMinute)
+            else AutoSubmitPolicy.delay(clock, report.date, report.sendMinute)
+        require(start != null) {
             "Jadwal harus dibuat sebelum ${AutoSubmitPolicy.timeLabel(report.sendMinute)} menurut waktu server hari ini."
         }
-        val root = readLocked()
-        require(root.templates.any { it.id == report.templateId }) { "Template tidak ditemukan." }
+        require(prepared != null || root.templates.any { it.id == report.templateId }) { "Template tidak ditemukan." }
+        // A prepared report is approved for its own date and time with exactly the text that was saved.
+        require(prepared == null || (prepared.date == report.date && prepared.activity == report.activity &&
+            prepared.lesson == report.lesson && prepared.obstacles == report.obstacles &&
+            (prepared.sendMinute == null || prepared.sendMinute == report.sendMinute))) {
+            "Laporan ini khusus untuk tanggal lain, atau isi atau jamnya sudah berubah."
+        }
         val existing = root.scheduled
         if (existing != null) {
             require(existing.state != "CLAIMED") { "Laporan sedang diproses; periksa riwayat." }
@@ -71,9 +124,12 @@ class AutoSubmitStore(context: Context) {
             require(!(sameAccountDate && existing.state in TERMINAL_DUPLICATE_STATES)) {
                 "Laporan tanggal ini sudah memiliki hasil." 
             }
-            require(existing.state != "ARMED") { "Sudah ada jadwal aktif." }
+            // One left over from an earlier date can no longer be sent, so it does not hold up today's report.
+            require(existing.state != "ARMED" || existing.date < report.date) { "Sudah ada jadwal aktif." }
         }
-        writeLocked(Root(root.templates.map { it.copy() }, report.copy()))
+        writeLocked(root.copy(scheduled = report, dated = root.dated.map {
+            if (it.id == report.templateId) it.copy(approvedBy = report.ownerId, sendMinute = report.sendMinute) else it
+        }))
     }
 
     fun claim(id: String, version: Long): ScheduledReport? = synchronized(SessionVault.SESSION_LOCK) {
@@ -83,7 +139,7 @@ class AutoSubmitStore(context: Context) {
         val plan = root.scheduled ?: return@synchronized null
         if (plan.id != id || plan.state != "ARMED" || plan.sessionVersion != version) return@synchronized null
         val claimed = plan.copy(state = "CLAIMED")
-        writeLocked(Root(root.templates.map { it.copy() }, claimed))
+        writeLocked(root.copy(scheduled = claimed))
         claimed
     }
 
@@ -96,24 +152,33 @@ class AutoSubmitStore(context: Context) {
         require(listOf(plan.activity, plan.lesson, plan.obstacles).none { message.contains(it) }) {
             "Pesan hasil tidak boleh memuat isi laporan."
         }
-        writeLocked(Root(root.templates.map { it.copy() }, plan.copy(state = state, message = message)))
+        // A confirmed prepared report is finished; its text stays in the official history and in the result below.
+        // Any other result uses the approval up, so nothing tries again without the user.
+        val dated = if (state == "SENT") root.dated.filterNot { it.id == plan.templateId } else unapproved(root.dated, plan.templateId)
+        writeLocked(root.copy(dated = dated, scheduled = plan.copy(state = state, message = message)))
     }
 
-    fun cancel() = synchronized(SessionVault.SESSION_LOCK) {
+    /** The user's own decision: the approval goes too, so the report is not sent unless it is approved again. */
+    fun cancel() = stop("Jadwal dibatalkan oleh pengguna.", keepApproval = false)
+
+    /** A technical stop, such as a lost server clock. A dated report stays approved and is set again once that is solved. */
+    fun interrupt(message: String) = stop(message, keepApproval = true)
+
+    private fun stop(message: String, keepApproval: Boolean) = synchronized(SessionVault.SESSION_LOCK) {
         val root = readLocked()
         val plan = root.scheduled ?: return@synchronized
         val next = when (plan.state) {
-            "ARMED" -> plan.copy(state = "CANCELLED", message = "Jadwal dibatalkan oleh pengguna.")
+            "ARMED" -> plan.copy(state = "CANCELLED", message = message)
             "CLAIMED" -> plan.copy(state = "UNCERTAIN", message = "Permintaan yang sudah terkirim tidak bisa dibatalkan.")
             else -> return@synchronized
         }
-        writeLocked(Root(root.templates.map { it.copy() }, next))
+        writeLocked(root.copy(scheduled = next, dated = if (keepApproval && plan.state == "ARMED") root.dated else unapproved(root.dated, plan.templateId)))
     }
 
-    /** Logout revokes dated authorization without deleting reusable template content. */
+    /** Logout takes back every approval without deleting templates or reports the user wrote. */
     fun clearSchedule() = synchronized(SessionVault.SESSION_LOCK) {
         val root = readLocked()
-        if (root.scheduled != null) writeLocked(Root(root.templates, null))
+        if (root.scheduled != null || root.dated.any { it.approved }) writeLocked(root.copy(scheduled = null, dated = unapproved(root.dated)))
     }
 
     fun clear() = synchronized(SessionVault.SESSION_LOCK) {
@@ -138,7 +203,7 @@ class AutoSubmitStore(context: Context) {
     private fun readLocked(): Root {
         val encoded = prefs.getString(KEY_CIPHERTEXT, null)
         val encodedIv = prefs.getString(KEY_IV, null)
-        if (encoded == null && encodedIv == null) return Root(emptyList(), null)
+        if (encoded == null && encodedIv == null) return Root(emptyList(), emptyList(), null)
         if (encoded.isNullOrBlank() || encodedIv.isNullOrBlank() ||
             encoded.length > MAX_ENCODED || encodedIv.length > MAX_ENCODED
         ) throw IllegalStateException("Penyimpanan otomatis rusak")
@@ -179,6 +244,16 @@ class AutoSubmitStore(context: Context) {
             templates.put(item)
         }
         val result = JSONObject().put("version", 1).put("templates", templates)
+        if (root.dated.isNotEmpty()) result.put("dated", JSONArray().apply {
+            root.dated.forEach {
+                val item = JSONObject().put("id", it.id).put("date", it.date).put("activity", it.activity)
+                    .put("lesson", it.lesson).put("obstacles", it.obstacles)
+                if (it.sendMinute != null) item.put("send_minute", it.sendMinute)
+                if (it.source.isNotEmpty()) item.put("source", it.source)
+                if (it.approved) item.put("approved_by", it.approvedBy)
+                put(item)
+            }
+        })
         root.scheduled?.let { result.put("scheduled", encodeReport(it)) }
         return result
     }
@@ -215,7 +290,30 @@ class AutoSubmitStore(context: Context) {
             scheduledValue is JSONObject -> decodeReport(scheduledValue)
             else -> throw IllegalStateException("Penyimpanan otomatis rusak")
         }
-        return Root(templates, scheduled)
+        return Root(templates, decodeDated(root.opt("dated")), scheduled)
+    }
+
+    /** Stores written before prepared reports existed have no "dated" key. */
+    private fun decodeDated(value: Any?): List<DatedReport> {
+        if (value == null) return emptyList()
+        if (value !is JSONArray || value.length() > DatedReportPolicy.MAX_REPORTS) throw IllegalStateException("Penyimpanan otomatis rusak")
+        val reports = (0 until value.length()).map { index ->
+            val item = value.optJSONObject(index) ?: throw IllegalStateException("Penyimpanan otomatis rusak")
+            DatedReport(requiredString(item, "id"), requiredString(item, "date"), requiredString(item, "activity"),
+                requiredString(item, "lesson"), requiredString(item, "obstacles"),
+                // Reports saved by 0.21.0 have neither key: they follow the default time and have no template.
+                when (val raw = item.opt("send_minute")) {
+                    null -> null
+                    is Int -> raw
+                    else -> throw IllegalStateException("Penyimpanan otomatis rusak")
+                },
+                if (item.has("source")) requiredString(item, "source") else "",
+                // Reports saved before 0.24.0 were never approved in advance, so they still ask on their own date.
+                if (item.has("approved_by")) requiredString(item, "approved_by") else "")
+        }
+        if (!reports.all(DatedReportPolicy::valid) || reports.distinctBy { it.id }.size != reports.size ||
+            reports.distinctBy { it.date }.size != reports.size) throw IllegalStateException("Penyimpanan otomatis rusak")
+        return reports
     }
 
     private fun decodeReport(item: JSONObject): ScheduledReport {
@@ -264,7 +362,7 @@ class AutoSubmitStore(context: Context) {
         return generator.generateKey()
     }
 
-    private data class Root(val templates: List<ReportTemplate>, val scheduled: ScheduledReport?)
+    private data class Root(val templates: List<ReportTemplate>, val dated: List<DatedReport>, val scheduled: ScheduledReport?)
 
     internal companion object {
         const val PREFS = "maganghub_auto_submit"

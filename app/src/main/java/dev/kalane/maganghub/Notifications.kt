@@ -75,6 +75,24 @@ class Notifications(context: Context) {
         notifySafely(2004, notification)
     }
 
+    /** Today's report needs approval, will be sent, or cannot be sent yet; carries no report text. */
+    internal fun showDatedReport(sendMinute: Int, notice: DayNotice) {
+        val time = AutoSubmitPolicy.timeLabel(sendMinute)
+        val (title, text) = when (notice) {
+            DayNotice.APPROVE -> "Laporan hari ini menunggu persetujuan" to "Tinjau dan setujui sebelum pukul $time agar terkirim otomatis. Tanpa persetujuan, laporan tidak dikirim."
+            DayNotice.SCHEDULED -> "Laporan hari ini dikirim pukul $time" to "Tidak masuk, izin, atau kegiatannya berbeda? Ketuk untuk membatalkan atau mengubahnya sebelum pukul $time."
+            DayNotice.BLOCKED -> "Laporan hari ini belum bisa dikirim" to "Lokasi belum diizinkan sepanjang waktu. Ketuk untuk mengizinkannya sebelum pukul $time, atau isi presensi sendiri."
+        }
+        notifySafely(ID_DATED, NotificationCompat.Builder(appContext, CHANNEL_REMINDER)
+            .setSmallIcon(R.drawable.ic_notification).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentTitle(title)
+            .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT).setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(openMainIntent("dated", REQUEST_DATED)).setAutoCancel(true).build())
+    }
+
+    internal fun cancelDatedReport() { manager.cancel(ID_DATED) }
+
     fun updateAvailable(version: String, prerelease: Boolean) {
         val text = "Versi $version${if (prerelease) " (uji)" else ""} siap diunduh. Ketuk untuk memeriksa dan memasang."
         notifySafely(ID_UPDATE, NotificationCompat.Builder(appContext, CHANNEL_UPDATE)
@@ -95,6 +113,7 @@ class Notifications(context: Context) {
         manager.cancel(ID_ALARM)
         manager.cancel(ID_STATUS)
         manager.cancel(2004)
+        manager.cancel(ID_DATED)
     }
 
     internal fun cancelReminderAndAlarm() {
@@ -196,6 +215,8 @@ class Notifications(context: Context) {
         const val REQUEST_MAIN = 2100
         const val REQUEST_FILL = 2101
         const val REQUEST_UPDATE = 2102
+        const val REQUEST_DATED = 2103
         const val ID_UPDATE = 2007 // after AutoSubmitRuntime progress 2006
+        const val ID_DATED = 2008
     }
 }
