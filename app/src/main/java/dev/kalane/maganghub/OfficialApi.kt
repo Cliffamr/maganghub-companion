@@ -45,17 +45,7 @@ class OfficialApi(context: Context) {
             val clockStarted = android.os.SystemClock.elapsedRealtime()
             val clockResponse = request("/system/time", "GET", clockCredentials)
             val clockReceived = android.os.SystemClock.elapsedRealtime()
-            synchronized(SessionVault.SESSION_LOCK) {
-                if (state.sessionVersion != version) return false
-                val synced = state.recordPlacementClock(if (clockResponse.status == 200) clockResponse.body else "{}", clockStarted, clockReceived, profile)
-                if (!synced && state.serverClock() == null) {
-                    state.lastMessage = "Waktu server atau zona lokasi magang belum dapat diverifikasi; alarm belum dijadwalkan."
-                    return false
-                }
-            }
-            val success = handleHome(version, finalResponse)
-            if (state.enabled && state.serverClock() != null) ReminderScheduler(appContext).reschedule()
-            return success
+            return store(version, finalResponse, profile, if (clockResponse.status == 200) clockResponse.body else "{}", clockStarted, clockReceived)
         } catch (_: Exception) {
             updateFailure(
                 version,
@@ -64,6 +54,24 @@ class OfficialApi(context: Context) {
             )
             return false
         }
+    }
+
+    /** The same bookkeeping as [check], for answers a verified account load already holds. */
+    internal fun record(version: Long, home: JSONObject, profile: JSONObject, clock: HomeReads.Clock): Boolean =
+        store(version, HttpResponse(HttpURLConnection.HTTP_OK, home.toString(), false), profile, clock.body, clock.started, clock.received)
+
+    private fun store(version: Long, home: HttpResponse, profile: JSONObject, clock: String, clockStarted: Long, clockReceived: Long): Boolean {
+        synchronized(SessionVault.SESSION_LOCK) {
+            if (state.sessionVersion != version) return false
+            val synced = state.recordPlacementClock(clock, clockStarted, clockReceived, profile)
+            if (!synced && state.serverClock() == null) {
+                state.lastMessage = "Waktu server atau zona lokasi magang belum dapat diverifikasi; alarm belum dijadwalkan."
+                return false
+            }
+        }
+        val success = handleHome(version, home)
+        if (state.enabled && state.serverClock() != null) ReminderScheduler(appContext).reschedule()
+        return success
     }
 
     fun disconnect() {

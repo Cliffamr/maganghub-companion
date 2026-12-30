@@ -41,3 +41,46 @@ object ParticipantHomePresentation {
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 }
+
+/** What the "Hari Ini" card may say. Old or missing data stays unknown; it is never turned into "belum diisi". */
+internal object HomeStatusPolicy {
+    private val terminal = setOf("complete", "off_day")
+
+    /**
+     * [cached] is the widget's own status: verified by the server for today, and "pending" only while that check is under
+     * 45 minutes old. While [refreshing] it stays in view instead of a waiting screen.
+     */
+    fun resolve(refreshing: Boolean, cached: String, lifecycle: String, home: ParticipantHome?, date: String, clockKnown: Boolean): String {
+        if (refreshing) return when {
+            !clockKnown || date.isEmpty() -> "loading"
+            lifecycle == "UPCOMING" -> "upcoming"
+            lifecycle == "INACTIVE" -> "inactive"
+            cached in terminal -> cached
+            home != null && home.date == date && home.hasAttendance == true -> "complete"
+            // The survey gate is not part of the widget's data, so "belum diisi" needs this session's own earlier answer.
+            cached == "pending" && lifecycle == "ACTIVE" && home != null && home.date == date && home.surveyBlocked != null ->
+                if (home.surveyBlocked) "survey" else "pending"
+            else -> "loading"
+        }
+        return when {
+            lifecycle == "UPCOMING" -> "upcoming"
+            lifecycle == "INACTIVE" -> "inactive"
+            // Recorded attendance or an official day off holds for the rest of the day, also when the connection fails.
+            home == null && clockKnown && cached in terminal -> cached
+            lifecycle != "ACTIVE" || home == null || home.date != date || home.hasAttendance == null || home.offDay == null -> "unknown"
+            home.offDay -> "off_day"
+            home.hasAttendance -> "complete"
+            home.surveyBlocked == true -> "survey"
+            home.surveyBlocked == null || !clockKnown -> "unknown"
+            else -> "pending"
+        }
+    }
+
+    /** When the shown status was last confirmed. Empty for states that claim nothing about today's report. */
+    fun checkedLine(status: String, time: String?, refreshing: Boolean, verifiedNow: Boolean): String = when {
+        time == null || status !in setOf("complete", "off_day", "pending", "survey") -> ""
+        refreshing -> "Dicek $time, sedang diperbarui…"
+        verifiedNow -> "Dicek $time"
+        else -> "Dicek $time, belum bisa diperbarui"
+    }
+}

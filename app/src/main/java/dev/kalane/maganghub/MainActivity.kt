@@ -67,9 +67,15 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
     private var photoKey = ""
     private var participantHome: ParticipantHome? = null
     private var loading = false
+    /** This refresh has delivered today's status; warnings and counts may still be on their way. */
+    private var statusReady = false
+    /** The last refresh was refused rather than interrupted, so nothing remembered may be shown as valid. */
+    private var accountRejected = false
+    private var statusCheckedAt = 0L
     private var rebuilding = false
     private var statusView: TextView? = null
     private var supportView: TextView? = null
+    private var checkedView: TextView? = null
     private var dayView: TextView? = null
     private var deadlineView: TextView? = null
     private var primaryButton: android.widget.Button? = null
@@ -236,7 +242,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         val generation = state.sessionVersion
         if (accountGeneration == generation) return false
         accountGeneration = generation
-        loading = false
+        loading = false; statusReady = false; accountRejected = false; statusCheckedAt = 0L
         profile = null
         profileVersion = -1L
         participantHome = null
@@ -252,7 +258,8 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         synchronizeAccountSession()
         if (state.sessionVersion != version) return
         loading = false
-        if (profileVersion != version || error !is AttendanceRepositoryException || !error.retryable) profile = null
+        accountRejected = error !is AttendanceRepositoryException || !error.retryable
+        if (profileVersion != version || accountRejected) profile = null
         participantHome = null
         profileVersion = version
         accountError = if (error is AttendanceRepositoryException) error.message.orEmpty()
@@ -271,7 +278,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
     private fun render() {
         rebuilding = true
         content.removeAllViews()
-        clockView = null; autoView = null; statusView = null; supportView = null; dayView = null; deadlineView = null; primaryButton = null; illustration = null
+        clockView = null; autoView = null; statusView = null; supportView = null; checkedView = null; dayView = null; deadlineView = null; primaryButton = null; illustration = null
         when (page) {
             "Pengingat" -> renderReminders()
             "Akun" -> renderAccount()
@@ -292,7 +299,8 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         val copy = NativeUi.column(this)
         copy.addView(NativeUi.text(this, profile?.optString("name")?.takeIf { it.isNotBlank() }?.let { "Halo, $it" } ?: "Halo, Peserta", 24, NativeUi.INK, true))
         val company = profile?.optString("internship_company")?.takeIf { it.isNotBlank() }
-            ?: profile?.optString("company")?.takeIf { it.isNotBlank() } ?: "Masuk untuk melihat aktivitas magang Anda."
+            ?: profile?.optString("company")?.takeIf { it.isNotBlank() }
+            ?: if (loading) "Memuat data akun Anda…" else "Masuk untuk melihat aktivitas magang Anda."
         copy.addView(NativeUi.space(this, 6))
         copy.addView(NativeUi.text(this, company, 16, NativeUi.MUTED))
         row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
@@ -313,7 +321,7 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
                 notice.addView(NativeUi.text(this, "Ikuti arahan mentor dan penyelenggara. Informasi ini tidak mengubah hak pengisian laporan.", 14, NativeUi.MUTED))
                 content.addView(notice); content.addView(NativeUi.space(this, 14))
             }
-            if (!home.warningsKnown) {
+            if (!home.warningsKnown && !home.detailsPending) {
                 content.addView(NativeUi.text(this, "Peringatan ketidakhadiran belum dapat diverifikasi.", 14, NativeUi.MUTED))
                 content.addView(NativeUi.space(this, 14))
             }
@@ -384,6 +392,8 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         center.addView(NativeUi.space(this, 8))
         supportView = NativeUi.text(this, "Masuk ke akun resmi, lalu periksa status laporan hari ini.", 16, NativeUi.MUTED).apply { gravity = Gravity.CENTER }
         center.addView(supportView)
+        checkedView = NativeUi.text(this, "", 13, NativeUi.MUTED).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0); visibility = View.GONE }
+        center.addView(checkedView)
         primaryButton = NativeUi.button(this, "Isi Laporan Hari Ini", true) { startActivity(Intent(this, AttendanceActivity::class.java)) }.apply {
             id = PRESENCE_ID; minHeight = dp(56); minimumHeight = dp(56); gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) }
@@ -404,7 +414,10 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         content.addView(NativeUi.sectionTitle(this, "Informasi Aktivitas"))
         content.addView(NativeUi.space(this, 12))
         participantHome?.takeIf { it.sessionVersion == state.sessionVersion }?.let { home ->
-            if (home.revisionCount == null || home.pendingCount == null) {
+            if (home.detailsPending) {
+                content.addView(NativeUi.text(this, "Memuat informasi aktivitas…", 14, NativeUi.MUTED))
+                content.addView(NativeUi.space(this, 12))
+            } else if (home.revisionCount == null || home.pendingCount == null) {
                 content.addView(NativeUi.text(this, "Informasi aktivitas belum dapat diverifikasi. Muat ulang untuk mencoba lagi.", 14, NativeUi.MUTED))
             } else {
                 if (home.revisionCount > 0 && home.oldestRevision != null) {
@@ -799,30 +812,39 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         }
         if (profileVersion != generation) { profile = null; participantHome = null; accountError = "" }
         loading = true
+        statusReady = false
         render()
         executor.execute {
             try {
                 SessionRenewal.prepare(applicationContext)
-                val account = ParticipantAccountRepository(this).load()
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed) synchronizeAccountSession()
-                    if (!isFinishing && !isDestroyed && generation == state.sessionVersion) {
-                        loading = false
-                        profile = account.profile
-                        profileVersion = generation
-                        participantHome = account.home
-                        accountError = account.homeError
-                        if (page == "Akun" || page == "Perkembangan") startSummary(true)
-                        loadPhoto()
-                        render()
-                    }
-                }
+                val account = ParticipantAccountRepository(this).load { today -> runOnUiThread { showAccount(today, generation, false) } }
+                runOnUiThread { showAccount(account, generation, true) }
                 // Clock/reminder synchronization is optional; it must not block or erase the verified profile.
-                try { OfficialApi(this).check() } catch (_: Exception) { /* Keep verified account data. */ }
+                if (!account.recorded) try { OfficialApi(this).check() } catch (_: Exception) { /* Keep verified account data. */ }
             } catch (error: Exception) {
                 runOnUiThread { applyAccountFailure(error, generation) }
             }
         }
+    }
+
+    /** Called twice per refresh: first with today's status, then with the warnings and counts added. */
+    internal fun showAccount(account: ParticipantAccount, generation: Long, done: Boolean) {
+        if (isFinishing || isDestroyed) return
+        synchronizeAccountSession()
+        if (generation != state.sessionVersion) return
+        accountRejected = false
+        profile = account.profile
+        profileVersion = generation
+        participantHome = account.home?.let { if (it.detailsPending) it.withDetailsOf(participantHome) else it }
+        accountError = account.homeError
+        if (account.home != null) statusCheckedAt = state.serverNow() ?: 0L
+        statusReady = true
+        if (done) {
+            loading = false
+            if (page == "Akun" || page == "Perkembangan") startSummary(true)
+            loadPhoto()
+        }
+        render()
     }
 
     private fun refreshStatus() {
@@ -836,17 +858,11 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
         val home = participantHome?.takeIf { it.sessionVersion == state.sessionVersion }
         val date = homeDate()
         val lifecycle = ParticipantHomePresentation.lifecycle(profile, date)
-        val status = when {
-            loading -> "loading"
-            lifecycle == "UPCOMING" -> "upcoming"
-            lifecycle == "INACTIVE" -> "inactive"
-            lifecycle != "ACTIVE" || home == null || home.date != date || home.hasAttendance == null || home.offDay == null -> "unknown"
-            home.offDay -> "off_day"
-            home.hasAttendance -> "complete"
-            home.surveyBlocked == true -> "survey"
-            home.surveyBlocked == null || clock == null -> "unknown"
-            else -> "pending"
-        }
+        val refreshing = loading && (!statusReady || clock == null)
+        // Only for the account this screen has asked about, and never after the server refused it.
+        val remembered = !accountRejected && (refreshing || (home == null && profileVersion == state.sessionVersion))
+        val cached = if (remembered) state.evaluate().optString("status") else ""
+        val status = HomeStatusPolicy.resolve(refreshing, cached, lifecycle, home, date, clock != null)
         statusView?.text = when (status) {
             "loading" -> "Mengecek laporan hari ini"
             "upcoming" -> "Program magang belum dimulai"
@@ -863,9 +879,15 @@ class MainActivity : ThemedActivity(), SharedPreferences.OnSharedPreferenceChang
             "inactive" -> ParticipantHomePresentation.reason(profile)
             "complete" -> "Laporan dan kehadiran Anda sudah tercatat."
             "pending" -> "Silakan isi laporan harian Anda hari ini. Kehadiran akan tercatat bersamaan."
-            "off_day" -> (home?.holidayName?.takeIf { it.isNotBlank() } ?: "Jadwal libur posisi Anda") + ". Laporan harian dan kehadiran tidak perlu diisi."
+            "off_day" -> (home?.holidayName?.takeIf { it.isNotBlank() } ?: if (home == null) "Hari libur atau jadwal libur resmi" else "Jadwal libur posisi Anda") + ". Laporan harian dan kehadiran tidak perlu diisi."
             "survey" -> "Isi survei akhir program terlebih dahulu agar presensi dan laporan dapat dikirim."
             else -> "Status akun, waktu server atau laporan belum terverifikasi. Muat ulang atau masuk kembali."
+        }
+        checkedView?.let {
+            val time = maxOf(statusCheckedAt, state.lastCheckedAt).takeIf { at -> clock != null && at > 0 }
+                ?.let { at -> Instant.ofEpochMilli(at).atZone(state.zone()).format(DateTimeFormatter.ofPattern("HH.mm")) }
+            it.text = HomeStatusPolicy.checkedLine(status, time, refreshing, home != null)
+            it.visibility = if (it.text.isEmpty()) View.GONE else View.VISIBLE
         }
         dayView?.text = try { LocalDate.parse(date).format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale)) } catch (_: Exception) { "Tanggal server belum tersedia" }
         (deadlineView?.parent as? View)?.visibility = if (clock != null && status in setOf("pending", "survey")) View.VISIBLE else View.GONE

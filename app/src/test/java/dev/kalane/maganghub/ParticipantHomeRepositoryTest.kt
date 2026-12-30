@@ -8,7 +8,7 @@ import org.junit.Test
 
 class ParticipantHomeRepositoryTest {
     private class Transport : AttendanceTransport {
-        val requests = mutableListOf<AttendanceRequest>()
+        val requests: MutableList<AttendanceRequest> = java.util.Collections.synchronizedList(mutableListOf())
         var home = JSONObject().put("date", "2028-01-10").put("has_attendance", false)
             .put("is_scheduled_off_day", false).put("is_holiday", false)
         var warnings = JSONArray()
@@ -89,7 +89,8 @@ class ParticipantHomeRepositoryTest {
         assertEquals(true, value(data, "UnderSupervision"))
         assertEquals(1, warnings(data).size)
         assertEquals("current", value(warnings(data).single(), "Id"))
-        assertEquals(listOf("/users/me", "/users/me/home", "/participant-absence-warnings/me", "/surveys", "/attendances", "/daily-logs"), t.requests.map { it.path })
+        // Order is free because independent reads start together; asking for anything twice is not.
+        assertEquals(listOf("/attendances", "/daily-logs", "/participant-absence-warnings/me", "/surveys", "/users/me", "/users/me/home"), t.requests.map { it.path }.sorted())
         assertTrue(t.requests.all { it.method == "GET" && it.body == null })
         assertFalse(t.requests.any { it.path.startsWith("/participants/") })
     }

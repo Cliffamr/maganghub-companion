@@ -129,3 +129,12 @@ User feedback on 0.23.0: too rounded, and the floating dock is not clean. Direct
 - Bottom bar (`TabBar`, `tabbedPage`): full width, solid surface, hairline on top, in the layout flow. Content never passes behind it. `LiquidGlass`, the status strip and the clock line above the tabs are gone; the server clock sits beside "Hari Ini" and today's schedule in the menu row "Kirim Otomatis".
 - Kirim Otomatis (`ScheduleViews`): a "today" panel with the one next action, then "Jadwal kirim", "Template saya" and "Pengaturan" as hairline lists. "Jadwal baru" is its own page: report, date, time, save.
 - Uang Saku (`AllowanceSimulationView`): one large estimate, the condition under it, then full amount, per day, approved so far, deductions, and who pays BPJS and tax. Deductions use the danger colour and a minus sign. The number is always labelled as an estimate. At narrow width or large text, values move below their labels.
+
+## Approved follow-up: 0.24.1 (home opens with the last verified status)
+
+User feedback: every opening showed "Mengecek laporan hari ini" for too long. Two causes: each resume threw away a status that was still valid, and the card waited for about eight reads in a row, most of which it does not show.
+
+- `HomeStatusPolicy` decides the card. While a refresh runs it keeps the widget's own status: recorded attendance or a day off for today, or "belum diisi" while that server check is under 45 minutes old and this session already knows the survey gate. Anything else stays "Mengecek"; old data is still never turned into "belum diisi".
+- A line under the status says how old it is: "Dicek 13.05", with "sedang diperbarui…" or "belum bisa diperbarui" when that applies. A refused session shows nothing remembered.
+- `HomeReads`: profile, home, survey gate and server clock are read side by side and shown first, only after the own profile is verified. Warnings and the monthly activity summary follow; until then the page says "Memuat informasi aktivitas…", not that they failed.
+- The same answers feed `OfficialApi.record`, so the separate check (three more reads) runs only when one of them is missing.

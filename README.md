@@ -66,6 +66,7 @@ Unduh hanya dari repo ini. Untuk memeriksa keaslian berkas, cocokkan dengan `SHA
 > [!NOTE]
 > Jaringan, error, sesi berakhir, atau data lama adalah **status tidak diketahui**, **bukan** "belum presensi".
 
+- Saat dibuka, Beranda menampilkan status terakhir yang sudah dikonfirmasi server beserta jamnya, lalu memperbaruinya. "Belum diisi" hanya ditampilkan ulang bila pemeriksaannya belum lewat 45 menit.
 - Kirim otomatis **mencoba sekali**. Harus ada sesi valid, status belum tercatat, dan GPS asli terbaru; diperlukan izin lokasi presisi sepanjang waktu. Gagal, tertunda melewati jendela 10 menit, atau hasil tidak pasti **tidak diulang otomatis**; gunakan jalur manual.
 - Notifikasi review dan pengumuman **bukan push real-time**. Aplikasi memeriksa API akun sendiri tiap 30 menit; transisi di antara pemeriksaan dapat terlewat. Sinkronisasi pertama hanya baseline riwayat, tidak mengirim notifikasi lama. Tidak ada kontrak native FCM/inbox universal yang terbukti.
 - Alarm kritis dapat memberi peringatan aman saat status belum dapat diperiksa; bunyi maksimal 60 detik. Ini bukan klaim peserta belum hadir.

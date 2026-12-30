@@ -62,6 +62,23 @@ class UiLayoutEvidenceInstrumentationTest {
                 settle()
                 capture("ui-home-$suffix")
                 scenario.onActivity { a -> assertVisibleTextBounds(a.window.decorView) }
+                // A refresh keeps the verified status in view with its age, instead of a waiting screen.
+                scenario.onActivity { a ->
+                    val sampled = android.os.SystemClock.elapsedRealtime()
+                    assertTrue(AppState(context).recordServerClock("""{"data":{"datetime":"2026-12-11T06:05:00Z","timezone":"Asia/Jakarta"}}""", sampled, sampled))
+                    val profile = a.javaClass.getDeclaredField("profile").apply { isAccessible = true }.get(a) as JSONObject
+                    val version = AppState(context).sessionVersion
+                    a.showAccount(ParticipantAccount(profile, ParticipantHome("ui-layout-fixture", "2026-12-11", false, true, emptyList(), version,
+                        hasAttendance = true, offDay = false, surveyBlocked = false, revisionCount = 0, pendingCount = 0), "", version, true), version, true)
+                    refreshing(a, true)
+                }
+                settle(); capture("ui-home-refresh-$suffix")
+                scenario.onActivity { a ->
+                    assertVisibleTextBounds(a.window.decorView)
+                    assertFullText(a.window.decorView, "Laporan hari ini sudah diisi", "Dicek 13.05, sedang diperbarui…")
+                    context.getSharedPreferences(APP_STATE_PREFERENCES, Context.MODE_PRIVATE).edit().remove("clock_json").commit()
+                    refreshing(a, false)
+                }
                 scenario.onActivity { a -> a.javaClass.getDeclaredMethod("select", String::class.java).apply { isAccessible = true }.invoke(a, "Akun") }
                 settle(); capture("ui-account-$suffix")
                 scenario.onActivity { a -> assertFullText(a.window.decorView, companyFixture, roleFixture, "2026-12-01", "2026-12-31") }
@@ -233,6 +250,11 @@ class UiLayoutEvidenceInstrumentationTest {
     private val companyFixture = "Perusahaan sintetis untuk pengujian tampilan layanan dan pengembangan perangkat lunak, bukan penempatan nyata"
     private val roleFixture = "Posisi sintetis pengembangan dan dokumentasi layanan untuk pengujian teks panjang, bukan jabatan nyata"
 
+    private fun refreshing(activity: MainActivity, value: Boolean) {
+        activity.javaClass.getDeclaredField("loading").apply { isAccessible = true }.setBoolean(activity, value)
+        activity.javaClass.getDeclaredField("statusReady").apply { isAccessible = true }.setBoolean(activity, !value)
+        activity.javaClass.getDeclaredMethod("render").apply { isAccessible = true }.invoke(activity)
+    }
     private fun assertActivityTheme(activity: Activity, theme: String) {
         assertEquals("Actual ${activity.javaClass.simpleName} resource uiMode must match $theme",
             if (theme == "dark") Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO,
