@@ -110,7 +110,7 @@ class AutoSubmitStore(context: Context) {
         require(start != null) {
             "Jadwal harus dibuat sebelum ${AutoSubmitPolicy.timeLabel(report.sendMinute)} menurut waktu server hari ini."
         }
-        require(prepared != null || root.templates.any { it.id == report.templateId }) { "Template tidak ditemukan." }
+        require(prepared != null || root.templates.any { it.id == report.templateId && !it.isLeave }) { "Template tidak ditemukan." }
         // A prepared report is approved for its own date and time with exactly the text that was saved.
         require(prepared == null || (prepared.date == report.date && prepared.activity == report.activity &&
             prepared.lesson == report.lesson && prepared.obstacles == report.obstacles &&
@@ -188,9 +188,7 @@ class AutoSubmitStore(context: Context) {
     }
 
     private fun validTemplate(template: ReportTemplate): Boolean =
-        AutoSubmitPolicy.validUuid(template.id) && AutoSubmitPolicy.templateErrors(
-            template.name, template.activity, template.lesson, template.obstacles
-        ).isEmpty()
+        AutoSubmitPolicy.validUuid(template.id) && AutoSubmitPolicy.validTemplateFields(template)
 
     private fun validReport(report: ScheduledReport): Boolean =
         AutoSubmitPolicy.validUuid(report.id) && AutoSubmitPolicy.validDate(report.date) &&
@@ -241,6 +239,7 @@ class AutoSubmitStore(context: Context) {
             val item = JSONObject().put("id", template.id).put("name", template.name)
                 .put("activity", template.activity).put("lesson", template.lesson).put("obstacles", template.obstacles)
             if (template.weekdays.isNotEmpty()) item.put("weekdays", AutoSubmitPolicy.weekdayCodes(template.weekdays))
+            template.leaveReason?.let { item.put("leaveReason", it) }
             templates.put(item)
         }
         val result = JSONObject().put("version", 1).put("templates", templates)
@@ -279,7 +278,8 @@ class AutoSubmitStore(context: Context) {
                     null -> emptySet()
                     is String -> AutoSubmitPolicy.parseWeekdays(raw) ?: throw IllegalStateException("Penyimpanan otomatis rusak")
                     else -> throw IllegalStateException("Penyimpanan otomatis rusak")
-                }
+                },
+                if (item.has("leaveReason")) requiredString(item, "leaveReason") else null
             )
             if (!validTemplate(template) || !ids.add(template.id)) throw IllegalStateException("Penyimpanan otomatis rusak")
             templates += template

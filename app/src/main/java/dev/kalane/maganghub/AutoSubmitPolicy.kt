@@ -16,8 +16,11 @@ data class ReportTemplate(
     val lesson: String,
     val obstacles: String,
     /** ISO weekdays 1 (Monday) to 7 (Sunday). Empty means every day. A label only; never authorizes a send. */
-    val weekdays: Set<Int>
+    val weekdays: Set<Int>,
+    val leaveReason: String? = null
 ) {
+    val isLeave: Boolean get() = leaveReason != null
+
     /** Keeps the original five-field constructor (tests and 0.7.x callers construct templates without weekdays). */
     constructor(id: String, name: String, activity: String, lesson: String, obstacles: String) :
         this(id, name, activity, lesson, obstacles, emptySet())
@@ -90,6 +93,15 @@ object AutoSubmitPolicy {
 
     fun appliesOn(template: ReportTemplate, date: LocalDate): Boolean =
         template.weekdays.isEmpty() || date.dayOfWeek.value in template.weekdays
+
+    fun leaveErrors(name: String, reason: String): List<String> = buildList {
+        if (!within(name, 1, MAX_NAME)) add("Nama template harus 1-80 karakter.")
+        if (reason.length > MAX_TEXT || !validText(reason)) add("Keterangan izin harus 100-5000 karakter.")
+    }
+
+    fun validTemplateFields(t: ReportTemplate): Boolean = if (t.leaveReason != null) {
+        t.activity.isEmpty() && t.lesson.isEmpty() && t.obstacles.isEmpty() && leaveErrors(t.name, t.leaveReason).isEmpty()
+    } else templateErrors(t.name, t.activity, t.lesson, t.obstacles).isEmpty()
 
     fun templateErrors(name: String, activity: String, lesson: String, obstacles: String): List<String> {
         val errors = ArrayList<String>(4)

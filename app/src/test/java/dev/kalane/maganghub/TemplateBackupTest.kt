@@ -5,6 +5,18 @@ import org.junit.Test
 import java.lang.reflect.InvocationTargetException
 
 class TemplateBackupTest {
+    @Test fun leaveTemplateKeepsReasonWithoutPresentReport() {
+        val reason = "Izin ".repeat(21).trim()
+        val json = """{"schema":1,"templates":[{"id":"${template.id}","name":"Izin","activity":"","lesson":"","obstacles":"","leaveReason":"$reason"}]}"""
+        val items = TemplateBackup.decode(json.toByteArray())
+        val encoded = TemplateBackup.encode(items)
+        assertEquals(reason, org.json.JSONObject(String(encoded)).getJSONArray("templates").getJSONObject(0).getString("leaveReason"))
+        assertEquals(items, TemplateBackup.decode(encoded))
+        rejected(json.replace(reason, "x".repeat(99)))
+        rejected(json.replace(reason, "x".repeat(5001)))
+        rejected(json.replace("\"activity\":\"\"", "\"activity\":\"${template.activity}\""))
+    }
+
     private val template = ReportTemplate("11111111-1111-4111-8111-111111111111", "Synthetic template", "a".repeat(100), "b".repeat(100), "c".repeat(100))
     private fun call(name: String, value: Any): Any {
         val type = try { Class.forName("dev.kalane.maganghub.TemplateBackup") }

@@ -20,6 +20,7 @@ object TemplateBackup {
                 .put("activity", it.activity).put("lesson", it.lesson).put("obstacles", it.obstacles)
             // Optional key, written only when used, so backups without weekdays stay readable by 0.7.x.
             if (it.weekdays.isNotEmpty()) item.put("weekdays", AutoSubmitPolicy.weekdayCodes(it.weekdays))
+            it.leaveReason?.let { reason -> item.put("leaveReason", reason) }
             items.put(item)
         }
         return JSONObject().put("schema", 1).put("templates", items).toString().toByteArray(Charsets.UTF_8)
@@ -49,10 +50,10 @@ object TemplateBackup {
         require(items.size <= 20) { "Maksimal 20 template." }
         val templates = items.map { value ->
             val item = value as? Map<*, *> ?: error("Template tidak valid.")
-            require((item.keys == fields || item.keys == fields + "weekdays") && item.values.all { it is String }) { "Kolom template tidak valid." }
+            require((item.keys - "weekdays" - "leaveReason" == fields) && item.values.all { it is String }) { "Kolom template tidak valid." }
             val weekdays = AutoSubmitPolicy.parseWeekdays(item["weekdays"] as? String ?: "") ?: error("Hari template tidak valid.")
             ReportTemplate(item["id"] as String, item["name"] as String, item["activity"] as String,
-                item["lesson"] as String, item["obstacles"] as String, weekdays)
+                item["lesson"] as String, item["obstacles"] as String, weekdays, item["leaveReason"] as? String)
         }
         validate(templates)
         require(templates.map { it.id }.toSet().size == templates.size) { "ID template duplikat." }
@@ -74,7 +75,7 @@ object TemplateBackup {
     private fun validate(items: List<ReportTemplate>) {
         require(items.size <= 20 && items.all {
             AutoSubmitPolicy.validUuid(it.id) && it.name.length <= 80 && it.name.isNotBlank() &&
-                listOf(it.activity, it.lesson, it.obstacles).all { field -> field.length <= 5000 && field.trim().length >= 100 }
+                AutoSubmitPolicy.validTemplateFields(it) && listOf(it.activity, it.lesson, it.obstacles).all { field -> field.length <= 5000 }
         }) { "Template tidak valid: nama 1–80, isian 100–5000 karakter." }
     }
 

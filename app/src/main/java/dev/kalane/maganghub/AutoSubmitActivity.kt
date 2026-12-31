@@ -134,6 +134,12 @@ class AutoSubmitActivity : ThemedActivity() {
     private lateinit var weekdayPanel: LinearLayout
     private lateinit var weekdayBoxes: List<CheckBox>
     private lateinit var nameText: EditText
+    private lateinit var leaveToggle: CheckBox
+    private lateinit var presentFields: LinearLayout
+    private lateinit var leaveFields: LinearLayout
+    private lateinit var reasonText: EditText
+    private val leaveMode get() = datedDate == null && leaveToggle.isChecked
+    private val presentTemplates get() = templateList.filterNot { it.isLeave }
     private lateinit var activityText: EditText
     private lateinit var lessonText: EditText
     private lateinit var obstaclesText: EditText
@@ -171,6 +177,8 @@ class AutoSubmitActivity : ThemedActivity() {
         outState.putString(KEY_ACTIVITY, activityText.text.toString())
         outState.putString(KEY_LESSON, lessonText.text.toString())
         outState.putString(KEY_OBSTACLES, obstaclesText.text.toString())
+        outState.putBoolean("template.leave", leaveMode)
+        outState.putString("template.reason", reasonText.text.toString())
         outState.putString(KEY_TEMPLATE, selectedTemplateId)
         outState.putString(KEY_WEEKDAYS, AutoSubmitPolicy.weekdayCodes(selectedWeekdays()))
         outState.putString(KEY_DATED_DATE, datedDate)
@@ -267,10 +275,22 @@ class AutoSubmitActivity : ThemedActivity() {
         form.setPadding(dp(16), dp(16), dp(16), 0)
         templateIdentity = NativeUi.column(this)
         nameText = singleLineField(templateIdentity, "Nama template", MAX_NAME, "Misalnya Rapat mingguan")
+        leaveToggle = CheckBox(this).apply {
+            text = "Izin dengan keterangan (kirim manual)"
+            setTextColor(NativeUi.INK)
+            minHeight = dp(48)
+            setOnCheckedChangeListener { _, _ -> if (editorOpen) renderEditor() }
+        }
+        templateIdentity.addView(leaveToggle)
         form.addView(templateIdentity)
-        activityText = multilineField(form, "Uraian aktivitas", "Kegiatan nyata yang dilakukan")
-        lessonText = multilineField(form, "Pembelajaran yang diperoleh", "Pembelajaran nyata yang diperoleh")
-        obstaclesText = multilineField(form, "Kendala yang dialami", "Kendala nyata yang dialami")
+        presentFields = NativeUi.column(this)
+        form.addView(presentFields)
+        activityText = multilineField(presentFields, "Uraian aktivitas", "Kegiatan nyata yang dilakukan")
+        lessonText = multilineField(presentFields, "Pembelajaran yang diperoleh", "Pembelajaran nyata yang diperoleh")
+        obstaclesText = multilineField(presentFields, "Kendala yang dialami", "Kendala nyata yang dialami")
+        leaveFields = NativeUi.column(this)
+        reasonText = multilineField(leaveFields, "Keterangan izin", "Tuliskan alasan tidak hadir")
+        form.addView(leaveFields)
         weekdayPanel = weekdayPicker().apply { visibility = View.GONE }
         form.addView(weekdayPanel)
         page.addView(form)
@@ -281,7 +301,7 @@ class AutoSubmitActivity : ThemedActivity() {
     private fun confirmTemplateExport() {
         if (backupBusy || backupRequest != 0) return
         AlertDialog.Builder(this).setTitle("Ekspor template lokal?")
-            .setMessage("Berkas JSON tidak terenkripsi: nama, aktivitas, pembelajaran, kendala, dan ID template dapat dibaca siapa pun yang memiliki berkas. Simpan di perangkat, bukan cloud. Laporan khusus tanggal, token, akun, profil, jadwal, persetujuan, dan GPS tidak diekspor.")
+            .setMessage("Berkas JSON tidak terenkripsi: nama, aktivitas, pembelajaran, kendala, keterangan izin, dan ID template dapat dibaca siapa pun yang memiliki berkas. Simpan di perangkat, bukan cloud. Laporan khusus tanggal, token, akun, profil, jadwal, persetujuan, dan GPS tidak diekspor.")
             .setNegativeButton("Batal", null)
             .setPositiveButton("Pilih berkas") { _, _ -> openTemplateDocument(REQUEST_TEMPLATE_EXPORT) }.show()
     }
@@ -333,7 +353,7 @@ class AutoSubmitActivity : ThemedActivity() {
         body.addView(NativeUi.text(this, "${items.size} template akan ditambahkan, tanpa menimpa template lama. ID bentrok diganti. Jadwal dan persetujuan tidak diimpor atau diubah. Tinjau isi sebelum konfirmasi.", 14, NativeUi.MUTED))
         items.forEach { item ->
             body.addView(NativeUi.text(this, item.name, 17, NativeUi.INK, true))
-            body.addView(NativeUi.text(this, "Aktivitas\n${item.activity}\n\nPembelajaran\n${item.lesson}\n\nKendala\n${item.obstacles}\n", 14, NativeUi.INK))
+            body.addView(NativeUi.text(this, item.leaveReason?.let { "Keterangan izin\n$it" } ?: "Aktivitas\n${item.activity}\n\nPembelajaran\n${item.lesson}\n\nKendala\n${item.obstacles}\n", 14, NativeUi.INK))
         }
         val dialog = AlertDialog.Builder(this).setTitle("Pratinjau impor template")
             .setView(ScrollView(this).apply { addView(body) }).setNegativeButton("Batal", null)
@@ -615,7 +635,7 @@ class AutoSubmitActivity : ThemedActivity() {
     private fun renderTemplates() {
         val rows: List<View> = templateList.map { template ->
             val days = if (template.weekdays.isEmpty()) "" else AutoSubmitPolicy.weekdayLabel(template.weekdays)
-            ScheduleViews.row(this, ScheduleViews.glyph(this, "document"), template.name, days) { openTemplate(template) }
+            ScheduleViews.row(this, ScheduleViews.glyph(this, "document"), template.name, if (template.isLeave) "Izin dengan keterangan" else days) { openTemplate(template) }
         }
         ScheduleViews.rows(templateRows, rows.ifEmpty { listOf(ScheduleViews.hint(this, "Belum ada template. Buat untuk kegiatan yang sering Anda lakukan.")) })
     }
@@ -643,12 +663,13 @@ class AutoSubmitActivity : ThemedActivity() {
                 else if (!it.isInTouchMode) it.requestFocus()
             }
         }
-        val template = templateList.firstOrNull { it.id == planReport }
+        val available = presentTemplates
+        val template = available.firstOrNull { it.id == planReport }
         if (planReport != WRITE_NEW && template == null) planReport = null
-        if (templateList.isEmpty()) planReport = WRITE_NEW
+        if (available.isEmpty()) planReport = WRITE_NEW
         else {
             planPage.addView(ScheduleViews.section(this, "Laporan"))
-            val choices = templateList.map { it.id to it.name } + (WRITE_NEW to "Tulis laporan baru")
+            val choices = available.map { it.id to it.name } + (WRITE_NEW to "Tulis laporan baru")
             planPage.addView(ScheduleViews.list(this).also { list ->
                 ScheduleViews.rows(list, choices.map { (id, name) ->
                     ScheduleViews.row(this, null, name, selected = planReport == id) { choose("plan_report_$id") { planReport = id } }.apply { tag = "plan_report_$id" }
@@ -707,6 +728,9 @@ class AutoSubmitActivity : ThemedActivity() {
             editorActions.addView(ScheduleViews.textButton(this, label, NativeUi.DANGER, run).apply { isEnabled = !busy; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) } })
         }
         val date = datedDate
+        presentFields.visibility = if (leaveMode) View.GONE else View.VISIBLE
+        leaveFields.visibility = if (leaveMode) View.VISIBLE else View.GONE
+        leaveToggle.isEnabled = !busy
         templateIdentity.visibility = if (date == null) View.VISIBLE else View.GONE
         editorSettings.visibility = if (date == null) View.GONE else View.VISIBLE
         val fields = listOf(activityText, lessonText, obstaclesText)
@@ -715,7 +739,7 @@ class AutoSubmitActivity : ThemedActivity() {
             val saved = selectedTemplateId != null
             editorTitle.text = if (saved) "Edit template" else "Template baru"
             action("Simpan template", true) { saveTemplate(false) }
-            action("Simpan dan jadwalkan", false) { saveTemplate(true) }
+            if (!leaveMode) action("Simpan dan jadwalkan", false) { saveTemplate(true) }
             if (saved) {
                 action("Gunakan di form presensi", false) { useInAttendanceForm() }
                 remove("Hapus template") { confirmDeleteTemplate() }
@@ -746,8 +770,8 @@ class AutoSubmitActivity : ThemedActivity() {
             else -> note("info", "clock", "Dikirim otomatis pukul $time", CONSENT)
         }
         val settings = mutableListOf<View>(ScheduleViews.row(this, ScheduleViews.glyph(this, "clock"), "Jam kirim", trail = time) { pickMinute(currentSendMinute()) { datedMinute = it; render() } }.apply { tag = "dated_time" })
-        if (templateList.isNotEmpty() || datedSource.isNotEmpty()) settings += ScheduleViews.row(this, ScheduleViews.glyph(this, "document"), "Isi dari template", datedSource) {
-            if (templateList.isEmpty()) showError("Belum ada template.") else chooseTemplate { whenSaved { copyTemplate(it) } }
+        if (presentTemplates.isNotEmpty() || datedSource.isNotEmpty()) settings += ScheduleViews.row(this, ScheduleViews.glyph(this, "document"), "Isi dari template", datedSource) {
+            if (presentTemplates.isEmpty()) showError("Belum ada template.") else chooseTemplate { whenSaved { copyTemplate(it) } }
         }.apply { tag = "dated_template" }
         settings.forEach { it.isEnabled = editable && !busy }
         ScheduleViews.rows(editorSettings, settings)
@@ -811,7 +835,7 @@ class AutoSubmitActivity : ThemedActivity() {
     }
 
     private fun chooseTemplate(chosen: (ReportTemplate) -> Unit) {
-        val items = templateList
+        val items = presentTemplates
         AlertDialog.Builder(this).setTitle("Salin isi dari template mana?")
             .setItems(items.map { it.name }.toTypedArray()) { _, index -> chosen(items[index]) }
             .setNegativeButton("Batal", null).show()
@@ -907,7 +931,7 @@ class AutoSubmitActivity : ThemedActivity() {
     private fun openTemplate(template: ReportTemplate?) {
         clearDated()
         selectedTemplateId = template?.id
-        showPage(true, template?.name, template?.activity, template?.lesson, template?.obstacles, template?.weekdays.orEmpty())
+        showPage(true, template?.name, template?.activity, template?.lesson, template?.obstacles, template?.weekdays.orEmpty(), reason = template?.leaveReason)
     }
 
     private fun showHome() {
@@ -923,7 +947,7 @@ class AutoSubmitActivity : ThemedActivity() {
         datedSource = ""
     }
 
-    private fun showPage(editor: Boolean, name: String?, activity: String?, lesson: String?, obstacles: String?, weekdays: Set<Int>, planner: Boolean = false) {
+    private fun showPage(editor: Boolean, name: String?, activity: String?, lesson: String?, obstacles: String?, weekdays: Set<Int>, planner: Boolean = false, reason: String? = null) {
         currentFocus?.let {
             it.clearFocus()
             getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0)
@@ -933,6 +957,8 @@ class AutoSubmitActivity : ThemedActivity() {
         validationAttempted = false
         interactedFields.clear()
         touchedFields.clear()
+        leaveToggle.isChecked = reason != null
+        reasonText.setText(reason.orEmpty())
         nameText.setText(name.orEmpty())
         activityText.setText(activity.orEmpty())
         lessonText.setText(lesson.orEmpty())
@@ -956,7 +982,9 @@ class AutoSubmitActivity : ThemedActivity() {
             !editorOpen -> true
             report != null -> text == listOf(report.activity, report.lesson, report.obstacles) && datedMinute == report.sendMinute
             datedDate != null -> text.all { it.isEmpty() }
-            else -> text == listOf(template?.activity.orEmpty(), template?.lesson.orEmpty(), template?.obstacles.orEmpty()) &&
+            leaveMode -> template?.leaveReason == reasonText.text.toString().trim() &&
+                nameText.text.toString().trim() == template.name && selectedWeekdays() == template.weekdays
+            else -> template?.isLeave != true && text == listOf(template?.activity.orEmpty(), template?.lesson.orEmpty(), template?.obstacles.orEmpty()) &&
                 nameText.text.toString().trim() == template?.name.orEmpty() && selectedWeekdays() == template?.weekdays.orEmpty()
         }
         if (clean) { action(); return }
@@ -1083,6 +1111,8 @@ class AutoSubmitActivity : ThemedActivity() {
         if (state == null) return
         editorOpen = state.getBoolean(KEY_EDITOR)
         selectedTemplateId = state.getString(KEY_TEMPLATE)
+        leaveToggle.isChecked = state.getBoolean("template.leave")
+        reasonText.setText(state.getString("template.reason", ""))
         nameText.setText(state.getString(KEY_NAME, ""))
         activityText.setText(state.getString(KEY_ACTIVITY, ""))
         lessonText.setText(state.getString(KEY_LESSON, ""))
@@ -1107,8 +1137,12 @@ class AutoSubmitActivity : ThemedActivity() {
             showError(errors.joinToString("\n"))
             return
         }
-        val value = ReportTemplate(selectedTemplateId ?: UUID.randomUUID().toString(), nameText.text.toString().trim(), activityText.text.toString().trim(),
-            lessonText.text.toString().trim(), obstaclesText.text.toString().trim(), selectedWeekdays())
+        if (schedule && leaveMode) return
+        val id = selectedTemplateId ?: UUID.randomUUID().toString()
+        val name = nameText.text.toString().trim()
+        val value = if (leaveMode) ReportTemplate(id, name, "", "", "", selectedWeekdays(), reasonText.text.toString().trim())
+            else ReportTemplate(id, name, activityText.text.toString().trim(), lessonText.text.toString().trim(),
+                obstaclesText.text.toString().trim(), selectedWeekdays())
         val version = AppState(this).sessionVersion
         setBusy(true)
         executor.execute {
@@ -1482,12 +1516,14 @@ class AutoSubmitActivity : ThemedActivity() {
 
     private fun templateErrors(): List<String> {
         val errors = try {
-            AutoSubmitPolicy.templateErrors(if (datedDate == null) nameText.text.toString() else "Laporan", activityText.text.toString(), lessonText.text.toString(), obstaclesText.text.toString())
+            if (leaveMode) AutoSubmitPolicy.leaveErrors(nameText.text.toString(), reasonText.text.toString())
+            else AutoSubmitPolicy.templateErrors(if (datedDate == null) nameText.text.toString() else "Laporan", activityText.text.toString(), lessonText.text.toString(), obstaclesText.text.toString())
         } catch (_: Exception) {
             listOf("Validasi template belum tersedia; data tidak disimpan.")
         }
         validationAttempted = true
-        fieldHelpers.filterKeys { datedDate == null || it !== nameText }.forEach { (field, helper) ->
+        val activeFields = fieldHelpers.filterKeys { it.isShown }
+        activeFields.forEach { (field, helper) ->
             val minimum = if (field === nameText) 1 else MIN_TEXT
             val maximum = if (field === nameText) MAX_NAME else MAX_TEXT
             val length = field.text.toString().trim().length
@@ -1496,7 +1532,7 @@ class AutoSubmitActivity : ThemedActivity() {
             helper.text = lengthLabel(length, minimum, maximum)
             helper.setTextColor(if (invalid) NativeUi.DANGER else NativeUi.MUTED)
         }
-        fieldHelpers.keys.firstOrNull { it.error != null }?.apply {
+        activeFields.keys.firstOrNull { it.error != null }?.apply {
             requestFocus()
             post { requestRectangleOnScreen(android.graphics.Rect(0, 0, width, height), false) }
         }

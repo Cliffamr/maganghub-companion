@@ -546,14 +546,18 @@ class AttendanceActivity : ThemedActivity() {
             activityText.setText(log?.optString("activity_log", "") ?: "")
             lessonText.setText(log?.optString("lesson_learned", "") ?: "")
             obstaclesText.setText(log?.optString("obstacles", "") ?: "")
+            leaveReasonText.setText(result.attendance?.optString("leave_reason", "") ?: "")
             val templateId = intent.getStringExtra("template_id")
             if (log == null && result.attendance == null && result.editable && templateId != null) {
                 try {
                     val store = AutoSubmitStore(this)
-                    store.templates().firstOrNull { it.id == templateId }?.let {
-                        activityText.setText(it.activity); lessonText.setText(it.lesson); obstaclesText.setText(it.obstacles)
-                    }
-                    store.dated().firstOrNull { it.id == templateId && it.date == result.date }?.let {
+                    val template = store.templates().firstOrNull { it.id == templateId }
+                    if (template?.leaveReason != null) {
+                        status.setSelection(statusIndex("ON_LEAVE"))
+                        leaveReasonText.setText(template.leaveReason)
+                    } else if (template != null) {
+                        activityText.setText(template.activity); lessonText.setText(template.lesson); obstaclesText.setText(template.obstacles)
+                    } else store.dated().firstOrNull { it.id == templateId && it.date == result.date }?.let {
                         activityText.setText(it.activity); lessonText.setText(it.lesson); obstaclesText.setText(it.obstacles)
                     }
                 } catch (_: Exception) { errorView.text = "Template tidak dapat dibuka; isi laporan secara manual."; errorView.visibility = View.VISIBLE }
@@ -561,7 +565,6 @@ class AttendanceActivity : ThemedActivity() {
         }
         listOf(activityText, lessonText, obstaclesText, leaveReasonText, confirmation, aiButton).forEach { it.isEnabled = result.editable && !result.surveyBlocked }
         copyButton.visibility = if (result.editable && !result.surveyBlocked && result.log == null && !uncertainSubmission) View.VISIBLE else View.GONE
-        if (!restored) leaveReasonText.setText(result.attendance?.optString("leave_reason", "") ?: "")
         locationButton.isEnabled = result.editable && !result.surveyBlocked && !statusLocked
         locationButton.alpha = if (locationButton.isEnabled) 1f else 0.5f
         updateFieldVisibility()
