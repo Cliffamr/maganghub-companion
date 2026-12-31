@@ -162,6 +162,18 @@ class AutoSubmitPolicyTest {
         assertFalse(delay(clock(22, 0).put("epoch_ms", -1L)) != null)
     }
 
+    @Test fun scheduledLeaveNeedsAReasonAndKeepsTheSameSendGuards() {
+        val leave = (report() as ScheduledReport).copy(activity = "", lesson = "", obstacles = "", leaveReason = activity)
+        assertTrue(permits(leave))
+        assertFalse(permits(leave.copy(leaveReason = activity.drop(1))))
+        assertFalse(permits(leave.copy(leaveReason = "x".repeat(5001))))
+        assertFalse(permits(leave.copy(activity = activity)))
+        assertFalse(permits(leave, snapshot(home = home(holiday = true))))
+        assertFalse(permits(leave, snapshot(attendance = JSONObject())))
+        assertFalse(permits(leave, currentVersion = 8L))
+        assertFalse(permits(leave, clock = clock(23, 10)))
+    }
+
     @Test fun permitsPendingOwnNewPresentOnlyWithinNineMinuteServerWindow() {
         assertTrue(permits(clock = clock(23, 0)))
         assertTrue(permits(clock = clock(23, 9, 59)))

@@ -131,6 +131,33 @@ class DatedReportInstrumentationTest {
         refused("An approved time must not change silently") { store.saveDated(evening.copy(sendMinute = 23 * 60)) }
     }
 
+    @Test fun leaveButtonsAndScheduleKeepOnlyTheApprovedReason() {
+        clock()
+        ActivityScenario.launch(AutoSubmitActivity::class.java).use { scenario ->
+            scenario.onActivity { a ->
+                a.window.decorView.findViewWithTag<View>("template_add").performClick()
+                button(a) { it.isShown && it.text == "Izin" }!!.performClick()
+                assertTrue(field(a, "reasonText").isShown)
+                assertFalse(field(a, "activityText").isShown)
+                assertTrue(shows(a, "Simpan dan jadwalkan"))
+                button(a) { it.isShown && it.text == "Hadir" }!!.performClick()
+                assertTrue(field(a, "activityText").isShown)
+                assertFalse(field(a, "reasonText").isShown)
+            }
+        }
+        session()
+        val leave = DatedReport(id, today, "", "", "", leaveReason = lesson)
+        store.saveDated(leave)
+        assertEquals(leave, store.dated().single())
+        val armed = plan(leave).copy(leaveReason = lesson)
+        refused("Changed reason requires review") { store.arm(armed.copy(leaveReason = obstacles)) }
+        store.arm(armed)
+        assertEquals(lesson, store.claim(armed.id, armed.sessionVersion)?.leaveReason)
+        assertNull(store.claim(armed.id, armed.sessionVersion))
+        store.finish(armed.id, "SENT", "Izin terkonfirmasi.")
+        assertTrue(store.dated().isEmpty())
+    }
+
     @Test fun templateGetsItsOwnDateAndTimeAndStaysAvailable() {
         clock()
         val template = ReportTemplate("22222222-2222-4222-8222-222222222222", "Rapat mingguan", activity, lesson, obstacles)

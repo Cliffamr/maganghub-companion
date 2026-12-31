@@ -80,7 +80,7 @@ class Notifications(context: Context) {
         val time = AutoSubmitPolicy.timeLabel(sendMinute)
         val (title, text) = when (notice) {
             DayNotice.APPROVE -> "Laporan hari ini menunggu persetujuan" to "Tinjau dan setujui sebelum pukul $time agar terkirim otomatis. Tanpa persetujuan, laporan tidak dikirim."
-            DayNotice.SCHEDULED -> "Laporan hari ini dikirim pukul $time" to "Tidak masuk, izin, atau kegiatannya berbeda? Ketuk untuk membatalkan atau mengubahnya sebelum pukul $time."
+            DayNotice.SCHEDULED -> "Laporan hari ini dikirim pukul $time" to "Ketuk untuk membatalkan atau mengubah jadwal sebelum pukul $time."
             DayNotice.BLOCKED -> "Laporan hari ini belum bisa dikirim" to "Lokasi belum diizinkan sepanjang waktu. Ketuk untuk mengizinkannya sebelum pukul $time, atau isi presensi sendiri."
         }
         notifySafely(ID_DATED, NotificationCompat.Builder(appContext, CHANNEL_REMINDER)

@@ -26,7 +26,7 @@ data class ReportTemplate(
         this(id, name, activity, lesson, obstacles, emptySet())
 }
 
-data class ScheduledReport(
+data class ScheduledReport @JvmOverloads constructor(
     val id: String,
     val date: String,
     val ownerId: String,
@@ -38,7 +38,8 @@ data class ScheduledReport(
     val state: String,
     val message: String,
     /** Minute of the day (placement zone) the user chose for this one dated report; 0..1430. Default 23.00. */
-    val sendMinute: Int
+    val sendMinute: Int,
+    val leaveReason: String? = null
 ) {
     /** Reports created before the send time became selectable are 23.00 reports. */
     constructor(
@@ -99,6 +100,10 @@ object AutoSubmitPolicy {
         if (reason.length > MAX_TEXT || !validText(reason)) add("Keterangan izin harus 100-5000 karakter.")
     }
 
+    fun validReportFields(activity: String, lesson: String, obstacles: String, reason: String?): Boolean =
+        if (reason == null) validText(activity) && validText(lesson) && validText(obstacles)
+        else activity.isEmpty() && lesson.isEmpty() && obstacles.isEmpty() && leaveErrors("Izin", reason).isEmpty()
+
     fun validTemplateFields(t: ReportTemplate): Boolean = if (t.leaveReason != null) {
         t.activity.isEmpty() && t.lesson.isEmpty() && t.obstacles.isEmpty() && leaveErrors(t.name, t.leaveReason).isEmpty()
     } else templateErrors(t.name, t.activity, t.lesson, t.obstacles).isEmpty()
@@ -142,7 +147,7 @@ object AutoSubmitPolicy {
         if (!validSendMinute(report.sendMinute)) return false
         if (!validUuid(report.id) || !validUuid(report.ownerId) || !validUuid(report.templateId)) return false
         if (parseDate(report.date) == null ||
-            !validText(report.activity) || !validText(report.lesson) || !validText(report.obstacles)
+            !validReportFields(report.activity, report.lesson, report.obstacles, report.leaveReason)
         ) return false
         if (currentVersion < 0L || report.sessionVersion != currentVersion || snapshot.sessionVersion != currentVersion) return false
         if (!snapshot.editable || snapshot.surveyBlocked || snapshot.attendance != null || snapshot.log != null) return false

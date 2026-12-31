@@ -110,10 +110,10 @@ class AutoSubmitStore(context: Context) {
         require(start != null) {
             "Jadwal harus dibuat sebelum ${AutoSubmitPolicy.timeLabel(report.sendMinute)} menurut waktu server hari ini."
         }
-        require(prepared != null || root.templates.any { it.id == report.templateId && !it.isLeave }) { "Template tidak ditemukan." }
+        require(prepared != null || report.leaveReason == null && root.templates.any { it.id == report.templateId && !it.isLeave }) { "Template tidak ditemukan." }
         // A prepared report is approved for its own date and time with exactly the text that was saved.
         require(prepared == null || (prepared.date == report.date && prepared.activity == report.activity &&
-            prepared.lesson == report.lesson && prepared.obstacles == report.obstacles &&
+            prepared.lesson == report.lesson && prepared.obstacles == report.obstacles && prepared.leaveReason == report.leaveReason &&
             (prepared.sendMinute == null || prepared.sendMinute == report.sendMinute))) {
             "Laporan ini khusus untuk tanggal lain, atau isi atau jamnya sudah berubah."
         }
@@ -149,7 +149,7 @@ class AutoSubmitStore(context: Context) {
         val root = readLocked()
         val plan = root.scheduled ?: return@synchronized
         if (plan.id != id || plan.state != "CLAIMED") return@synchronized
-        require(listOf(plan.activity, plan.lesson, plan.obstacles).none { message.contains(it) }) {
+        require(listOfNotNull(plan.activity, plan.lesson, plan.obstacles, plan.leaveReason).none { it.isNotEmpty() && message.contains(it) }) {
             "Pesan hasil tidak boleh memuat isi laporan."
         }
         // A confirmed prepared report is finished; its text stays in the official history and in the result below.
@@ -195,7 +195,7 @@ class AutoSubmitStore(context: Context) {
             AutoSubmitPolicy.validUuid(report.ownerId) && report.sessionVersion >= 0L &&
             AutoSubmitPolicy.validUuid(report.templateId) &&
             report.state == "ARMED" && AutoSubmitPolicy.validSendMinute(report.sendMinute) &&
-            AutoSubmitPolicy.templateErrors("valid", report.activity, report.lesson, report.obstacles).isEmpty() &&
+            AutoSubmitPolicy.validReportFields(report.activity, report.lesson, report.obstacles, report.leaveReason) &&
             report.message.length <= MAX_MESSAGE
 
     private fun readLocked(): Root {
@@ -249,6 +249,7 @@ class AutoSubmitStore(context: Context) {
                     .put("lesson", it.lesson).put("obstacles", it.obstacles)
                 if (it.sendMinute != null) item.put("send_minute", it.sendMinute)
                 if (it.source.isNotEmpty()) item.put("source", it.source)
+                it.leaveReason?.let { reason -> item.put("leaveReason", reason) }
                 if (it.approved) item.put("approved_by", it.approvedBy)
                 put(item)
             }
@@ -262,6 +263,7 @@ class AutoSubmitStore(context: Context) {
         .put("session_version", report.sessionVersion).put("template_id", report.templateId)
         .put("activity", report.activity).put("lesson", report.lesson).put("obstacles", report.obstacles)
         .put("state", report.state).put("message", report.message).put("send_minute", report.sendMinute)
+        .putOpt("leaveReason", report.leaveReason)
 
     private fun decodeRoot(root: JSONObject): Root {
         require(root.optInt("version", -1) == 1 && root.opt("templates") is JSONArray) { "Penyimpanan otomatis rusak" }
@@ -309,7 +311,8 @@ class AutoSubmitStore(context: Context) {
                 },
                 if (item.has("source")) requiredString(item, "source") else "",
                 // Reports saved before 0.24.0 were never approved in advance, so they still ask on their own date.
-                if (item.has("approved_by")) requiredString(item, "approved_by") else "")
+                if (item.has("approved_by")) requiredString(item, "approved_by") else "",
+                if (item.has("leaveReason")) requiredString(item, "leaveReason") else null)
         }
         if (!reports.all(DatedReportPolicy::valid) || reports.distinctBy { it.id }.size != reports.size ||
             reports.distinctBy { it.date }.size != reports.size) throw IllegalStateException("Penyimpanan otomatis rusak")
@@ -327,7 +330,8 @@ class AutoSubmitStore(context: Context) {
                 null -> AutoSubmitPolicy.DEFAULT_SEND_MINUTE
                 is Int -> raw
                 else -> throw IllegalStateException("Penyimpanan otomatis rusak")
-            }
+            },
+            if (item.has("leaveReason")) requiredString(item, "leaveReason") else null
         )
         if (!validReportStored(report)) throw IllegalStateException("Penyimpanan otomatis rusak")
         return report
@@ -338,7 +342,7 @@ class AutoSubmitStore(context: Context) {
             AutoSubmitPolicy.validUuid(report.ownerId) && report.sessionVersion >= 0L &&
             AutoSubmitPolicy.validUuid(report.templateId) && report.state in ALL_STATES &&
             AutoSubmitPolicy.validSendMinute(report.sendMinute) &&
-            AutoSubmitPolicy.templateErrors("valid", report.activity, report.lesson, report.obstacles).isEmpty() &&
+            AutoSubmitPolicy.validReportFields(report.activity, report.lesson, report.obstacles, report.leaveReason) &&
             report.message.length <= MAX_MESSAGE
 
     private fun requiredString(item: JSONObject, key: String): String =

@@ -64,14 +64,14 @@ class DatedReportReminder(context: Context) {
                 return
             }
             val report = DatedReportPolicy.armable(store.dated(), plan, clock) ?: return
-            if (report.approvedBy != SessionVault(app).ownerId() || !AutoSubmitScheduler.backgroundLocationAllowed(app)) return
+            if (report.approvedBy != SessionVault(app).ownerId() || (report.leaveReason == null && !AutoSubmitScheduler.backgroundLocationAllowed(app))) return
             if (plan?.state == "CLAIMED") {
                 val message = "Hasil pengiriman ${DatedReportPolicy.label(plan.date)} belum dapat dipastikan. Periksa riwayat; tidak diulang otomatis."
                 store.finish(plan.id, "UNCERTAIN", message)
                 Notifications(app).showScheduledResult(false, message)
             }
             val armed = ScheduledReport(UUID.randomUUID().toString(), report.date, report.approvedBy, state.sessionVersion, report.id,
-                report.activity, report.lesson, report.obstacles, "ARMED", "", report.sendMinute!!)
+                report.activity, report.lesson, report.obstacles, "ARMED", "", report.sendMinute!!, report.leaveReason)
             store.arm(armed)
             try { AutoSubmitScheduler(app).schedule(armed) }
             catch (_: Exception) { store.interrupt("Jadwal belum dapat dipasang; dicoba lagi otomatis.") }

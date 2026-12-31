@@ -134,12 +134,11 @@ class AutoSubmitActivity : ThemedActivity() {
     private lateinit var weekdayPanel: LinearLayout
     private lateinit var weekdayBoxes: List<CheckBox>
     private lateinit var nameText: EditText
-    private lateinit var leaveToggle: CheckBox
+    private lateinit var typeButtons: LinearLayout
     private lateinit var presentFields: LinearLayout
     private lateinit var leaveFields: LinearLayout
     private lateinit var reasonText: EditText
-    private val leaveMode get() = datedDate == null && leaveToggle.isChecked
-    private val presentTemplates get() = templateList.filterNot { it.isLeave }
+    private var leaveMode = false
     private lateinit var activityText: EditText
     private lateinit var lessonText: EditText
     private lateinit var obstaclesText: EditText
@@ -275,14 +274,9 @@ class AutoSubmitActivity : ThemedActivity() {
         form.setPadding(dp(16), dp(16), dp(16), 0)
         templateIdentity = NativeUi.column(this)
         nameText = singleLineField(templateIdentity, "Nama template", MAX_NAME, "Misalnya Rapat mingguan")
-        leaveToggle = CheckBox(this).apply {
-            text = "Izin dengan keterangan (kirim manual)"
-            setTextColor(NativeUi.INK)
-            minHeight = dp(48)
-            setOnCheckedChangeListener { _, _ -> if (editorOpen) renderEditor() }
-        }
-        templateIdentity.addView(leaveToggle)
         form.addView(templateIdentity)
+        typeButtons = LinearLayout(this).apply { setPadding(0, 0, 0, dp(16)) }
+        form.addView(typeButtons)
         presentFields = NativeUi.column(this)
         form.addView(presentFields)
         activityText = multilineField(presentFields, "Uraian aktivitas", "Kegiatan nyata yang dilakukan")
@@ -590,7 +584,7 @@ class AutoSubmitActivity : ThemedActivity() {
                 val closed = if (account == Account.CLOSED) accountMessage else null
                 when (state) {
                     DatedState.PENDING -> panel(label, state, titleOf(report), "Dikirim pukul $time setelah disetujui", result ?: closed ?: "Tanpa persetujuan, laporan tidak dikirim.", "Periksa dan setujui", closed == null) { openDated(today) }
-                    DatedState.APPROVED -> panel(label, state, titleOf(report), "Dikirim otomatis sekitar pukul $time", closed ?: "Pastikan lokasi HP dan internet menyala saat itu.", "Lihat laporan", false) { openDated(today) }
+                    DatedState.APPROVED -> panel(label, state, titleOf(report), "Dikirim otomatis sekitar pukul $time", closed ?: if (report.leaveReason != null) "Pastikan internet tersambung saat itu." else "Pastikan lokasi HP dan internet menyala saat itu.", "Lihat laporan", false) { openDated(today) }
                     DatedState.TOO_LATE -> panel(label, state, titleOf(report), "Jam kirimnya pukul $time", result ?: closed ?: "Ubah jam kirimnya, atau isi presensi sendiri.", "Ubah jam kirim", closed == null) { openDated(today) }
                     else -> panel(label, state, titleOf(report), "Pukul $time", result ?: closed.orEmpty(), "Lihat laporan", false) { openDated(today) }
                 }
@@ -603,11 +597,13 @@ class AutoSubmitActivity : ThemedActivity() {
             account == Account.CLOSED -> panel(label, null, accountMessage, "", "")
             else -> panel(label, null, "Belum ada jadwal hari ini", "", "Jadwal untuk hari lain langsung disetujui saat disimpan. Jadwal hari ini perlu Anda setujui dulu.")
         }
-        missingPermission()?.let { missing -> todayPanel.addView(ScheduleViews.banner(this, "warning", "alert", missing.button, missing.note, missing.request).apply { tag = "permission" }) }
+        missingPermission(report?.leaveReason == null)?.let { missing -> todayPanel.addView(ScheduleViews.banner(this, "warning", "alert", missing.button, missing.note, missing.request).apply { tag = "permission" }) }
     }
 
     /** The template's name, else the first words of the text. */
-    private fun titleOf(report: DatedReport): String = report.source.ifBlank {
+    private fun titleOf(report: DatedReport): String = if (report.leaveReason != null) {
+        if (report.source.isBlank()) "Izin dengan keterangan" else "Izin: ${report.source}"
+    } else report.source.ifBlank {
         val text = report.activity.replace('\n', ' ')
         if (text.length > MAX_TITLE) text.take(MAX_TITLE).substringBeforeLast(' ').trimEnd(' ', ',', '.') + "…" else text
     }
@@ -663,13 +659,13 @@ class AutoSubmitActivity : ThemedActivity() {
                 else if (!it.isInTouchMode) it.requestFocus()
             }
         }
-        val available = presentTemplates
+        val available = templateList
         val template = available.firstOrNull { it.id == planReport }
         if (planReport != WRITE_NEW && template == null) planReport = null
         if (available.isEmpty()) planReport = WRITE_NEW
         else {
             planPage.addView(ScheduleViews.section(this, "Laporan"))
-            val choices = available.map { it.id to it.name } + (WRITE_NEW to "Tulis laporan baru")
+            val choices = available.map { it.id to if (it.isLeave) "Izin: ${it.name}" else it.name } + (WRITE_NEW to "Tulis laporan baru")
             planPage.addView(ScheduleViews.list(this).also { list ->
                 ScheduleViews.rows(list, choices.map { (id, name) ->
                     ScheduleViews.row(this, null, name, selected = planReport == id) { choose("plan_report_$id") { planReport = id } }.apply { tag = "plan_report_$id" }
@@ -730,32 +726,52 @@ class AutoSubmitActivity : ThemedActivity() {
         val date = datedDate
         presentFields.visibility = if (leaveMode) View.GONE else View.VISIBLE
         leaveFields.visibility = if (leaveMode) View.VISIBLE else View.GONE
-        leaveToggle.isEnabled = !busy
         templateIdentity.visibility = if (date == null) View.VISIBLE else View.GONE
         editorSettings.visibility = if (date == null) View.GONE else View.VISIBLE
-        val fields = listOf(activityText, lessonText, obstaclesText)
+        val fields = listOf(activityText, lessonText, obstaclesText, reasonText)
+        val today = AppState(this).today()
+        val plan = scheduled?.takeIf { it.date == date && it.templateId == datedId }
+        val approved = plan?.state in APPROVED || date == today && todaysApproval()
+        val past = date != null && today.isNotEmpty() && date < today
+        val editable = !approved && !past
+        typeButtons.removeAllViews()
+        typeButtons.orientation = if (ScheduleViews.compact(this)) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        listOf("Hadir", "Izin").forEachIndexed { index, label ->
+            val leave = index == 1
+            val button = NativeUi.button(this, label, leaveMode == leave) {
+                if (leaveMode != leave) {
+                    if (date != null) datedSource = ""
+                    leaveMode = leave
+                    validationAttempted = false
+                    errorView.visibility = View.GONE
+                    renderEditor()
+                }
+            }.apply {
+                isSelected = leaveMode == leave
+                isEnabled = !busy && editable
+                contentDescription = if (leave) "Izin dengan keterangan" else label
+            }
+            if (typeButtons.orientation == LinearLayout.HORIZONTAL) {
+                button.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { if (leave) marginStart = dp(8) }
+            }
+            typeButtons.addView(button)
+        }
         if (date == null) {
             fields.forEach { it.isEnabled = true }
             val saved = selectedTemplateId != null
             editorTitle.text = if (saved) "Edit template" else "Template baru"
             action("Simpan template", true) { saveTemplate(false) }
-            if (!leaveMode) action("Simpan dan jadwalkan", false) { saveTemplate(true) }
+            action("Simpan dan jadwalkan", false) { saveTemplate(true) }
             if (saved) {
                 action("Gunakan di form presensi", false) { useInAttendanceForm() }
                 remove("Hapus template") { confirmDeleteTemplate() }
             }
             return
         }
-        val today = AppState(this).today()
-        val plan = scheduled?.takeIf { it.date == date && it.templateId == datedId }
         val stored = datedList.firstOrNull { it.date == date }
         val saved = stored != null
-        // Today's approved text is locked; a later date can still be changed, and saving approves the new text.
-        val approved = plan?.state in APPROVED || date == today && todaysApproval()
-        val past = today.isNotEmpty() && date < today
         val time = AutoSubmitPolicy.timeLabel(plan?.takeIf { it.state in APPROVED }?.sendMinute ?: currentSendMinute())
         val blocked = date == today && !approved && DatedReportPolicy.blocksNewPlan(scheduled, today)
-        val editable = !approved && !past
         fields.forEach { it.isEnabled = editable }
         editorTitle.text = DatedReportPolicy.label(date)
         fun note(tone: String, icon: String, title: String, detail: String) = editorNote.addView(ScheduleViews.banner(this, tone, icon, title, detail))
@@ -763,15 +779,15 @@ class AutoSubmitActivity : ThemedActivity() {
             approved -> note("success", "check-circle", "Sudah disetujui", "Dikirim otomatis sekitar pukul $time. Batalkan dulu kalau ingin mengubah isinya.")
             past -> note("neutral", "calendar", "Tanggal ini sudah lewat", "Laporan ini tidak dikirim lagi. Hasil pengiriman ada di riwayat.")
             blocked -> note("warning", "alert", "Belum bisa disetujui", "Hari ini sudah ada kiriman yang disetujui atau hasilnya belum pasti.")
-            date == today -> note("warning", "edit", "Perlu disetujui", "Sesuaikan isinya dengan kegiatan hari ini, lalu setujui.")
+            date == today -> note("warning", "edit", "Perlu disetujui", if (leaveMode) "Periksa keterangan izin dan jam kirim." else "Sesuaikan isinya dengan kegiatan hari ini, lalu setujui.")
             approver() == null -> note("warning", "alert", "Belum bisa disetujui", "Masuk dulu, lalu simpan jadwal ini. Tanpa persetujuan, laporan tidak dikirim.")
             stored?.approved == true -> note("success", "check-circle", "Sudah disetujui", "Dikirim otomatis pada tanggal ini sekitar pukul $time. Perubahan yang Anda simpan ikut disetujui.")
             saved -> note("warning", "alert", "Belum disetujui", CONSENT)
             else -> note("info", "clock", "Dikirim otomatis pukul $time", CONSENT)
         }
         val settings = mutableListOf<View>(ScheduleViews.row(this, ScheduleViews.glyph(this, "clock"), "Jam kirim", trail = time) { pickMinute(currentSendMinute()) { datedMinute = it; render() } }.apply { tag = "dated_time" })
-        if (presentTemplates.isNotEmpty() || datedSource.isNotEmpty()) settings += ScheduleViews.row(this, ScheduleViews.glyph(this, "document"), "Isi dari template", datedSource) {
-            if (presentTemplates.isEmpty()) showError("Belum ada template.") else chooseTemplate { whenSaved { copyTemplate(it) } }
+        if (templateList.isNotEmpty() || datedSource.isNotEmpty()) settings += ScheduleViews.row(this, ScheduleViews.glyph(this, "document"), "Isi dari template", datedSource) {
+            if (templateList.isEmpty()) showError("Belum ada template.") else chooseTemplate { whenSaved { copyTemplate(it) } }
         }.apply { tag = "dated_template" }
         settings.forEach { it.isEnabled = editable && !busy }
         ScheduleViews.rows(editorSettings, settings)
@@ -783,7 +799,7 @@ class AutoSubmitActivity : ThemedActivity() {
                 action("Simpan, setujui nanti", false) { saveDated() }
                 if (saved) action("Gunakan di form presensi", false) { useInAttendanceForm() }
             }
-            else -> action("Simpan jadwal", true) { saveDated() }
+            else -> action(if (leaveMode) "Simpan dan setujui izin" else "Simpan jadwal", true) { saveDated() }
         }
         if (saved && !approved) remove("Hapus jadwal") { confirmDeleteDated() }
     }
@@ -835,9 +851,9 @@ class AutoSubmitActivity : ThemedActivity() {
     }
 
     private fun chooseTemplate(chosen: (ReportTemplate) -> Unit) {
-        val items = presentTemplates
+        val items = templateList
         AlertDialog.Builder(this).setTitle("Salin isi dari template mana?")
-            .setItems(items.map { it.name }.toTypedArray()) { _, index -> chosen(items[index]) }
+            .setItems(items.map { if (it.isLeave) "Izin: ${it.name}" else it.name }.toTypedArray()) { _, index -> chosen(items[index]) }
             .setNegativeButton("Batal", null).show()
     }
 
@@ -873,12 +889,19 @@ class AutoSubmitActivity : ThemedActivity() {
     private fun placeTemplate(template: ReportTemplate, date: String, minute: Int) {
         if (alreadyPassed(date, minute)) return
         val existing = datedList.firstOrNull { it.date == date }
-        val report = DatedReport(existing?.id ?: UUID.randomUUID().toString(), date, template.activity, template.lesson, template.obstacles, minute, template.name, approvalFor(date))
+        val report = DatedReport(existing?.id ?: UUID.randomUUID().toString(), date, template.activity, template.lesson, template.obstacles, minute, template.name, approvalFor(date), template.leaveReason)
         val save = {
             changeDated({ AutoSubmitStore(this).saveDated(report) }) {
                 if (date == AppState(this).today()) { openDated(date); beginSchedule() }
                 else { showHome(); showStatus(savedMessage(report), "success") }
             }
+        }
+        if (report.leaveReason != null && date != AppState(this).today()) {
+            val title = if (existing == null) "Jadwalkan izin?" else "Ganti jadwal dengan izin?"
+            AlertDialog.Builder(this).setTitle(title)
+                .setMessage("${whenLabel(date, minute)}\n\n${report.leaveReason}\n\n$CONSENT")
+                .setNegativeButton("Batal", null).setPositiveButton("Simpan jadwal") { _, _ -> save() }.show()
+            return
         }
         if (existing == null) { save(); return }
         AlertDialog.Builder(this)
@@ -908,6 +931,8 @@ class AutoSubmitActivity : ThemedActivity() {
     }
 
     private fun copyTemplate(template: ReportTemplate) {
+        leaveMode = template.isLeave
+        reasonText.setText(template.leaveReason.orEmpty())
         activityText.setText(template.activity)
         lessonText.setText(template.lesson)
         obstaclesText.setText(template.obstacles)
@@ -925,7 +950,7 @@ class AutoSubmitActivity : ThemedActivity() {
         selectedTemplateId = null
         datedMinute = saved?.sendMinute
         datedSource = saved?.source.orEmpty()
-        showPage(true, "", saved?.activity, saved?.lesson, saved?.obstacles, emptySet())
+        showPage(true, "", saved?.activity, saved?.lesson, saved?.obstacles, emptySet(), reason = saved?.leaveReason)
     }
 
     private fun openTemplate(template: ReportTemplate?) {
@@ -957,7 +982,7 @@ class AutoSubmitActivity : ThemedActivity() {
         validationAttempted = false
         interactedFields.clear()
         touchedFields.clear()
-        leaveToggle.isChecked = reason != null
+        leaveMode = reason != null
         reasonText.setText(reason.orEmpty())
         nameText.setText(name.orEmpty())
         activityText.setText(activity.orEmpty())
@@ -980,7 +1005,8 @@ class AutoSubmitActivity : ThemedActivity() {
         val report = datedList.firstOrNull { it.date == datedDate }
         val clean = when {
             !editorOpen -> true
-            report != null -> text == listOf(report.activity, report.lesson, report.obstacles) && datedMinute == report.sendMinute
+            datedDate != null && leaveMode -> report != null && report.leaveReason == reasonText.text.toString().trim() && datedMinute == report.sendMinute
+            report != null -> report.leaveReason == null && text == listOf(report.activity, report.lesson, report.obstacles) && datedMinute == report.sendMinute
             datedDate != null -> text.all { it.isEmpty() }
             leaveMode -> template?.leaveReason == reasonText.text.toString().trim() &&
                 nameText.text.toString().trim() == template.name && selectedWeekdays() == template.weekdays
@@ -1001,8 +1027,10 @@ class AutoSubmitActivity : ThemedActivity() {
         val id = datedId ?: return null
         val approval = approvalFor(date)
         // What is approved is this time, not whatever the default becomes later.
+        val minute = if (approval.isEmpty()) datedMinute else currentSendMinute()
+        if (leaveMode) return DatedReport(id, date, "", "", "", minute, datedSource, approval, reasonText.text.toString().trim())
         return DatedReport(id, date, activityText.text.toString().trim(), lessonText.text.toString().trim(), obstaclesText.text.toString().trim(),
-            if (approval.isEmpty()) datedMinute else currentSendMinute(), datedSource, approval)
+            minute, datedSource, approval)
     }
 
     private fun saveDated() {
@@ -1111,7 +1139,7 @@ class AutoSubmitActivity : ThemedActivity() {
         if (state == null) return
         editorOpen = state.getBoolean(KEY_EDITOR)
         selectedTemplateId = state.getString(KEY_TEMPLATE)
-        leaveToggle.isChecked = state.getBoolean("template.leave")
+        leaveMode = state.getBoolean("template.leave")
         reasonText.setText(state.getString("template.reason", ""))
         nameText.setText(state.getString(KEY_NAME, ""))
         activityText.setText(state.getString(KEY_ACTIVITY, ""))
@@ -1137,7 +1165,6 @@ class AutoSubmitActivity : ThemedActivity() {
             showError(errors.joinToString("\n"))
             return
         }
-        if (schedule && leaveMode) return
         val id = selectedTemplateId ?: UUID.randomUUID().toString()
         val name = nameText.text.toString().trim()
         val value = if (leaveMode) ReportTemplate(id, name, "", "", "", selectedWeekdays(), reasonText.text.toString().trim())
@@ -1221,7 +1248,7 @@ class AutoSubmitActivity : ThemedActivity() {
             showError(errors.joinToString("\n"))
             return
         }
-        if (!AutoSubmitScheduler.backgroundLocationAllowed(this)) {
+        if (!leaveMode && !AutoSubmitScheduler.backgroundLocationAllowed(this)) {
             if (!hasForegroundLocation()) requestForegroundLocation() else requestBackgroundLocation()
             return
         }
@@ -1270,7 +1297,7 @@ class AutoSubmitActivity : ThemedActivity() {
         if (value.surveyBlocked) return "Pengisian dibatasi karena survei akhir program belum selesai."
         val home = value.home ?: return "Status beranda belum lengkap; jadwal tidak dibuat."
         if (home.optString("date") != date) return "Status beranda belum cocok dengan tanggal server."
-        if (home.opt("has_attendance") != false || home.opt("is_holiday") != false || home.opt("is_scheduled_off_day") != false) return "Hari ini bukan tanggal baru PRESENT yang dapat dijadwalkan."
+        if (home.opt("has_attendance") != false || home.opt("is_holiday") != false || home.opt("is_scheduled_off_day") != false) return "Presensi hari ini tidak dapat dijadwalkan."
         val before = try { AutoSubmitPolicy.delay(server, date, pendingSendMinute) } catch (_: Exception) { null }
         if (before == null) return tooLate()
         return null
@@ -1288,6 +1315,20 @@ class AutoSubmitActivity : ThemedActivity() {
         }
         review.addView(NativeUi.text(this, "$date, $time", 16, NativeUi.INK, true))
         review.addView(NativeUi.space(this, 12))
+        if (leaveMode) {
+            val prepared = editedReport() ?: return
+            review.addView(NativeUi.text(this, "Izin dengan keterangan", 13, NativeUi.MUTED, true))
+            review.addView(NativeUi.text(this, prepared.leaveReason.orEmpty(), 15, NativeUi.INK))
+            val dialog = AlertDialog.Builder(this).setTitle("Jadwalkan izin ini?")
+                .setView(ScrollView(this).apply { addView(review) }).setNegativeButton("Batal", null).create()
+            review.addView(NativeUi.button(this, "Setujui kirim otomatis", true) {
+                dialog.dismiss()
+                if (prepared == editedReport() && prepared.date == value.date && currentSendMinute() == pendingSendMinute) armReport(value, server)
+                else showError("Jadwal berubah. Tinjau kembali izin Anda.")
+            })
+            dialog.show()
+            return
+        }
         review.addView(NativeUi.text(this, "Uraian aktivitas", 13, NativeUi.MUTED, true))
         review.addView(NativeUi.text(this, activityText.text.toString().trim(), 15, NativeUi.INK))
         review.addView(NativeUi.space(this, 9))
@@ -1338,7 +1379,8 @@ class AutoSubmitActivity : ThemedActivity() {
             prepared.obstacles,
             "ARMED",
             "",
-            pendingSendMinute
+            pendingSendMinute,
+            prepared.leaveReason
         )
         setBusy(true)
         executor.execute {
@@ -1366,7 +1408,8 @@ class AutoSubmitActivity : ThemedActivity() {
                 if (failure != null) showError(failure) else {
                     scheduled = report
                     showHome()
-                    showStatus("Disetujui. Laporan dikirim otomatis hari ini sekitar pukul ${AutoSubmitPolicy.timeLabel(report.sendMinute)}. Pastikan lokasi HP menyala saat itu.", "success")
+                    if (report.leaveReason != null) showStatus("Izin dijadwalkan pukul ${AutoSubmitPolicy.timeLabel(report.sendMinute)}.", "success")
+                    else showStatus("Disetujui. Laporan dikirim otomatis hari ini sekitar pukul ${AutoSubmitPolicy.timeLabel(report.sendMinute)}. Pastikan lokasi HP menyala saat itu.", "success")
                     refreshDated()
                 }
             }
@@ -1495,9 +1538,9 @@ class AutoSubmitActivity : ThemedActivity() {
     private class MissingPermission(val note: String, val button: String, val request: () -> Unit)
 
     /** The next permission automatic sending still needs, one at a time. */
-    private fun missingPermission(): MissingPermission? = when {
-        !hasForegroundLocation() -> MissingPermission("Izin lokasi belum aktif, jadi kirim otomatis belum bisa berjalan.", "Izinkan lokasi") { requestForegroundLocation() }
-        !AutoSubmitScheduler.backgroundLocationAllowed(this) ->
+    private fun missingPermission(needsLocation: Boolean): MissingPermission? = when {
+        needsLocation && !hasForegroundLocation() -> MissingPermission("Izin lokasi belum aktif, jadi kirim otomatis belum bisa berjalan.", "Izinkan lokasi") { requestForegroundLocation() }
+        needsLocation && !AutoSubmitScheduler.backgroundLocationAllowed(this) ->
             MissingPermission("Lokasi belum diizinkan sepanjang waktu, jadi kirim otomatis belum bisa berjalan.", "Izinkan lokasi sepanjang waktu") { requestBackgroundLocation() }
         !getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled() ->
             MissingPermission("Notifikasi belum aktif, jadi pengingat dan hasil kiriman tidak muncul.", "Izinkan notifikasi") { requestNotificationPermission() }
@@ -1516,7 +1559,7 @@ class AutoSubmitActivity : ThemedActivity() {
 
     private fun templateErrors(): List<String> {
         val errors = try {
-            if (leaveMode) AutoSubmitPolicy.leaveErrors(nameText.text.toString(), reasonText.text.toString())
+            if (leaveMode) AutoSubmitPolicy.leaveErrors(if (datedDate == null) nameText.text.toString() else "Izin", reasonText.text.toString())
             else AutoSubmitPolicy.templateErrors(if (datedDate == null) nameText.text.toString() else "Laporan", activityText.text.toString(), lessonText.text.toString(), obstaclesText.text.toString())
         } catch (_: Exception) {
             listOf("Validasi template belum tersedia; data tidak disimpan.")

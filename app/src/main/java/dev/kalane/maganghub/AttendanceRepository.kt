@@ -294,7 +294,9 @@ class AttendanceRepository private constructor(
         }
         if (authorized != null) {
             val home = fresh.home
-            if (input.status != "PRESENT" || fresh.attendance != null || fresh.log != null ||
+            val validLeave = input.status == "ON_LEAVE" && input.leaveReason.length <= 5000 &&
+                input.activity.isEmpty() && input.lesson.isEmpty() && input.obstacles.isEmpty()
+            if ((input.status != "PRESENT" && !validLeave) || fresh.surveyBlocked || fresh.attendance != null || fresh.log != null ||
                 home?.opt("has_attendance") != false || home.opt("is_holiday") != false ||
                 home.opt("is_scheduled_off_day") != false || home.optString("date") != fresh.date || !authorized()) {
                 return SubmitResult(false, false, "Pengiriman otomatis dibatalkan; data atau persetujuan sudah berubah.")

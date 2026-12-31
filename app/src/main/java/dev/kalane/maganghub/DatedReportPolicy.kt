@@ -18,7 +18,8 @@ data class DatedReport(
     /** Name of the template the text was copied from; a label only, later template edits do not change this report. */
     val source: String = "",
     /** Account that approved sending this text at [sendMinute] on [date]. Empty means not approved; one attempt uses it up. */
-    val approvedBy: String = ""
+    val approvedBy: String = "",
+    val leaveReason: String? = null
 ) {
     val approved: Boolean get() = approvedBy.isNotEmpty()
 }
@@ -53,7 +54,7 @@ internal object DatedReportPolicy {
     private val labelFormat = DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", Locale.forLanguageTag("id-ID"))
 
     fun valid(report: DatedReport): Boolean = AutoSubmitPolicy.validUuid(report.id) && AutoSubmitPolicy.validDate(report.date) &&
-        AutoSubmitPolicy.templateErrors("valid", report.activity, report.lesson, report.obstacles).isEmpty() &&
+        AutoSubmitPolicy.validReportFields(report.activity, report.lesson, report.obstacles, report.leaveReason) &&
         (report.sendMinute == null || AutoSubmitPolicy.validSendMinute(report.sendMinute)) && report.source.length <= MAX_SOURCE &&
         // An approval names its account and its time, so a later change of the default time never moves it.
         (!report.approved || AutoSubmitPolicy.validUuid(report.approvedBy) && report.sendMinute != null)
@@ -117,7 +118,7 @@ internal object DatedReportPolicy {
         return when {
             awaitingApproval(reports, plan, clock, defaultMinute) -> DayNotice.APPROVE
             own(report, plan)?.state != "ARMED" && !(report.approved && canArm(plan, report.date, minute)) -> null
-            canSend -> DayNotice.SCHEDULED
+            report.leaveReason != null || canSend -> DayNotice.SCHEDULED
             else -> DayNotice.BLOCKED
         }
     }

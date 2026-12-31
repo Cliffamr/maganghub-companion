@@ -31,7 +31,7 @@ class AutoSubmitScheduler(context: Context) {
             require(SessionVault(app).hasSession() && AppState(app).sessionVersion == report.sessionVersion &&
                 AutoSubmitStore(app).scheduled()?.let { it.id == report.id && it.state == "ARMED" } == true) { "Sesi atau jadwal sudah berubah." }
         }
-        require(backgroundLocationAllowed(app)) { "Izin lokasi presisi sepanjang waktu diperlukan untuk kirim otomatis." }
+        require(report.leaveReason != null || backgroundLocationAllowed(app)) { "Izin lokasi presisi sepanjang waktu diperlukan untuk kirim otomatis." }
         val delay = AutoSubmitPolicy.startDelay(AppState(app).serverClock(), report.date, report.sendMinute)
             ?: throw IllegalStateException("Jadwal harus dibuat sebelum ${AutoSubmitPolicy.timeLabel(report.sendMinute)} menurut waktu server hari ini.")
         val request = OneTimeWorkRequestBuilder<AutoSubmitWorker>()
@@ -120,37 +120,41 @@ class AutoSubmitWorker(context: Context, params: WorkerParameters) : Worker(cont
                 })
                 return Result.success()
             }
-            if (!AutoSubmitScheduler.backgroundLocationAllowed(app)) {
-                finish(store, report, "FAILED", "Kirim otomatis dibatalkan: izin lokasi latar tidak tersedia. Buka presensi manual.")
-                return Result.success()
-            }
-            val now = java.time.Instant.ofEpochMilli(state.serverNow() ?: clock.getLong("epoch_ms")).atZone(java.time.ZoneId.of(clock.getString("timezone")))
-            val budget = AutoSubmitPolicy.gpsBudgetMs(now.toLocalTime().toSecondOfDay(), report.sendMinute)
-            if (budget == 0L) {
-                finish(store, report, "FAILED", "Jendela ${AutoSubmitPolicy.timeLabel(report.sendMinute)}–${AutoSubmitPolicy.timeLabel(report.sendMinute + 9)} hampir habis sebelum lokasi dicari; kirim manual.")
-                return Result.success()
-            }
-            // Foreground lifts background location throttling; if Android refuses, continue as before.
-            try {
-                val info = if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(PROGRESS_ID, Notifications(app).scheduledProgress(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-                    else ForegroundInfo(PROGRESS_ID, Notifications(app).scheduledProgress())
-                setForegroundAsync(info).get(5, TimeUnit.SECONDS)
-            } catch (_: Exception) { }
-            val found = freshLocation(app, budget)
-            val location = found.fix ?: run {
-                finish(store, report, "FAILED", found.reason)
-                return Result.success()
-            }
-            val input = AttendanceInput("PRESENT", report.activity, report.lesson, report.obstacles, "", true,
+            val location = if (report.leaveReason == null) {
+                if (!AutoSubmitScheduler.backgroundLocationAllowed(app)) {
+                    finish(store, report, "FAILED", "Kirim otomatis dibatalkan: izin lokasi latar tidak tersedia. Buka presensi manual.")
+                    return Result.success()
+                }
+                val now = java.time.Instant.ofEpochMilli(state.serverNow() ?: clock.getLong("epoch_ms")).atZone(java.time.ZoneId.of(clock.getString("timezone")))
+                val budget = AutoSubmitPolicy.gpsBudgetMs(now.toLocalTime().toSecondOfDay(), report.sendMinute)
+                if (budget == 0L) {
+                    finish(store, report, "FAILED", "Jendela ${AutoSubmitPolicy.timeLabel(report.sendMinute)}–${AutoSubmitPolicy.timeLabel(report.sendMinute + 9)} hampir habis sebelum lokasi dicari; kirim manual.")
+                    return Result.success()
+                }
+                // Foreground lifts background location throttling; if Android refuses, continue as before.
+                try {
+                    val info = if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(PROGRESS_ID, Notifications(app).scheduledProgress(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                        else ForegroundInfo(PROGRESS_ID, Notifications(app).scheduledProgress())
+                    setForegroundAsync(info).get(5, TimeUnit.SECONDS)
+                } catch (_: Exception) { }
+                val found = freshLocation(app, budget)
+                found.fix ?: run {
+                    finish(store, report, "FAILED", found.reason)
+                    return Result.success()
+                }
+            } else null
+            val input = if (location == null) {
+                AttendanceInput("ON_LEAVE", "", "", "", requireNotNull(report.leaveReason), true)
+            } else AttendanceInput("PRESENT", report.activity, report.lesson, report.obstacles, "", true,
                 location.latitude, location.longitude, location.elapsedMs)
             val outcome = repository.submitScheduled(snapshot, input) {
                 val current = store.scheduled()
                 !isStopped && current?.id == report.id && current.state == "CLAIMED" &&
-                    AutoSubmitScheduler.backgroundLocationAllowed(app) &&
+                    (report.leaveReason != null || AutoSubmitScheduler.backgroundLocationAllowed(app)) &&
                     AutoSubmitPolicy.permits(report, snapshot, state.serverClock(), state.sessionVersion)
             }
             finish(store, report, when { outcome.confirmed -> "SENT"; outcome.uncertain -> "UNCERTAIN"; else -> "FAILED" },
-                if (outcome.confirmed) "${outcome.message} Lokasi dari ${AttendanceLocationPolicy.source(location)}." else outcome.message)
+                if (outcome.confirmed && location != null) "${outcome.message} Lokasi dari ${AttendanceLocationPolicy.source(location)}." else outcome.message)
         } catch (_: Exception) {
             claimed?.let { try { finish(store, it, "UNCERTAIN", "Hasil pengiriman belum dapat dipastikan. Periksa riwayat; tidak diulang otomatis.") } catch (_: Exception) { } }
         }

@@ -27,6 +27,15 @@ class DatedReportPolicyTest {
         .put("epoch_ms", ZonedDateTime.of(2026, 12, 30, hour, minute, 0, 0, ZoneId.of("Asia/Jakarta")).toInstant().toEpochMilli())
         .put("timezone", "Asia/Jakarta").put("today", today)
 
+    @Test fun approvedLeaveArmsOnItsDateWithoutLocation() {
+        val leave = approved().copy(activity = "", lesson = "", obstacles = "", leaveReason = text)
+        assertTrue(DatedReportPolicy.valid(leave))
+        assertFalse(DatedReportPolicy.valid(leave.copy(leaveReason = "")))
+        assertEquals(leave, DatedReportPolicy.armable(listOf(leave), null, clock(19)))
+        assertNull(DatedReportPolicy.armable(listOf(leave.copy(approvedBy = "")), null, clock(19)))
+        assertEquals(DayNotice.SCHEDULED, DatedReportPolicy.notice(listOf(leave), null, clock(19), send, "", false))
+    }
+
     @Test fun onlyTodayThroughTheLimitCanBeChosen() {
         assertTrue(DatedReportPolicy.selectable(today, today))
         assertTrue(DatedReportPolicy.selectable("2026-12-31", today))

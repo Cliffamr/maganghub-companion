@@ -109,7 +109,7 @@ object WidgetPresentation {
             val waiting = reports.firstOrNull { it.date == today && it.approved }?.takeIf { status == "pending" && plan?.state !in setOf("ARMED", "CLAIMED") }
             when {
                 waiting == null -> plan?.let { autoLine(it.state, it.sendMinute, it.message) }
-                AutoSubmitScheduler.backgroundLocationAllowed(context) -> autoLine("ARMED", waiting.sendMinute!!, "")
+                waiting.leaveReason != null || AutoSubmitScheduler.backgroundLocationAllowed(context) -> autoLine("ARMED", waiting.sendMinute!!, "")
                 else -> "Kirim otomatis perlu izin lokasi"
             }
         }

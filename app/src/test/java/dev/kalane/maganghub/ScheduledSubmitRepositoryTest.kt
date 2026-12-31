@@ -7,10 +7,11 @@ import org.junit.Test
 class ScheduledSubmitRepositoryTest {
     private class Transport : AttendanceTransport {
         var mutations = 0
+        var sent: AttendanceRequest? = null
         var attendance: JSONObject? = null
         var timeout = false
         override fun execute(request: AttendanceRequest): AttendanceResponse {
-            if (request.method != "GET") { mutations++; if (timeout) throw java.net.SocketTimeoutException("fixture timeout"); return AttendanceResponse(503, "{}", false) }
+            if (request.method != "GET") { sent = request; mutations++; if (timeout) throw java.net.SocketTimeoutException("fixture timeout"); return AttendanceResponse(503, "{}", false) }
             val data: Any = when (request.path) {
                 "/users/me" -> profile()
                 "/system/time" -> JSONObject().put("datetime", "2026-12-10T16:00:00Z").put("timezone", "Asia/Jakarta")
@@ -26,6 +27,27 @@ class ScheduledSubmitRepositoryTest {
         val method = AttendanceRepository::class.java.methods.firstOrNull { it.name == "submitScheduled" }
         assertNotNull("Scheduled-only pre-dispatch guard is not implemented", method)
         return method!!.invoke(AttendanceRepository(transport), snapshot(), input(), allow) as SubmitResult
+    }
+
+    @Test fun authorizedLeaveSendsOnlyTheReasonOnceWithoutLocation() {
+        val transport = Transport()
+        val repo = AttendanceRepository(transport)
+        val reason = "a".repeat(100)
+        val leave = AttendanceInput("ON_LEAVE", "", "", "", reason, true)
+        repo.submitScheduled(snapshot(), leave) { false }
+        repo.submitScheduled(snapshot(), leave.copy(status = "ABSENT")) { true }
+        repo.submitScheduled(snapshot(), leave.copy(leaveReason = reason.drop(1))) { true }
+        assertEquals(0, transport.mutations)
+        val result = repo.submitScheduled(snapshot(), leave) { true }
+        assertEquals(1, transport.mutations)
+        assertTrue(result.uncertain) // Fixture returns 503, never retry.
+        val request = transport.sent!!
+        assertEquals("POST", request.method)
+        assertEquals("/attendances", request.path)
+        val body = request.body!!
+        assertEquals(setOf("date", "participant_id", "status", "leave_reason"), body.keys().asSequence().toSet())
+        assertEquals("ON_LEAVE", body.getString("status"))
+        assertEquals(reason, body.getString("leave_reason"))
     }
 
     @Test fun revokedScheduledConsentNeverMutates() {
